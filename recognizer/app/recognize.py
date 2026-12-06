@@ -1,0 +1,322 @@
+"""화면 캡쳐 이미지 → FEN 배치(placement). 템플릿 합성 비교 방식 (docs/DECISIONS.md "인식 서버 1차").
+
+1. 판 찾기: 윤곽선에서 정사각형 후보를 모으고, 칸 경계선의 밝기 변화(그래디언트)로 위치·크기를 다듬은 뒤
+   "칸 색이 체크무늬로 번갈아 나오는 정도"가 가장 큰 후보를 판으로 고른다.
+2. 칸 분류: 칸마다 테두리 픽셀의 중앙값을 배경색으로 보고, 기물 템플릿(알파 포함)을 그 배경에 합성한
+   "예상 그림"과 실제 칸을 비교해 가장 가까운 것(빈 칸 포함)을 고른다. 판 색·하이라이트와 무관하게 동작.
+3. 방향: 흰 기물이 화면 위쪽에 몰려 있으면 뒤집힌 판(흑 시점)으로 본다. 사용자가 지정할 수도 있음.
+
+알려진 한계: 템플릿에 없는 기물 디자인(예: 다른 사이트의 기본 기물)은 인식하지 못한다. 차례·캐슬링·앙파상은
+이미지에서 알 수 없으므로 돌려주지 않는다 (사용자 입력, CLAUDE.md).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+N = 64  # 칸을 이 크기(px)로 맞춰 비교
+RING = (2, 6)  # 배경색 추정에 쓰는 테두리 띠 (칸 가장자리에서 안쪽으로 px, N 기준). 맨 바깥 2px는 이웃 칸과
+               # 섞인 픽셀(축소·작은 판)이라 뺀다. cburnett 기물은 칸 가장자리에서 약 10%(6.8px) 떨어져 있음
+SCALES = (0.85, 0.92, 1.0)  # 사이트마다 칸 대비 기물 크기가 조금씩 다름
+PIECES = "KQRBNPkqrbnp"
+UNCERTAIN_MARGIN = 0.25  # (2등 오차 - 1등 오차) / 2등 오차가 이보다 작으면 "불확실"
+MIN_CHECKER = 2.0  # 체크무늬 점수가 이보다 낮으면 판이 없다고 본다
+
+TEMPLATE_DIR = Path(__file__).parent / "templates"
+
+
+class BoardNotFound(Exception):
+    pass
+
+
+@dataclass
+class Result:
+    placement: str
+    flipped: bool
+    board: tuple[int, int, int]  # x, y, size (원본 이미지 픽셀)
+    uncertain: list[str] = field(default_factory=list)  # 판정이 애매한 칸 (예: "e4")
+    warnings: list[str] = field(default_factory=list)
+
+
+# ---------- 템플릿 ----------
+
+def _load_rgba(piece_set: str = "cburnett") -> dict[str, np.ndarray]:
+    out = {}
+    for p in PIECES:
+        name = ("w" if p.isupper() else "b") + p.lower()
+        rgba = cv2.imread(str(TEMPLATE_DIR / piece_set / f"{name}.png"), cv2.IMREAD_UNCHANGED)
+        if rgba is None:
+            raise FileNotFoundError(f"template {piece_set}/{name}.png")
+        out[p] = rgba.astype(np.float32)
+    return out
+
+
+_RGBA = _load_rgba()
+_TEMPLATE_CACHE: dict[int, dict[str, list[tuple[np.ndarray, np.ndarray]]]] = {}
+
+
+def _templates(cell_px: int) -> dict[str, list[tuple[np.ndarray, np.ndarray]]]:
+    """{기물: [(색 N×N×3, 알파 N×N×1)] (SCALES마다)}. 실제 칸 크기(cell_px)로 줄였다가 N으로 키운다 —
+    작은 판 캡쳐는 칸을 N으로 키우며 흐려지므로, 템플릿도 같은 경로로 흐리게 만들어야 비교가 맞음."""
+    cell_px = int(min(max(cell_px, 8), N))
+    if cell_px not in _TEMPLATE_CACHE:
+        out = {}
+        for p, rgba in _RGBA.items():
+            variants = []
+            for sc in SCALES:
+                size = max(1, round(cell_px * sc))
+                small = cv2.resize(rgba, (size, size), interpolation=cv2.INTER_AREA)
+                canvas = np.zeros((cell_px, cell_px, 4), np.float32)
+                o = (cell_px - size) // 2
+                canvas[o:o + size, o:o + size] = small
+                # 알파를 미리 곱한 색으로 키워야 가장자리에 검은 테두리가 안 생김
+                pre = np.concatenate([canvas[..., :3] * canvas[..., 3:4] / 255.0, canvas[..., 3:4]], axis=2)
+                big = cv2.resize(pre, (N, N), interpolation=cv2.INTER_LINEAR) if cell_px != N else pre
+                variants.append((big[..., :3], big[..., 3:4] / 255.0))
+            out[p] = variants
+        _TEMPLATE_CACHE[cell_px] = out
+    return _TEMPLATE_CACHE[cell_px]
+
+
+# ---------- 판 찾기 ----------
+
+def _square_bg(cell: np.ndarray) -> np.ndarray:
+    """칸 테두리 픽셀의 채널별 중앙값 = 배경색 (기물은 테두리에 거의 닿지 않음)."""
+    a, b = RING
+    inner = cell[a:N - a, a:N - a]
+    w = b - a
+    ring = np.concatenate([
+        inner[:w].reshape(-1, 3), inner[-w:].reshape(-1, 3),
+        inner[:, :w].reshape(-1, 3), inner[:, -w:].reshape(-1, 3),
+    ])
+    return np.median(ring, axis=0)
+
+
+def _cells(img: np.ndarray, x: float, y: float, s: float) -> list[list[np.ndarray]]:
+    """판 영역을 8×8 칸으로 나눠 각 칸을 N×N float 이미지로 (행 0 = 화면 위)."""
+    k = 8 * N / s
+    if k < 1:  # 줄일 때는 먼저 정수 영역을 INTER_AREA로 (계단 현상 방지), 소수 오프셋은 아래 warp로
+        x0, y0 = max(0, int(np.floor(x))), max(0, int(np.floor(y)))
+        x1, y1 = int(np.ceil(x + s)), int(np.ceil(y + s))
+        img = cv2.resize(img[y0:y1, x0:x1], None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        x, y = (x - x0) * k, (y - y0) * k
+        k = 1.0
+    # 소수 픽셀 위치까지 반영해 판을 8N×8N으로 옮김 (화면 캡쳐는 칸 크기가 정수가 아닌 경우가 많음)
+    m = np.float32([[k, 0, -x * k], [0, k, -y * k]])
+    board = cv2.warpAffine(img, m, (8 * N, 8 * N), flags=cv2.INTER_LINEAR,
+                           borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+    return [[board[r * N:(r + 1) * N, c * N:(c + 1) * N] for c in range(8)] for r in range(8)]
+
+
+def _checker_score(img: np.ndarray, x: float, y: float, s: float) -> float:
+    """칸 배경색이 체크무늬로 번갈아 나오는 정도: 두 색 무리 사이 거리 / 무리 안 흩어짐."""
+    if s < 64 or x < -1 or y < -1 or x + s > img.shape[1] + 1 or y + s > img.shape[0] + 1:  # 1px는 테두리 복제로 허용
+        return 0.0
+    bgs = np.array([[_square_bg(c) for c in row] for row in _cells(img, x, y, s)])
+    parity = (np.add.outer(np.arange(8), np.arange(8)) % 2).astype(bool)
+    a, b = bgs[~parity], bgs[parity]
+    between = np.linalg.norm(a.mean(0) - b.mean(0))
+    within = (np.linalg.norm(a - a.mean(0), axis=1).mean() + np.linalg.norm(b - b.mean(0), axis=1).mean()) / 2
+    return float(between / (within + 4.0))
+
+
+def _refine(gx: np.ndarray, gy: np.ndarray, x: int, y: int, s: int) -> tuple[float, float, float]:
+    """칸 경계선 7+7개 위의 그래디언트 합이 최대가 되도록 (x, y, s)를 소수 픽셀 단위로 옮겨 본다.
+    이웃 칸은 항상 색이 다르므로 판 안쪽 경계선은 기물과 무관하게 강한 경계가 된다.
+    경계 b(다음 칸 첫 픽셀)의 Sobel 응답 중심은 b-0.5 → 보간한 프로필에서 그 위치를 읽는다."""
+    H, W = gx.shape
+    d = max(3, s // 25)
+    px = cv2.GaussianBlur(gx[max(0, y):min(H, y + s)].mean(0)[None], (0, 0), 0.8)[0]  # 열별 세로 경계 세기
+    py = cv2.GaussianBlur(gy[:, max(0, x):min(W, x + s)].mean(1)[None], (0, 0), 0.8)[0]  # 행별 가로 경계 세기
+    k = np.arange(1, 8)
+    best = (-1.0, float(x), float(y), float(s))
+    for ss in np.arange(s - d, s + d + 0.01, 0.25):
+        lines = ss / 8 * k - 0.5
+
+        def best_start(profile, c):
+            starts = np.arange(c - d, c + d + 0.01, 0.25)
+            pos = starts[:, None] + lines[None, :]
+            sc = np.interp(pos, np.arange(len(profile)), profile, left=-1e9, right=-1e9).sum(1)
+            i = int(sc.argmax())
+            return float(sc[i]), float(starts[i])
+
+        (sx, bx), (sy, by) = best_start(px, x), best_start(py, y)
+        if sx + sy > best[0]:
+            best = (sx + sy, bx, by, float(ss))
+    return best[1], best[2], best[3]
+
+
+def _lattice_candidates(img: np.ndarray, m: int) -> set[tuple[int, int, int]]:
+    """칸 하나하나에서 판 후보 만들기. 판 바깥 윤곽이 주변 UI에 붙어 정사각형이 아니어도
+    칸(같은 크기 정사각형 여러 개)은 보인다. 같은 크기 칸 무리마다 격자를 맞춰 8×8 후보를 낸다."""
+    edges = np.zeros(img.shape[:2], np.uint8)
+    for ch in cv2.split(img):  # 채널별 Canny 합: 밝기 차가 작은 판 색도 경계가 잡히게
+        edges |= cv2.Canny(ch, 20, 60)
+    # 체크무늬의 X자 모서리에서 Canny 경계가 끊겨 대각선 두 칸이 한 영역으로 붙는다 → 1px 팽창으로 막음
+    edges = cv2.dilate(edges, np.ones((3, 3), np.uint8))
+    contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    cells = []
+    for c in contours:
+        x, y, w, h = cv2.boundingRect(c)
+        if 8 <= w <= m / 7 and 0.85 <= w / h <= 1.18:
+            cells.append((x, y, (w + h) / 2))
+    out: set[tuple[int, int, int]] = set()
+    if len(cells) < 6:
+        return out
+    sizes = np.array([c[2] for c in cells])
+    for size in np.unique(np.round(sizes)):  # 칸 크기 후보마다
+        group = [c for c in cells if abs(c[2] - size) <= max(1.5, 0.06 * size)]
+        if len(group) < 6:
+            continue
+        cs = float(np.median([g[2] for g in group])) + 3  # 팽창한 경계 안쪽 구멍이라 칸보다 약 3px 작음
+        xs, ys = np.array([g[0] for g in group]) - 1.5, np.array([g[1] for g in group]) - 1.5
+        # 격자 원점: 칸 위치를 칸 크기로 나눈 나머지의 대표값
+        ox = float(np.median(xs % cs)); oy = float(np.median(ys % cs))
+        cols = np.round((xs - ox) / cs).astype(int); rows = np.round((ys - oy) / cs).astype(int)
+        # 가장 많은 칸을 덮는 8×8 창. 찾은 칸이 8줄을 다 덮지 못하면 여러 창이 동점 → 모두 후보 (체크무늬 점수가 고름)
+        windows = []
+        for c0 in range(cols.min() - 7, cols.max() + 1):
+            for r0 in range(rows.min() - 7, rows.max() + 1):
+                k = int(((cols >= c0) & (cols < c0 + 8) & (rows >= r0) & (rows < r0 + 8)).sum())
+                windows.append((k, c0, r0))
+        top = max(w[0] for w in windows)
+        if top >= 6:
+            for k, c0, r0 in windows:
+                if k == top:
+                    out.add((round(ox + c0 * cs), round(oy + r0 * cs), round(8 * cs)))
+    return out
+
+
+def find_board(img: np.ndarray) -> tuple[float, float, float]:
+    H, W = img.shape[:2]
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    # 채널별 그래디언트 합: 초록 판처럼 두 칸 색의 밝기가 비슷해도 색 차이로 경계가 보이게
+    f = img.astype(np.float32)
+    gx = np.abs(cv2.Sobel(f, cv2.CV_32F, 1, 0, ksize=3)).sum(2)
+    gy = np.abs(cv2.Sobel(f, cv2.CV_32F, 0, 1, ksize=3)).sum(2)
+
+    cands: set[tuple[int, int, int]] = set()
+    m = min(H, W)
+    if max(H, W) <= m * 1.15:  # 이미지 자체가 거의 정사각형 → 판만 잘라 온 캡쳐일 가능성
+        cands.add(((W - m) // 2, (H - m) // 2, m))
+    edges = cv2.dilate(cv2.Canny(gray, 30, 90), np.ones((3, 3), np.uint8))
+    contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    for c in contours:
+        x, y, w, h = cv2.boundingRect(c)
+        if min(w, h) < max(96, 0.15 * m) or not 0.85 <= w / h <= 1.18:
+            continue
+        cands.add((x, y, min(w, h)))
+        cands.add((x + w - min(w, h), y + h - min(w, h), min(w, h)))
+    cands |= _lattice_candidates(img, m)
+    if not cands:
+        raise BoardNotFound("정사각형 판 후보가 없습니다")
+    # 큰 후보부터, 비슷한 후보는 하나만 (속도)
+    picked: list[tuple[int, int, int]] = []
+    for c in sorted(cands, key=lambda t: -t[2]):
+        if all(abs(c[0] - p[0]) + abs(c[1] - p[1]) + abs(c[2] - p[2]) > 6 for p in picked):
+            picked.append(c)
+        if len(picked) >= 25:
+            break
+
+    best = (0.0, None)
+    for x, y, s in picked:
+        rx, ry, rs = float(x), float(y), float(s)
+        for _ in range(4):  # 탐색 범위 끝에 걸리면 그 자리에서 다시 (윤곽선이 테두리까지 포함한 경우)
+            nx, ny, ns = _refine(gx, gy, round(rx), round(ry), round(rs))
+            done = abs(nx - rx) + abs(ny - ry) + abs(ns - rs) < 1
+            rx, ry, rs = nx, ny, ns
+            if done:
+                break
+        score = _checker_score(img, rx, ry, rs)
+        if score > best[0]:
+            best = (score, (rx, ry, rs))
+    if best[1] is None or best[0] < MIN_CHECKER:
+        raise BoardNotFound(f"체크무늬 판을 찾지 못했습니다 (점수 {best[0]:.2f})")
+    return best[1]
+
+
+# ---------- 칸 분류 ----------
+
+def classify(cell: np.ndarray, cell_px: int = N) -> tuple[str, float]:
+    """칸 하나 → ('' 빈 칸 또는 기물 문자, 확신도 0~1). cell_px = 원본에서 칸 한 변의 픽셀 수."""
+    bg = _square_bg(cell)
+    errs = {"": float(np.abs(cell - bg).mean())}
+    for p, variants in _templates(cell_px).items():
+        errs[p] = min(float(np.abs(cell - (pre + bg * (1 - a))).mean()) for pre, a in variants)
+    ranked = sorted(errs.items(), key=lambda t: t[1])
+    (p1, e1), (_, e2) = ranked[0], ranked[1]
+    return p1, (e2 - e1) / e2 if e2 > 0 else 1.0
+
+
+def recognize(img: np.ndarray, orientation: str = "auto") -> Result:
+    """img: BGR 이미지. orientation: auto | white(흰 쪽이 아래) | black(검은 쪽이 아래)."""
+    x, y, s = find_board(img)
+    cells = _cells(img, x, y, s)
+    grid = [[classify(c, round(s / 8)) for c in row] for row in cells]  # 화면 기준 (행 0 = 위)
+
+    if orientation == "auto":
+        flipped = _looks_flipped([[p for p, _ in row] for row in grid])
+    elif orientation in ("white", "black"):
+        flipped = orientation == "black"
+    else:
+        raise ValueError("orientation은 auto, white, black 중 하나")
+    if flipped:  # 화면을 180도 돌리면 흰 쪽이 아래인 판
+        grid = [row[::-1] for row in grid[::-1]]
+
+    rows, uncertain = [], []
+    for r, row in enumerate(grid):  # r=0 → 8랭크
+        fen_row, empty = "", 0
+        for c, (p, conf) in enumerate(row):
+            if conf < UNCERTAIN_MARGIN:
+                uncertain.append("abcdefgh"[c] + str(8 - r))
+            if p == "":
+                empty += 1
+            else:
+                fen_row += (str(empty) if empty else "") + p
+                empty = 0
+        rows.append(fen_row + (str(empty) if empty else ""))
+    placement = "/".join(rows)
+    return Result(placement, flipped, (round(x), round(y), round(s)), uncertain, _warnings(placement))
+
+
+def _looks_flipped(screen: list[list[str]]) -> bool:
+    """화면 배치(행 0 = 위)가 흑 시점(뒤집힌 판)인지 추정. 사용자가 확인·수정하므로 추정이면 충분.
+    1) 폰은 1·8랭크에 못 있음: 흰 폰이 맨 위 줄 / 검은 폰이 맨 아래 줄이면 뒤집힘 (반대면 아님)
+    2) 양쪽 폰이 있으면 폰의 평균 행 비교 (흰 폰이 위쪽이면 뒤집힘) — 폰은 자기 진영 쪽에 남는 경향
+    3) 그 밖에는 모든 기물의 평균 행 비교. 판단할 근거가 없으면 흰 쪽 아래."""
+    if "P" in screen[0] or "p" in screen[7]:
+        return True
+    if "P" in screen[7] or "p" in screen[0]:
+        return False
+
+    def mean_row(pred):
+        rows = [r for r, row in enumerate(screen) for p in row if p and pred(p)]
+        return sum(rows) / len(rows) if rows else None
+
+    w, b = mean_row(lambda p: p == "P"), mean_row(lambda p: p == "p")
+    if w is None or b is None:
+        w, b = mean_row(str.isupper), mean_row(str.islower)
+    if w is None or b is None or w == b:
+        return False
+    return w < b
+
+
+def _warnings(placement: str) -> list[str]:
+    out = []
+    for k, name in (("K", "흰 킹"), ("k", "검은 킹")):
+        if placement.count(k) != 1:
+            out.append(f"{name}이 {placement.count(k)}개입니다")
+    ranks = placement.split("/")
+    if any(ch in "Pp" for ch in ranks[0] + ranks[7]):
+        out.append("1·8랭크에 폰이 있습니다")
+    return out
+
+
+def decode(data: bytes) -> np.ndarray:
+    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError("이미지를 읽을 수 없습니다")
+    return img

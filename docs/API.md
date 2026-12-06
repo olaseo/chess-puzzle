@@ -1,4 +1,4 @@
-# API 형식 (POST /api/grade 구현됨 — backend/, 웹 UI는 같은 서버의 / 에서 사용)
+# API 형식 (POST /api/grade 구현됨 — backend/, 웹 UI는 같은 서버의 / 에서 사용. POST /recognize 구현됨 — recognizer/)
 
 ## 공통 표기
 - 포지션: FEN
@@ -58,6 +58,37 @@
 - 400 `ILLEGAL_MOVE`: UCI 형식 아님 / 불법 수 (프로모션은 `e7e8q`처럼 기물 필수)
 - 400 `BAD_REQUEST`: 필수 필드 누락, JSON 오류, mateIn 범위(1~10) 밖
 - 503 `ENGINE_UNAVAILABLE`: 풀이 3초 안에 비지 않음, Stockfish 실행 실패/응답 없음
+
+## 인식 서버 — POST /recognize (recognizer/, 기본 포트 8001)
+화면 캡쳐 이미지 → FEN **배치**만. 차례·캐슬링·앙파상은 이미지로 알 수 없으므로 돌려주지 않음 (사용자 입력).
+
+요청: `multipart/form-data`
+- `image` (필수): PNG·JPEG·WebP, 10MB · 4096×4096 픽셀까지. 판만 잘라도, 판이 들어 있는 화면 전체여도 됨
+- `orientation` (선택): `auto`(기본) | `white`(흰 쪽이 아래) | `black`(검은 쪽이 아래)
+
+응답 200:
+```json
+{
+  "placement": "r1b2rk1/pp1nqppp/2p1p3/3pP3/1bPP4/2NB1N2/PP1Q1PPP/R3K2R",
+  "flipped": true,
+  "board": {"x": 104, "y": 104, "size": 560},
+  "uncertain": [],
+  "warnings": []
+}
+```
+- `placement`: FEN 첫 필드 (항상 8랭크부터, 흰 쪽 기준). 화면 방향과 무관
+- `flipped`: 화면이 흑 시점이었는지 (auto면 추정 — 폰 위치 기준, 틀릴 수 있음 → 화면에서 뒤집기 제공)
+- `board`: 이미지에서 찾은 판 영역 (픽셀). 확인 화면에서 잘라 보여줄 때 사용
+- `uncertain`: 판정이 애매한 칸 (1등·2등 후보 오차 차이 25% 미만). 확인 화면에서 강조할 칸
+- `warnings`: 킹 개수, 1·8랭크 폰 등 (FEN 검증은 채점 API가 최종적으로 함)
+
+에러 (형식은 위와 같음 `{"error", "message"}`):
+- 400 `INVALID_IMAGE`: 이미지로 읽을 수 없음
+- 400 `BAD_REQUEST`: image 필드 없음, orientation 값 오류
+- 413 `IMAGE_TOO_LARGE`: 10MB 또는 4096×4096 초과
+- 422 `BOARD_NOT_FOUND`: 체크무늬 판을 찾지 못함 (판 일부만 보임 등)
+
+`GET /health` → `{"status": "ok"}`
 
 ## 미정
 - 분석 시간: 현재 모든 분석 1초(설정 `engine.analysis-time-ms`). 긴 메이트에서 흔들림 여부는 실제 퍼즐로 검증 필요

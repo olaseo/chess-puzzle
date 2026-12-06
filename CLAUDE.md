@@ -10,13 +10,17 @@
   - web/     : 컨트롤러, 에러 응답
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
-- recognizer/ : Python + FastAPI (이미지 → FEN) — 미구현
+- recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)
+  - app/recognize.py: 판 찾기·칸 분류·방향 추정, app/main.py: `POST /recognize`
+  - tests/fixtures/: 렌더·UI 캡쳐 이미지 + expected.json
 - docker-compose로 전체 실행 — 미구현
 
 ## 명령
 - 테스트: `cd backend && ./gradlew test`
 - 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
+- 인식 서버: `cd recognizer && pip install -r requirements-dev.txt && python3 -m uvicorn app.main:app --port 8001`, 테스트 `python3 -m pytest -q`
+- 인식 정확도 검증: experiments/recognizer_check.py (저장소 루트 정적 서버 8765 + node playwright 필요)
 - 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간)
 - Stockfish: /usr/games/stockfish (없으면 `apt-get install -y stockfish`), 다른 경로는 STOCKFISH_PATH
 
