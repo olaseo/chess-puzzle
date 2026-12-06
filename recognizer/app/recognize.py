@@ -351,8 +351,17 @@ def classify(cell: np.ndarray, cell_px: int = N) -> tuple[str, float]:
 
 
 def recognize(img: np.ndarray, orientation: str = "auto") -> Result:
-    """img: BGR 이미지. orientation: auto | white(흰 쪽이 아래) | black(검은 쪽이 아래)."""
-    x, y, s = find_board(img)
+    """판 하나 (점수가 가장 높은 판). img: BGR 이미지. orientation: auto | white(흰 쪽이 아래) | black."""
+    return _read_board(img, find_board(img), orientation)
+
+
+def recognize_all(img: np.ndarray, orientation: str = "auto") -> list[Result]:
+    """이미지 안의 모든 판 (책·PDF 페이지). 순서는 위→아래, 왼쪽→오른쪽."""
+    return [_read_board(img, b, orientation) for b in find_boards(img)]
+
+
+def _read_board(img: np.ndarray, board: tuple[float, float, float], orientation: str) -> Result:
+    x, y, s = board
     cells = _cells(img, x, y, s)
     grid = [[classify(c, round(s / 8)) for c in row] for row in cells]  # 화면 기준 (행 0 = 위)
 
