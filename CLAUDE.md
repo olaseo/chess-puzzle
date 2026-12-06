@@ -32,7 +32,7 @@
 - 화면 변경은 브라우저(Playwright)로 직접 확인한다. 기물 그림은 CC BY-SA 3.0 → 화면 하단 출처 표기 유지
 - 라이브러리 추가 시 라이선스 확인 (GPL 제외: chessground 등)
 - 판정 허용 범위 값을 바꾸면 docs/API.md 판정 규칙 표와 docs/DECISIONS.md도 함께 고친다
-- API 형식은 docs/API.md, 결정 이유는 docs/DECISIONS.md, 현재 진행 상황은 docs/HANDOFF.md 참고
+- API 형식은 docs/API.md, 결정 이유는 docs/DECISIONS.md, 검증 기록은 docs/VERIFICATION.md, 현재 진행 상황은 docs/HANDOFF.md 참고
 
 ## 세션 시작 시
 1. docs/HANDOFF.md를 먼저 읽는다
@@ -40,4 +40,4 @@
 3. 클라우드 세션이면 환경 `chess-puzzle`(jitpack.io 허용, Stockfish 자동 설치)인지 확인한다
 
 ## 세션 종료 시
-- docs/HANDOFF.md를 갱신한다 (한 화면 분량, 파일은 경로만)
+- docs/HANDOFF.md를 갱신한다 (한 화면 분량, 파일은 경로만). 검증 세부 결과는 docs/VERIFICATION.md에 남긴다

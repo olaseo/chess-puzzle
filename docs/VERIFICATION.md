@@ -1,0 +1,59 @@
+# 검증 기록
+
+채점 동작을 실제로 돌려 본 결과. 새 검증은 날짜 제목으로 아래에 추가한다.
+재현 스크립트는 모두 서버를 먼저 띄운 뒤 실행 (`cd backend && ./gradlew bootRun`).
+
+## 2026-12-06 — 여러 수 퍼즐 흐름 (웹 UI)
+
+브라우저(Playwright), `2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1`, MATE mateIn=2 (정답 유일: d2d8 c8d8 d1d8#)
+
+| 시나리오 | 결과 |
+|---|---|
+| d2d8 → 엔진 응수 c8d8이 판에 둬짐(애니메이션) → d1d8# | 퍼즐 CORRECT |
+| 첫 수 g2g4 | 즉시 WRONG, 종료 |
+| d2d8 후 두 번째 수 d1e1 (메이트 아님) | WRONG, 종료 |
+| 다시 풀기 | 시작 포지션·빈 수순으로 복귀 |
+
+- 응수 애니메이션: 응수 중 흑 룩 x좌표를 30ms마다 기록 → 220 → 224 → 235 → … → 290 (프레임마다 이동 확인)
+- 종료 후 판 입력 막힘, 콘솔 오류·경고 0건
+- 스크린샷: docs/screenshots/multi-1-reply.png, multi-1-correct.png, multi-2-wrong-first.png, multi-3-wrong-second.png
+
+## 2026-12-06 — 4~6수 메이트 (무작위 생성 포지션)
+
+포지션은 무작위 생성 후 Stockfish 8초 분석으로 최단 메이트 수 확인. 재현: `python3 experiments/long_mate_flow.py [반복 횟수]`
+
+| 이름 | FEN | N |
+|---|---|---|
+| Q4 | 8/5K2/8/8/k7/8/1Q6/8 w - - 0 1 | 4 |
+| R4 | 8/7k/8/7K/8/8/8/R7 w - - 0 1 | 4 |
+| Q5 | 8/8/8/8/7k/8/7K/3Q4 w - - 0 1 | 5 |
+| R5 | 8/1k6/8/2K5/5R2/8/8/8 w - - 0 1 | 5 |
+| Q6 | 8/k7/8/3Q4/8/6K1/8/8 w - - 0 1 | 6 |
+| R6 | 8/5k2/8/5K2/8/1R6/8/8 w - - 0 1 | 6 |
+| T4 (희생 있는 중반) | 6k1/5p2/4P1p1/5p2/8/1R1Q3r/1N3PPP/6K1 w - - 0 1 | 4 |
+| T5 | 7k/6pp/3qR1P1/5r2/8/2Q5/5P1P/7K w - - 0 1 | 5 |
+| T6 | 6k1/6pp/2q1rpP1/8/1P6/4RQ1P/6P1/7K w - - 0 1 | 6 |
+
+- 정답 흐름 (내 수 = Stockfish 깊은 최선, 상대 수 = API opponentReply), 각 3회: 27/27 매 수 CORRECT → 메이트 완료. 엔진 응수 3회 모두 동일
+- 경계 (첫 수, 각 3회): 최선 아닌 다른 N수 메이트 6개 → 18/18 CORRECT / N+1수 이상 메이트·비메이트 수 → 전부 WRONG. 판정 흔들림 없음
+- 브라우저: T6을 끝까지 둬서 퍼즐 CORRECT (Qxc6 hxg6 Rxe6 Kh7 Qe4 f5 Qh4+ Kg8 Re8+ Kf7 Qe7#) → docs/screenshots/multi-long6-correct.png
+- 응답 최대 약 2초
+- 주의: MultiPV 40으로 후보를 분류했을 때 T5의 e6d6(실제 최선, M5)를 "느린 수"로 잘못 분류함 — MultiPV가 크면 탐색이 얕아져 메이트 길이가 길게 나옴. 메이트 길이는 그 수를 둔 뒤 MultiPV 1로 따로 재야 함
+
+## 2026-12-06 — Lichess 실제 퍼즐 (CC0)
+
+Lichess 퍼즐 DB 앞부분 약 5만 행에서 인기 80 이상·플레이 300 이상 중 무작위 44개 (2수 10, 3수 10, 4수 12, mateIn5 태그 12 — 실제 5~6수). 흑 차례 21개.
+- 샘플: experiments/data/lichess_mate_sample.json (CSV 행: FEN은 상대 첫 수 전 포지션, Moves[0]이 상대 첫 수, 나머지가 정답 수순)
+- 재현: `python3 experiments/lichess_mate_check.py experiments/data/lichess_mate_sample.json results.json`
+  → `PYTHONPATH=experiments python3 experiments/lichess_boundary_check.py results.json`
+
+| 검사 | 결과 |
+|---|---|
+| 정답 흐름 (Lichess 정답 수, 응수가 갈라지면 Stockfish 최선으로 이어 감) | 44/44 매 수 CORRECT → 메이트 완료 (총 162수) |
+| 엔진 응수 ≠ Lichess 수순 | 2건 (0Gayy 3수째, 0Ngid 1수째) — 둘 다 제한 안에 메이트 |
+| 정답 아닌 첫 수 (기대값 = 10초 분석 메이트 길이) | 44/44 기대와 서버 일치 (전부 WRONG) |
+| 경계: 상위 6개 후보 중 "느리지만 메이트"인 수 | 해당 수 0개 — 다른 후보는 대부분 오히려 메이트 당하는 수 |
+| 2·3수 퍼즐을 제한 4수로 | 정답 흐름 20/20 CORRECT, 다른 후보 100개 전부 WRONG (변화 없음) |
+
+- 응답 최대 2.0초
+- 한계: Lichess는 정답이 하나뿐인 퍼즐만 고르므로 "느리지만 메이트"인 수 판정은 실제 퍼즐로는 확인 못 함 (무작위 생성 포지션에서만 WRONG 확인). 최장 6수, 7수 이상 미확인
