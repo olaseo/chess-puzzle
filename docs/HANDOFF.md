@@ -17,6 +17,12 @@
   - 경계: 다른 정답 수(최선 아님, N수 메이트 유지) 6개×3회 전부 CORRECT / 느린 수(N+1수 이상)·비메이트 수 전부 WRONG, 흔들림 없음
   - 브라우저: T6(6수 메이트)를 끝까지 둬서 CORRECT → docs/screenshots/multi-long6-correct.png
   - 재현 스크립트: experiments/long_mate_flow.py (서버 띄운 뒤 실행)
+- Lichess 실제 퍼즐 검증 (CC0, 인기 80+·플레이 300+ 중 무작위 44개: 2수 10·3수 10·4수 12·5수 이상 12, 흑 차례 21개)
+  - 정답 흐름: 44/44 매 수 CORRECT → 메이트 완료 (총 162수). 엔진 응수가 Lichess 수순과 갈라진 2건도 제한 안에 메이트
+  - 다른 첫 수 44개: 깊은 분석 기대값과 서버 판정 44/44 일치 (전부 WRONG)
+  - 경계 검사(상위 후보 중 "느리지만 메이트" 수): 해당 수 0개 — Lichess는 정답이 하나뿐인 퍼즐이라 다른 후보는 대부분 오히려 메이트 당함
+  - 2·3수 퍼즐을 제한 4수로: 정답 흐름 20/20 CORRECT, 다른 후보 100개 전부 WRONG (결과 변화 없음)
+  - 응답 최대 2.0초. 스크립트: experiments/lichess_mate_check.py, lichess_boundary_check.py, 샘플: experiments/data/lichess_mate_sample.json
 
 ## 실행 방법
 - `cd backend && ./gradlew bootRun` → 브라우저 http://localhost:8080/
@@ -31,7 +37,8 @@
 
 ## 남은 할 일
 - [ ] 전술 감지 확장 (PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)
-- [ ] 실제 퍼즐 DB(예: Lichess 퍼즐, CC0) 포지션으로 긴 메이트(7수+)·허용 범위 검증 — 4~6수는 무작위 생성 포지션으로만 확인됨
+- [ ] "느리지만 메이트"인 수(N+1수 이상) 판정을 실제 퍼즐로 검증 — Lichess 샘플엔 해당 수가 없었음 (무작위 생성 포지션에서는 WRONG 확인됨)
+- [ ] 7수 이상 메이트 (Lichess mateIn5 태그는 5수 이상, 이번 샘플 최대 6수)
 - [ ] 여러 수 퍼즐 프론트 자동 테스트 (지금은 수동 Playwright 확인만)
 - [ ] Python 인식 서버, 인식 결과 확인/수정 화면
 - [ ] backend Dockerfile + docker-compose (빌드 컨텍스트는 저장소 루트: ../frontend 참조), 배포
@@ -45,7 +52,7 @@
 - Rd8+가 FORK로 감지됨 (킹+룩 동시 공격) — 판정엔 영향 없지만 체크 포크를 전술로 볼지 검토 필요
 - 기물 그림은 CC BY-SA 3.0 (cm-chessboard 코드는 MIT) → 화면 하단 출처 표기 유지할 것
 - cm-chessboard: validateMoveInput에서 true를 돌려준 뒤 라이브러리가 기물을 옮기므로 setPosition은 그 다음 틱에 해야 함
-- 클라우드 환경 `chess-puzzle`: jitpack.io 허용, 시작 시 Stockfish 설치 (/usr/games/stockfish). 첫 gradle 실행은 --offline 불가(플러그인 다운로드 필요)
+- 클라우드 환경 `chess-puzzle`: jitpack.io·database.lichess.org 허용, 시작 시 Stockfish 설치 (/usr/games/stockfish). 첫 gradle 실행은 --offline 불가(플러그인 다운로드 필요)
 - `go mate N`은 메이트 당하는 쪽 차례에서는 일찍 멈추지 않음 → movetime 분석. 응답 약 2초, 풀 크기 2
 
 ## 관련 파일
