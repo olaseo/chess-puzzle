@@ -12,7 +12,7 @@
 <body>
 <header>
     <h1>체스 퍼즐 채점</h1>
-    <p class="sub">포지션을 확인하고, 판에서 한 수를 두면 Stockfish가 퍼즐 목표 기준으로 채점합니다.</p>
+    <p class="sub">포지션을 확인하고 판에서 수를 두면 Stockfish가 퍼즐 목표 기준으로 채점합니다. 여러 수 퍼즐은 상대 응수가 자동으로 둬집니다.</p>
 </header>
 
 <main>
@@ -22,6 +22,11 @@
     </section>
 
     <section class="side-col">
+        <section id="moves" class="panel" hidden>
+            <h2>수순</h2>
+            <ol id="moveList" class="move-list"></ol>
+        </section>
+
         <section id="result" class="panel" hidden aria-live="polite">
             <h2>채점 결과</h2>
             <div id="verdict" class="verdict"></div>

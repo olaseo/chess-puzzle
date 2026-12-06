@@ -114,3 +114,16 @@ dd { margin: 0; }
 
 footer { max-width: 1120px; margin: 0 auto; padding: 8px 24px 24px; color: var(--muted); font-size: .8rem; }
 footer a { color: inherit; }
+
+/* 수순 목록 */
+.move-list { list-style: none; margin: 0; padding: 0; font-size: .95rem; }
+.move-list li { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
+.move-list li:first-child { border-top: 0; }
+.move-list .num { color: var(--muted); min-width: 2.2em; font-variant-numeric: tabular-nums; }
+.move-list .san { font-weight: 600; min-width: 4.5em; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.move-list .reply { color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+.badge { font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: #fff; }
+.badge.correct { background: var(--correct); }
+.badge.accepted { background: var(--accepted); }
+.badge.wrong { background: var(--wrong); }
+.badge.pending { background: #fff; color: var(--muted); border: 1px solid var(--line); }
