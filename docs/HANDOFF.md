@@ -22,7 +22,7 @@
 - 없음
 
 ## 바로 다음 할 일 (1개)
-- Python 인식 서버 recognizer/ (FastAPI `POST /recognize`, 화면 캡쳐 → FEN 배치). 우선순위는 docs/DECISIONS.md "우선순위 재조정"
+- 책·PDF 다이어그램 인식: 사용자가 준 실제 캡쳐(recognizer/local/, git 제외)로 현재 인식기 실패 확인 → 책별 템플릿 보정(판 1개 + 정답 FEN) + 빗금 칸 + 이미지 1장에 판 여러 개. docs/DECISIONS.md "인식 대상 변경"
 
 ## 남은 할 일 (메인 흐름 먼저)
 - [ ] 인식 결과 확인/수정 화면 (업로드 → 인식 FEN을 판에 표시 → 수정 → 기존 풀이 화면으로)

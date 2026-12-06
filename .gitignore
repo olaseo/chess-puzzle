@@ -5,3 +5,4 @@ backend/.gradle/
 # Python
 __pycache__/
 .pytest_cache/
+recognizer/local/
