@@ -20,7 +20,12 @@
 - 없음
 
 ## 바로 다음 할 일 (1개)
-- 웹 체스판 UI + FEN 직접 입력 + 채점 결과 표시 (frontend/, chess.js). 백엔드는 지금 API로 충분
+- 웹 체스판 UI + FEN 직접 입력 + 채점 결과 표시 (frontend/)
+  - 화면: FEN 입력(+ 차례 확인) → 목표/mateIn/theme 선택 → 판에서 수 두기 → 채점 결과(verdict·평가값·다른 정답·피드백)
+  - 합법수 표시·수 입력은 chess.js, 판 UI는 MIT 라이선스(chessboard.js 등) — chessground는 GPL이라 피함
+  - 정할 것: 프론트 서빙 방식(Spring 정적 리소스 vs 별도 서버+CORS) → DECISIONS.md에 기록
+  - 프로모션 수는 `e7e8q`처럼 기물까지 보내야 함, 400/503 에러 메시지 표시
+  - 여러 수 퍼즐(opponentReply)은 이번 범위 밖, 결과 표시만
 
 ## 남은 할 일
 - [ ] 전술 감지 확장 (PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)
