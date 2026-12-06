@@ -3,10 +3,20 @@
 보드 캡쳐 → 포지션 인식 → 퍼즐 풀이 → Stockfish 채점·피드백 웹 서비스.
 
 ## 구조
-- backend/    : Java 21 + Spring Boot (채점 API, Stockfish UCI 프로세스 풀)
-- recognizer/ : Python + FastAPI (이미지 → FEN)
-- frontend/   : 체스판 UI + chess.js
-- docker-compose로 전체 실행
+- backend/    : Java 21 + Spring Boot 3.5 (채점 API, Stockfish UCI 프로세스 풀) — **구현됨**
+  - chess/   : 경량 보드 (FEN 검증, 공격 계산, 기물 득실). 합법수 생성은 하지 않음
+  - engine/  : Stockfish UCI 연동, 프로세스 풀
+  - grading/ : 채점 판정(GradingService, 허용 범위 상수), 전술 감지(TacticDetector)
+  - web/     : 컨트롤러, 에러 응답
+- frontend/   : 체스판 UI + chess.js — 미구현
+- recognizer/ : Python + FastAPI (이미지 → FEN) — 미구현
+- docker-compose로 전체 실행 — 미구현
+
+## 명령
+- 테스트: `cd backend && ./gradlew test`
+- 실행: `cd backend && ./gradlew bootRun` → `POST localhost:8080/api/grade`
+- 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간)
+- Stockfish: /usr/games/stockfish (없으면 `apt-get install -y stockfish`), 다른 경로는 STOCKFISH_PATH
 
 ## 규칙
 - 채점은 "엔진 1순위 수 일치"가 아니다. 퍼즐 목표(MATE / WIN_MATERIAL / BEST)별 규칙으로 판정한다
@@ -14,11 +24,16 @@
 - 결과는 정답(CORRECT) / 인정(ACCEPTED) / 오답(WRONG) 3단계
 - 인식 결과는 항상 사용자가 확인/수정한 뒤 시작 (차례·캐슬링·앙파상은 사용자 입력)
 - Stockfish 분석 시간에 상한을 둔다 (기본 1초)
+- 합법수·메이트 판정은 Stockfish(`go perft 1`)에 맡긴다. 체스 규칙을 Java로 다시 구현하지 않는다
+- 엔진 결과는 실행마다 흔들린다: 엔진 관련 변경 후에는 Stockfish 테스트를 여러 번 돌려 확인한다
+- 엔진 테스트는 Stockfish가 없으면 건너뛴다 → "통과"가 아니라 "건너뜀"이 아닌지 확인한다
+- 판정 허용 범위 값을 바꾸면 docs/API.md 판정 규칙 표와 docs/DECISIONS.md도 함께 고친다
 - API 형식은 docs/API.md, 결정 이유는 docs/DECISIONS.md, 현재 진행 상황은 docs/HANDOFF.md 참고
 
 ## 세션 시작 시
 1. docs/HANDOFF.md를 먼저 읽는다
 2. "다음 할 일" 중 하나만 이번 세션 목표로 잡는다
+3. 클라우드 세션이면 환경 `chess-puzzle`(jitpack.io 허용, Stockfish 자동 설치)인지 확인한다
 
 ## 세션 종료 시
 - docs/HANDOFF.md를 갱신한다 (한 화면 분량, 파일은 경로만)
