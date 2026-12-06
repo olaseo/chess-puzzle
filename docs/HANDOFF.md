@@ -1,52 +1,47 @@
 # HANDOFF — 마지막 갱신: 2026-12-06
 
 ## 현재 상태
-- 채점 API `POST /api/grade` 동작 (Spring Boot 3.5 + Java 21 + Stockfish 16). 테스트 42개 통과.
-- goal = MATE / WIN_MATERIAL / BEST 판정 + CORRECT/ACCEPTED/WRONG, 전술 감지는 FORK만.
-- 프론트엔드·인식 서버·docker-compose는 아직 없음.
+- 채점 API `POST /api/grade` 동작 (Spring Boot 3.5 + Java 21 + Stockfish 16). 테스트 44개 통과.
+- 웹 UI 동작: FEN 입력(차례·캐슬링·앙파상 확인) → 목표/mateIn/theme → 판에서 한 수 → 결과 표시. Spring이 같은 출처로 서빙.
+- 인식 서버·docker-compose는 아직 없음.
 
 ## 이번 세션에서 한 일
-- backend/ 생성: 경량 보드(FEN 검증·공격 계산), Stockfish UCI 프로세스 풀, 채점 서비스, 포크 감지, 컨트롤러·에러 처리
-- 실험 스크립트의 두 메이트 포지션 + 포크 포지션을 실제 Stockfish 자동 테스트로 옮김
-- 버그 발견·수정: 같은 수라도 분석마다 PV가 달라 득실이 흔들려 최선수가 ACCEPTED로 나오던 문제
-- 구현하며 정한 값(허용 범위 등) 기록 → docs/DECISIONS.md 하단, docs/API.md
+- frontend/ 생성: cm-chessboard(MIT) + chess.js(BSD-2), 빌드 도구 없는 ES 모듈, 라이브러리는 frontend/vendor/에 포함
+- backend/build.gradle: frontend/ → static/ 복사, 정적 서빙 테스트 추가 (StaticFrontendTest)
+- 브라우저(Playwright) 확인: 2수 메이트 퍼즐 d1d8 → CORRECT, b2b7 → WRONG, 프로모션 선택(a7a8q), 503 표시, 다시 풀기
+- 서빙 방식·라이브러리 선택 기록 → docs/DECISIONS.md 하단
 
 ## 실행 방법
+- `cd backend && ./gradlew bootRun` → 브라우저 http://localhost:8080/
 - `cd backend && ./gradlew test` (Stockfish 없으면 엔진 테스트는 건너뜀, 경로는 STOCKFISH_PATH)
-- `cd backend && ./gradlew bootRun` → `POST localhost:8080/api/grade`
-- 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간 1초)
+- 프론트 수정 후에는 bootRun 재시작 필요 (processResources 복사)
 
 ## 커밋 안 된 변경 / 미완성
 - 없음
 
 ## 바로 다음 할 일 (1개)
-- 웹 체스판 UI + FEN 직접 입력 + 채점 결과 표시 (frontend/)
-  - 화면: FEN 입력(+ 차례 확인) → 목표/mateIn/theme 선택 → 판에서 수 두기 → 채점 결과(verdict·평가값·다른 정답·피드백)
-  - 합법수 표시·수 입력은 chess.js, 판 UI는 MIT 라이선스(chessboard.js 등) — chessground는 GPL이라 피함
-  - 정할 것: 프론트 서빙 방식(Spring 정적 리소스 vs 별도 서버+CORS) → DECISIONS.md에 기록
-  - 프로모션 수는 `e7e8q`처럼 기물까지 보내야 함, 400/503 에러 메시지 표시
-  - 여러 수 퍼즐(opponentReply)은 이번 범위 밖, 결과 표시만
+- 여러 수 퍼즐 흐름 (frontend/app.js + 필요 시 API)
+  - 응답의 opponentReply를 판에 두고, 응수 반영 FEN + mateIn-1로 다음 수 채점 요청, puzzleFinished까지 반복
+  - 화면에 지금까지의 수순 표시, 중간 WRONG이면 종료
 
 ## 남은 할 일
 - [ ] 전술 감지 확장 (PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)
-- [ ] 여러 수짜리 퍼즐 흐름 (API는 opponentReply/puzzleFinished 제공, 클라이언트가 mateIn-1로 재요청)
 - [ ] 실제 퍼즐 여러 개로 허용 범위·긴 메이트(4수+) 안정성 검증
-- [ ] 피드백 문장 개선 (현재 UCI 표기 → SAN으로)
+- [ ] 피드백 문장 개선 (서버 feedback이 UCI 표기 → SAN으로)
 - [ ] Python 인식 서버, 인식 결과 확인/수정 화면
-- [ ] backend Dockerfile + docker-compose, 배포
+- [ ] backend Dockerfile + docker-compose (빌드 컨텍스트는 저장소 루트: ../frontend 참조), 배포
 - [ ] (나중에) 퍼즐 DB 테마 연습, Maia 난이도 추정
 
 ## 알게 된 것 / 주의할 점
-- 클라우드 환경 `chess-puzzle`(개인용): jitpack.io 허용 + 시작 시 Stockfish 자동 설치 스크립트 (스크립트는 새 세션에서 아직 미검증). Java 21.0.13, Gradle wrapper 8.14.3
-- 구현 당시 jitpack.io가 막혀 chesslib 없이 구현 → 합법수는 Stockfish `go perft 1`. 지금은 받을 수 있음(최신 1.3.7), SAN 피드백 등 필요할 때 도입 검토
-- `go mate N`은 메이트 당하는 쪽 차례에서는 일찍 멈추지 않아 쓸모없음 → movetime 분석 사용
-- 응답 시간 약 2초 (루트 1초 + 둔 뒤 1초). 풀 크기 2라 동시 요청 많으면 503
-- 포크 감지는 "반격으로 풀리는 포크"를 아직 거르지 않음
+- 예시 "2수 메이트" 포지션(6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1 w)은 실제로 1수 메이트(Rd8#, Qb8#)가 있음 → mateIn=2여도 CORRECT
+- goal=BEST에서 최선이 긴 메이트면 "메이트 유지"만 보므로 느린 수도 인정됨 (예: 8/P5k1/8/8/8/8/6K1/8 w 에서 Kf3도 정답 인정). 의도 확인 필요
+- 기물 그림은 CC BY-SA 3.0 (cm-chessboard 코드는 MIT) → 화면 하단 출처 표기 유지할 것
+- cm-chessboard: validateMoveInput에서 true를 돌려준 뒤 라이브러리가 기물을 옮기므로 setPosition은 그 다음 틱에 해야 함 (아니면 "no piece on" 경고)
+- 클라우드 환경 `chess-puzzle`: jitpack.io 허용, 시작 시 Stockfish 설치 스크립트 (이번 세션에서 /usr/games/stockfish 확인됨)
+- `go mate N`은 메이트 당하는 쪽 차례에서는 일찍 멈추지 않음 → movetime 분석. 응답 약 2초, 풀 크기 2
 
 ## 관련 파일
-- backend/src/main/java/com/chesspuzzle/grading/GradingService.java (판정 규칙·상수)
-- backend/src/main/java/com/chesspuzzle/grading/TacticDetector.java
-- backend/src/main/java/com/chesspuzzle/engine/UciEngine.java, EnginePool.java
-- backend/src/main/java/com/chesspuzzle/chess/Board.java
-- backend/src/test/java/com/chesspuzzle/grading/StockfishGradingTest.java
-- docs/API.md, docs/DECISIONS.md
+- frontend/index.html, frontend/app.js, frontend/style.css, frontend/vendor/README.md
+- backend/build.gradle, backend/src/test/java/com/chesspuzzle/web/StaticFrontendTest.java
+- backend/src/main/java/com/chesspuzzle/grading/GradingService.java
+- docs/API.md, docs/DECISIONS.md, docs/screenshots/

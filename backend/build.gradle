@@ -27,3 +27,11 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// 프론트엔드(frontend/, 빌드 도구 없는 정적 파일)를 jar의 static/ 으로 복사 → Spring이 같은 출처로 서빙
+// 이유: docs/DECISIONS.md "프론트 서빙 방식"
+tasks.named('processResources') {
+    from('../frontend') {
+        into 'static'
+    }
+}
