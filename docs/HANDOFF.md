@@ -1,15 +1,17 @@
 # HANDOFF — 마지막 갱신: 2026-12-06
 
 ## 현재 상태
-- 채점 API `POST /api/grade` 동작 (Spring Boot 3.5 + Java 21 + Stockfish 16). 테스트 69개 통과, 건너뜀 0.
+- 채점 API `POST /api/grade` 동작 (Spring Boot 3.5 + Java 21 + Stockfish 16). 테스트 76개 통과, 건너뜀 0.
 - 웹 UI: FEN 입력(차례·캐슬링·앙파상 확인) → 목표/mateIn/theme → 판에서 수를 둠 → 결과 표시. 여러 수 퍼즐 동작.
 - feedback 문장의 수 표기는 SAN ("최선수: Rd8+"). 수 필드는 UCI 유지.
+- 전술 감지: FORK, PIN 지원 (theme 지정 + 미사용 → ACCEPTED). SKEWER 등은 아직 "감지 미지원".
 - 인식 서버·docker-compose는 아직 없음.
 
 ## 이번 세션에서 한 일
-- feedback SAN 표기: backend/src/main/java/com/chesspuzzle/chess/San.java, GradingService 연결. API 필드 변경 없음 → 이유 docs/DECISIONS.md 하단
-- 테스트: chess/SanTest.java(chess.js 대조 22개), chess/SanRulesTest.java, StockfishGradingTest.feedbackUsesSan
-- 검증 세부 → docs/VERIFICATION.md, 스크린샷 docs/screenshots/feedback-san.png
+- PIN 감지: backend/src/main/java/com/chesspuzzle/grading/TacticDetector.java (SUPPORTED에 PIN). 정의(절대·상대 핀 모두, 새로 생긴 핀만, 디스커버드 핀 포함) → docs/DECISIONS.md 하단
+- 테스트: grading/TacticDetectorTest.java(PIN 6개), StockfishGradingTest.bishopPinWinsQueen
+- docs/API.md theme 감지 기준, frontend/index.html select 표기 갱신
+- 검증 세부 → docs/VERIFICATION.md, 스크린샷 docs/screenshots/pin-correct.png
 
 ## 실행 방법
 - `cd backend && ./gradlew bootRun` → http://localhost:8080/ (프론트 수정 후 재시작 필요)
@@ -19,10 +21,10 @@
 - 없음
 
 ## 바로 다음 할 일 (1개)
-- 전술 감지 확장: PIN 하나 먼저 (TacticDetector, docs/API.md theme 목록·화면 "감지 미지원" 표기 갱신)
+- 전술 감지 확장: SKEWER (PIN과 같은 줄 계산 재사용 — 앞이 킹/더 비싼 기물, 뒤가 더 싼 기물). 같은 방식으로 API.md·화면 표기 갱신
 
 ## 남은 할 일
-- [ ] 전술 감지 확장 (PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)
+- [ ] 전술 감지 확장 (SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)
 - [ ] "느리지만 메이트"(N+1수 이상) 판정을 실제 퍼즐로 검증, 7수 이상 메이트
 - [ ] 여러 수 퍼즐 프론트 자동 테스트 (지금은 수동 Playwright 확인만)
 - [ ] Python 인식 서버, 인식 결과 확인/수정 화면
@@ -34,12 +36,13 @@
 - goal=BEST에서 최선이 긴 메이트면 느린 수도 인정됨 (예: 8/P5k1/8/8/8/8/6K1/8 w Kf3). 의도 확인 필요
 - 메이트 길이는 그 수를 둔 뒤 MultiPV 1로 잴 것. `go mate N`은 메이트 당하는 쪽 차례에서 일찍 안 멈춤
 - Rd8+가 FORK로 감지됨 (체크 포크를 전술로 볼지 검토 필요)
+- PIN 미필터 경계: 묶인 기물이 핀 건 기물을 바로 잡을 수 있는 경우도 PIN (결과 축이 걸러냄). 한 수에 FORK·PIN 동시 감지 가능
 - SAN 테스트 FEN은 Board 검증을 통과해야 함 (차례 아닌 쪽이 체크면 거부 — chess.js는 받아줌)
 - 첫 gradle 실행에서 의존성 해석이 일시 실패할 수 있음 → 다시 실행하면 됨
 - 기물 그림 CC BY-SA 3.0 → 화면 하단 출처 표기 유지. cm-chessboard: setPosition은 validateMoveInput 다음 틱에
 - 클라우드 환경 `chess-puzzle`: jitpack.io·database.lichess.org 허용, Stockfish 자동 설치
 
 ## 관련 파일
-- backend/src/main/java/com/chesspuzzle/chess/San.java
+- backend/src/main/java/com/chesspuzzle/grading/TacticDetector.java
 - backend/src/main/java/com/chesspuzzle/grading/GradingService.java
 - docs/API.md, docs/DECISIONS.md, docs/VERIFICATION.md

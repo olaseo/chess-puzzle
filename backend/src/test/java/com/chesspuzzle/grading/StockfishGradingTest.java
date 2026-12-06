@@ -76,6 +76,21 @@ class StockfishGradingTest {
     }
 
     @Test
+    void bishopPinWinsQueen() {
+        // Bc4: 퀸 f7을 킹 g8에 묶음 (Qxc4 bxc4 → +6). Nh6+ 포크도 같은 +6이지만 핀이 아님.
+        String fen = "6k1/pp3q1p/8/8/6N1/1P6/P3BPPP/6K1 w - - 0 1";
+        GradeResponse pin = service.grade(new GradeRequest(fen, "e2c4", null, null, Theme.PIN));
+        assertThat(pin.goal()).isEqualTo(Goal.WIN_MATERIAL);
+        assertThat(pin.verdict()).as(pin.feedback()).isEqualTo(Verdict.CORRECT);
+        assertThat(pin.themesFound()).containsExactly(Theme.PIN);
+
+        GradeResponse fork = service.grade(new GradeRequest(fen, "g4h6", null, null, Theme.PIN));
+        assertThat(fork.verdict()).as(fork.feedback()).isEqualTo(Verdict.ACCEPTED);
+        assertThat(fork.themesFound()).doesNotContain(Theme.PIN);
+        assertThat(fork.materialGain()).isGreaterThanOrEqualTo(pin.materialGain() - GradingService.SAME_LEVEL_TOLERANCE);
+    }
+
+    @Test
     void blackToMoveEvalIsWhitePerspective() {
         // 흑 차례 1수 메이트 (위 포지션의 색 반전)
         GradeResponse r = service.grade(new GradeRequest("rr4k1/8/8/8/8/8/6PP/7K b - - 0 1", "a8a1", null, null, null));

@@ -30,4 +30,52 @@ class TacticDetectorTest {
         Board defended = Board.fromFen("4k3/3p1p2/2n1n3/8/8/8/8/3QK3 w - - 0 1");
         assertThat(detector.detect(defended, Move.fromUci("d1d5"))).isEmpty();
     }
+
+    // ---------- PIN ----------
+
+    @Test
+    void absolutePinToKing() {
+        // Bb5: 나이트 c6을 킹 e8에 묶음
+        Board b = Board.fromFen("4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("f1b5"))).containsExactly(Theme.PIN);
+    }
+
+    @Test
+    void relativePinToMoreValuablePiece() {
+        // Rd1: 나이트 d6을 퀸 d8에 묶음 (뒤가 킹이 아니어도 PIN)
+        Board b = Board.fromFen("3q2k1/8/3n4/8/8/8/8/R5K1 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("a1d1"))).containsExactly(Theme.PIN);
+    }
+
+    @Test
+    void plainAttackIsNotPin() {
+        // 뒤에 아무것도 없음
+        Board nothingBehind = Board.fromFen("6k1/8/2n5/8/8/8/8/4KB2 w - - 0 1");
+        assertThat(detector.detect(nothingBehind, Move.fromUci("f1b5"))).isEmpty();
+        // 뒤 기물(폰 d7)이 앞 기물(나이트 d6)보다 쌈
+        Board cheaperBehind = Board.fromFen("6k1/3p4/3n4/8/8/8/8/R5K1 w - - 0 1");
+        assertThat(detector.detect(cheaperBehind, Move.fromUci("a1d1"))).isEmpty();
+    }
+
+    @Test
+    void keepingExistingPinIsNotPin() {
+        // Bb5가 이미 Nc6을 킹에 묶고 있음
+        Board b = Board.fromFen("4k3/8/2n5/1B6/8/8/8/4K3 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("b5a4"))).isEmpty(); // 같은 줄에서 물러나도 같은 핀
+        assertThat(detector.detect(b, Move.fromUci("e1d2"))).isEmpty(); // 다른 수
+    }
+
+    @Test
+    void discoveredPinCounts() {
+        // Nb5가 비키면 Ba4가 Nc6을 킹 e8에 묶음
+        Board b = Board.fromFen("4k3/8/2n5/1N6/B7/8/8/4K3 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("b5a3"))).containsExactly(Theme.PIN);
+    }
+
+    @Test
+    void blackPinsToo() {
+        // 흑 Bb4: 백 나이트 c3을 킹 e1에 묶음
+        Board b = Board.fromFen("4k3/8/5b2/8/8/2N5/8/4K3 b - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("f6b4"))).containsExactly(Theme.PIN);
+    }
 }

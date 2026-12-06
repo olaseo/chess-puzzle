@@ -44,7 +44,10 @@
 | MATE | 둔 뒤 mateIn 이내 메이트 유지 | 결과 OK면 메이트 방법 무관 |
 | WIN_MATERIAL | 득실 ≥ max(2, 최선 득실 − 3), 또는 메이트 | 최선수이거나 득실 ≥ 최선 − 1 |
 | BEST | 최선과 50cp 이내 (최선이 메이트면 메이트 유지) | 결과 OK |
-- theme 지정 + 감지 지원(FORK) + 미사용 → CORRECT 대신 ACCEPTED. 감지 미지원 theme은 판정에 반영 안 함(feedback에 안내).
+- theme 지정 + 감지 지원(FORK, PIN) + 미사용 → CORRECT 대신 ACCEPTED. 감지 미지원 theme(SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)은 판정에 반영 안 함(feedback에 안내).
+- theme 감지 기준 (둔 수 직후 포지션만 봄):
+  - FORK: 움직인 기물이 상대의 가치 있는 목표(킹 / 더 비싼 기물 / 보호 없는 기물, 폰 제외) 2개 이상 공격
+  - PIN: 둔 수가 핀을 새로 만듦 — 내 B/R/Q가 상대 기물을 공격하고 같은 줄 바로 뒤에 상대 킹(절대 핀) 또는 더 비싼 기물(상대 핀). 이미 있던 핀 유지는 제외
 - goal 생략 시: 최선이 메이트 → MATE, 최선 득실 ≥ 2 → WIN_MATERIAL, 그 외 BEST.
 - WIN_MATERIAL인데 엔진이 득실 ≥ 2 수를 못 찾으면 BEST로 채점.
 - acceptedMoves는 MultiPV 상위 5개 후보 중 결과 OK인 수 + 둔 수(OK일 때). 후보 밖의 다른 정답은 빠질 수 있음.

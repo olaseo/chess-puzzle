@@ -65,3 +65,23 @@ Lichess 퍼즐 DB 앞부분 약 5만 행에서 인기 80 이상·플레이 300 �
 - 전체 테스트 69개(기존 44 + 25), 건너뜀 0, `--rerun-tasks`로 3회 반복 모두 통과
 - API: `POST /api/grade` `2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1`, g2g4, MATE 2 → feedback "오답입니다. 메이트로 이어지지 않습니다. 최선수: Rd8+", bestMove "d2d8"(UCI 유지)
 - 브라우저(Playwright): 같은 포지션에서 g2-g4를 끌어 둠 → 결과 문장 "… 최선수: Rd8+", 콘솔 오류 0건. 스크린샷 docs/screenshots/feedback-san.png
+
+## 2026-12-06 — PIN 전술 감지
+
+- 시작 전: Stockfish 16 (/usr/games/stockfish) 동작, 기존 테스트 69개 통과·건너뜀 0 (첫 gradle 실행은 Maven 429로 실패 → 재실행 통과)
+- 단위 테스트 TacticDetectorTest (엔진 없음, 6개 추가)
+  | 사례 | FEN / 수 | 기대 |
+  |---|---|---|
+  | 절대 핀 | 4k3/8/2n5/8/8/8/8/4KB2 w, Bb5 | PIN |
+  | 상대 핀 (나이트→퀸) | 3q2k1/8/3n4/8/8/8/8/R5K1 w, Rd1 | PIN |
+  | 단순 공격 (뒤 없음 / 뒤가 더 쌈) | 6k1/8/2n5/…/4KB2 w Bb5, 6k1/3p4/3n4/…/R5K1 w Rd1 | 없음 |
+  | 이미 있던 핀 (같은 줄로 물러남 / 다른 수) | 4k3/8/2n5/1B6/8/8/8/4K3 w, Ba4, Kd2 | 없음 |
+  | 디스커버드 핀 | 4k3/8/2n5/1N6/B7/8/8/4K3 w, Na3 | PIN |
+  | 흑 차례 | 4k3/8/5b2/8/8/2N5/8/4K3 b, Bb4 | PIN |
+- Stockfish 채점 StockfishGradingTest.bishopPinWinsQueen: `6k1/pp3q1p/8/8/6N1/1P6/P3BPPP/6K1 w`, theme=PIN
+  - Bc4 (퀸을 킹에 묶음) → CORRECT, themesFound [PIN], 득실 +6
+  - Nh6+ (포크, 같은 +6) → ACCEPTED "결과는 좋지만 목표 전술(PIN)을 쓰지 않았습니다", themesFound [FORK]
+  - g3 → WRONG
+  - API로 같은 두 수 5회 반복 → 매번 CORRECT / ACCEPTED
+- 전체 테스트 76개(69 + 7), 건너뜀 0
+- 브라우저(Playwright): 위 포지션, 목표 WIN_MATERIAL, 연습 전술 "핀 (PIN)"(감지 미지원 표기 없음, 라벨 "현재 감지는 포크·핀") → Bc4를 끌어 둠 → "퍼즐 정답 · CORRECT", 감지된 전술 PIN. Nh6+는 "퍼즐 인정 · ACCEPTED". 콘솔 오류 0건. 스크린샷 docs/screenshots/pin-correct.png
