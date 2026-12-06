@@ -24,6 +24,8 @@ SCALES = (0.85, 0.92, 1.0)  # 사이트마다 칸 대비 기물 크기가 조금
 PIECES = "KQRBNPkqrbnp"
 UNCERTAIN_MARGIN = 0.25  # (2등 오차 - 1등 오차) / 2등 오차가 이보다 작으면 "불확실"
 MIN_CHECKER = 2.0  # 체크무늬 점수가 이보다 낮으면 판이 없다고 본다
+SEARCH_BLUR = 1.5  # 판 찾기에 함께 쓰는 흐린 이미지의 가우시안 sigma (책 다이어그램 빗금 칸용)
+OUTER_LINES = False  # 경계선 맞추기에 판 바깥 테두리도 포함
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 
@@ -95,9 +97,9 @@ def _square_bg(cell: np.ndarray) -> np.ndarray:
     return np.median(ring, axis=0)
 
 
-def _cells(img: np.ndarray, x: float, y: float, s: float) -> list[list[np.ndarray]]:
-    """판 영역을 8×8 칸으로 나눠 각 칸을 N×N float 이미지로 (행 0 = 화면 위)."""
-    k = 8 * N / s
+def _warp_board(img: np.ndarray, x: float, y: float, s: float, n: int) -> np.ndarray:
+    """판 영역(소수 픽셀 위치)을 8n×8n float 이미지로."""
+    k = 8 * n / s
     if k < 1:  # 줄일 때는 먼저 정수 영역을 INTER_AREA로 (계단 현상 방지), 소수 오프셋은 아래 warp로
         x0, y0 = max(0, int(np.floor(x))), max(0, int(np.floor(y)))
         x1, y1 = int(np.ceil(x + s)), int(np.ceil(y + s))
@@ -106,16 +108,29 @@ def _cells(img: np.ndarray, x: float, y: float, s: float) -> list[list[np.ndarra
         k = 1.0
     # 소수 픽셀 위치까지 반영해 판을 8N×8N으로 옮김 (화면 캡쳐는 칸 크기가 정수가 아닌 경우가 많음)
     m = np.float32([[k, 0, -x * k], [0, k, -y * k]])
-    board = cv2.warpAffine(img, m, (8 * N, 8 * N), flags=cv2.INTER_LINEAR,
-                           borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+    return cv2.warpAffine(img, m, (8 * n, 8 * n), flags=cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+
+
+def _cells(img: np.ndarray, x: float, y: float, s: float) -> list[list[np.ndarray]]:
+    """판 영역을 8×8 칸으로 나눠 각 칸을 N×N float 이미지로 (행 0 = 화면 위)."""
+    board = _warp_board(img, x, y, s, N)
     return [[board[r * N:(r + 1) * N, c * N:(c + 1) * N] for c in range(8)] for r in range(8)]
+
+
+NS = 24  # 체크무늬 점수용 칸 크기 (판 찾기에서 수백 번 부르므로 작게)
+_ring = np.zeros((NS, NS), bool)
+_ring[1:NS - 1, 1:NS - 1] = True
+_ring[3:NS - 3, 3:NS - 3] = False  # RING(2~6 / 64)과 같은 비율의 띠
+_RING_IDX = np.nonzero(_ring)
 
 
 def _checker_score(img: np.ndarray, x: float, y: float, s: float) -> float:
     """칸 배경색이 체크무늬로 번갈아 나오는 정도: 두 색 무리 사이 거리 / 무리 안 흩어짐."""
     if s < 64 or x < -1 or y < -1 or x + s > img.shape[1] + 1 or y + s > img.shape[0] + 1:  # 1px는 테두리 복제로 허용
         return 0.0
-    bgs = np.array([[_square_bg(c) for c in row] for row in _cells(img, x, y, s)])
+    board = _warp_board(img, x, y, s, NS).reshape(8, NS, 8, NS, 3).transpose(0, 2, 1, 3, 4)
+    bgs = np.median(board[:, :, _RING_IDX[0], _RING_IDX[1]], axis=2)  # (8, 8, 3) 칸별 테두리 띠 중앙값
     parity = (np.add.outer(np.arange(8), np.arange(8)) % 2).astype(bool)
     a, b = bgs[~parity], bgs[parity]
     between = np.linalg.norm(a.mean(0) - b.mean(0))
@@ -131,7 +146,7 @@ def _refine(gx: np.ndarray, gy: np.ndarray, x: int, y: int, s: int) -> tuple[flo
     d = max(3, s // 25)
     px = cv2.GaussianBlur(gx[max(0, y):min(H, y + s)].mean(0)[None], (0, 0), 0.8)[0]  # 열별 세로 경계 세기
     py = cv2.GaussianBlur(gy[:, max(0, x):min(W, x + s)].mean(1)[None], (0, 0), 0.8)[0]  # 행별 가로 경계 세기
-    k = np.arange(1, 8)
+    k = np.arange(0, 9) if OUTER_LINES else np.arange(1, 8)  # 0·8 = 판 바깥 테두리 (책 다이어그램은 테두리 선이 진함)
     best = (-1.0, float(x), float(y), float(s))
     for ss in np.arange(s - d, s + d + 0.01, 0.25):
         lines = ss / 8 * k - 0.5
@@ -191,27 +206,97 @@ def _lattice_candidates(img: np.ndarray, m: int) -> set[tuple[int, int, int]]:
 
 
 def _shift_by_cells(img: np.ndarray, x: float, y: float, s: float) -> tuple[float, tuple[float, float, float]]:
-    """판을 한 칸씩(상하좌우·대각선) 옮겨 체크무늬 점수가 오르면 옮긴다 (언덕 오르기, 최대 8번).
-    경계선 간격이 같아서 다듬기 단계는 한 칸 어긋난 위치와 맞는 위치를 잘 구별하지 못한다."""
+    """체크무늬 점수가 오르는 쪽으로 판을 옮긴다 (언덕 오르기).
+    - 한 칸씩(상하좌우·대각선): 경계선 간격이 같아서 다듬기 단계는 한 칸 어긋난 위치를 잘 구별하지 못한다.
+    - 크기 ±1px (왼쪽 위 또는 오른쪽 아래 모서리 고정): 테두리 밖 좌표 글자까지 판으로 잡은 경우."""
     cur = _checker_score(img, x, y, s)
-    c = s / 8
-    for _ in range(8):
-        moves = [(_checker_score(img, x + dx * c, y + dy * c, s), x + dx * c, y + dy * c)
-                 for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
-        sc, nx, ny = max(moves)
+    for _ in range(24):
+        c = s / 8
+        moves = [(x + dx * c, y + dy * c, s) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+        moves += [(x, y, s + d) for d in (-1, 1)] + [(x - d, y - d, s + d) for d in (-1, 1)]
+        sc, pos = max((_checker_score(img, *m), m) for m in moves)
         if sc <= cur:
             break
-        cur, x, y = sc, nx, ny
+        cur, (x, y, s) = sc, pos
     return cur, (x, y, s)
 
 
 def find_board(img: np.ndarray) -> tuple[float, float, float]:
+    """판 하나 (가장 점수 높은 판)."""
+    return find_boards(img, limit=1)[0]
+
+
+def find_boards(img: np.ndarray, limit: int = 16) -> list[tuple[float, float, float]]:
+    """이미지 안의 판을 모두 찾는다 (책·PDF 페이지는 판이 여러 개).
+    - 후보는 원본과 살짝 흐린 이미지 양쪽에서 모은다. 책 다이어그램의 빗금·점무늬 칸은 무늬 선마다
+      경계가 생겨 경계선 맞추기가 흘러가는데, 흐리면 고른 회색이 된다. 화면 캡쳐는 원본이 더 날카롭다.
+    - 점수는 원본 기준 (두 이미지의 점수는 기준이 달라 섞어 비교하면 안 됨). 원본에서 너무 낮을 때만 흐린 쪽.
+    - 점수 높은 후보부터 한 칸씩 옮겨 보며 확정하고, 이미 확정한 판과 겹치는 후보는 버린다.
+    순서는 위→아래, 같은 줄이면 왼쪽→오른쪽 (책의 문제 번호 순)."""
+    blurred = cv2.GaussianBlur(img, (0, 0), SEARCH_BLUR)
+    pool: list[tuple[float, float, float]] = []
+    for work in (img, blurred):
+        pool += _refined_candidates(work)
+    if not pool:
+        raise BoardNotFound("정사각형 판 후보가 없습니다")
+
+    def score(pos):  # (원본 점수가 기준 이상인가, 원본 점수, 흐린 쪽 점수)
+        so = _checker_score(img, *pos)
+        return (so >= MIN_CHECKER, so, 0.0 if so >= MIN_CHECKER else _checker_score(blurred, *pos))
+
+    grads = {id(w): _grads(w) for w in (img, blurred)}
+    ranked = sorted(((score(p), p) for p in pool), key=lambda t: t[0], reverse=True)
+    found: list[tuple[tuple, tuple[float, float, float]]] = []
+    tries = 0
+    for sc, pos in ranked:
+        if len(found) >= limit or tries >= limit + 4:
+            break
+        if any(_overlap(pos, f) > 0.3 for _, f in found):
+            continue
+        tries += 1
+        src = img if sc[0] else blurred
+        shifted = _shift_by_cells(src, *pos)[1]
+        # 마무리: 경계선 기준으로 소수 픽셀 위치를 다시 맞춘다 (옮겨 보기는 1px·한 칸 단위라 거침).
+        # 한 칸 가까이 흘러가면(겹침 90% 미만) 쓰지 않음
+        gx, gy = grads[id(src)]
+        polished = _refine(gx, gy, round(shifted[0]), round(shifted[1]), round(shifted[2]))
+        if _overlap(polished, shifted) >= 0.9:
+            shifted = polished
+        if any(_overlap(shifted, f) > 0.3 for _, f in found):
+            continue
+        final = score(shifted)
+        if not final[0] and final[2] < MIN_CHECKER:
+            continue
+        found.append((final, shifted))
+    if not found:
+        best = ranked[0][0]
+        raise BoardNotFound(f"체크무늬 판을 찾지 못했습니다 (점수 {max(best[1], best[2]):.2f})")
+    if limit == 1:
+        return [found[0][1]]
+    boards = [f for _, f in found]
+    row = np.median([b[2] for b in boards]) / 2  # 판 크기 절반 이내 높이 차는 같은 줄
+    return sorted(boards, key=lambda b: (round(b[1] / row), b[0]))
+
+
+def _overlap(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    """두 판 영역이 겹치는 넓이 / 작은 판 넓이."""
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    h = min(a[1] + a[2], b[1] + b[2]) - max(a[1], b[1])
+    return max(0.0, w) * max(0.0, h) / min(a[2], b[2]) ** 2
+
+
+def _grads(img: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """채널별 그래디언트 합: 초록 판처럼 두 칸 색의 밝기가 비슷해도 색 차이로 경계가 보이게."""
+    f = img.astype(np.float32)
+    return (np.abs(cv2.Sobel(f, cv2.CV_32F, 1, 0, ksize=3)).sum(2),
+            np.abs(cv2.Sobel(f, cv2.CV_32F, 0, 1, ksize=3)).sum(2))
+
+
+def _refined_candidates(img: np.ndarray, max_cands: int = 80) -> list[tuple[float, float, float]]:
+    """정사각형 후보를 모아 경계선에 맞춰 다듬은 위치 목록."""
     H, W = img.shape[:2]
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    # 채널별 그래디언트 합: 초록 판처럼 두 칸 색의 밝기가 비슷해도 색 차이로 경계가 보이게
-    f = img.astype(np.float32)
-    gx = np.abs(cv2.Sobel(f, cv2.CV_32F, 1, 0, ksize=3)).sum(2)
-    gy = np.abs(cv2.Sobel(f, cv2.CV_32F, 0, 1, ksize=3)).sum(2)
+    gx, gy = _grads(img)
 
     cands: set[tuple[int, int, int]] = set()
     m = min(H, W)
@@ -221,26 +306,24 @@ def find_board(img: np.ndarray) -> tuple[float, float, float]:
     contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
     for c in contours:
         x, y, w, h = cv2.boundingRect(c)
-        if min(w, h) < max(96, 0.15 * m) or not 0.85 <= w / h <= 1.18:
+        if min(w, h) < 96 or not 0.85 <= w / h <= 1.18:
             continue
         cands.add((x, y, min(w, h)))
         cands.add((x + w - min(w, h), y + h - min(w, h), min(w, h)))
     cands |= _lattice_candidates(img, m)
-    if not cands:
-        raise BoardNotFound("정사각형 판 후보가 없습니다")
     # 큰 후보부터, 비슷한 후보는 하나만 (속도)
     picked: list[tuple[int, int, int]] = []
     for c in sorted(cands, key=lambda t: -t[2]):
         if all(abs(c[0] - p[0]) + abs(c[1] - p[1]) + abs(c[2] - p[2]) > 6 for p in picked):
             picked.append(c)
-        if len(picked) >= 25:
+        if len(picked) >= max_cands:
             break
 
-    refined: list[tuple[float, tuple[float, float, float]]] = []
+    refined = []
     for x, y, s in picked:
         # 탐색 범위 끝에 걸리면 그 자리에서 다시 (윤곽선이 테두리까지 포함한 경우). 단, 경계선 점수는
         # 한 칸 옮겨도 7줄 중 6줄이 맞아 거의 같으므로 반복하다 한 칸 옆으로 흘러갈 수 있다 →
-        # 매 단계 체크무늬 점수를 재서 가장 좋은 단계를 쓰고, 마지막에 한 칸씩 옮겨 본다.
+        # 매 단계 체크무늬 점수를 재서 가장 좋은 단계를 쓰고, 나중에 한 칸씩 옮겨 본다(find_boards).
         rx, ry, rs = float(x), float(y), float(s)
         here = (-1.0, (rx, ry, rs))
         for _ in range(4):
@@ -250,14 +333,8 @@ def find_board(img: np.ndarray) -> tuple[float, float, float]:
             here = max(here, (_checker_score(img, rx, ry, rs), (rx, ry, rs)))
             if done:
                 break
-        refined.append(here)
-    # 점수 상위 3개만 한 칸씩 옮겨 보기 (느린 단계라 후보 전체에는 하지 않음)
-    best: tuple[float, tuple[float, float, float] | None] = (0.0, None)
-    for _, pos in sorted(refined, key=lambda t: -t[0])[:3]:
-        best = max(best, _shift_by_cells(img, *pos), key=lambda t: t[0])
-    if best[1] is None or best[0] < MIN_CHECKER:
-        raise BoardNotFound(f"체크무늬 판을 찾지 못했습니다 (점수 {best[0]:.2f})")
-    return best[1]
+        refined.append(here[1])
+    return refined
 
 
 # ---------- 칸 분류 ----------
