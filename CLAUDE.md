@@ -8,13 +8,15 @@
   - engine/  : Stockfish UCI 연동, 프로세스 풀
   - grading/ : 채점 판정(GradingService, 허용 범위 상수), 전술 감지(TacticDetector)
   - web/     : 컨트롤러, 에러 응답
-- frontend/   : 체스판 UI + chess.js — 미구현
+- frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
+  - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
 - recognizer/ : Python + FastAPI (이미지 → FEN) — 미구현
 - docker-compose로 전체 실행 — 미구현
 
 ## 명령
 - 테스트: `cd backend && ./gradlew test`
-- 실행: `cd backend && ./gradlew bootRun` → `POST localhost:8080/api/grade`
+- 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`
+- 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
 - 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간)
 - Stockfish: /usr/games/stockfish (없으면 `apt-get install -y stockfish`), 다른 경로는 STOCKFISH_PATH
 
@@ -27,6 +29,8 @@
 - 합법수·메이트 판정은 Stockfish(`go perft 1`)에 맡긴다. 체스 규칙을 Java로 다시 구현하지 않는다
 - 엔진 결과는 실행마다 흔들린다: 엔진 관련 변경 후에는 Stockfish 테스트를 여러 번 돌려 확인한다
 - 엔진 테스트는 Stockfish가 없으면 건너뛴다 → "통과"가 아니라 "건너뜀"이 아닌지 확인한다
+- 화면 변경은 브라우저(Playwright)로 직접 확인한다. 기물 그림은 CC BY-SA 3.0 → 화면 하단 출처 표기 유지
+- 라이브러리 추가 시 라이선스 확인 (GPL 제외: chessground 등)
 - 판정 허용 범위 값을 바꾸면 docs/API.md 판정 규칙 표와 docs/DECISIONS.md도 함께 고친다
 - API 형식은 docs/API.md, 결정 이유는 docs/DECISIONS.md, 현재 진행 상황은 docs/HANDOFF.md 참고
 
