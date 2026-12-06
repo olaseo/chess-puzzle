@@ -1,0 +1,85 @@
+package com.chesspuzzle.grading;
+
+import com.chesspuzzle.engine.EnginePool;
+import com.chesspuzzle.engine.EngineProperties;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/**
+ * 실제 Stockfish로 채점. experiments/stockfish_grading_demo.py의 두 포지션을 옮긴 것.
+ * Stockfish가 없으면 건너뜀 (STOCKFISH_PATH 환경변수로 경로 지정 가능).
+ */
+class StockfishGradingTest {
+    static final String PATH = System.getenv().getOrDefault("STOCKFISH_PATH", "/usr/games/stockfish");
+    static EnginePool pool;
+    static GradingService service;
+
+    @BeforeAll
+    static void setUp() {
+        assumeTrue(Files.isExecutable(Path.of(PATH)), "Stockfish 없음: " + PATH);
+        pool = new EnginePool(new EngineProperties(PATH, 1, 5000, 1000, 5, 16));
+        service = new GradingService(pool, new TacticDetector());
+    }
+
+    @AfterAll
+    static void tearDown() {
+        if (pool != null) pool.shutdown();
+    }
+
+    // 1) 메이트 방법이 2개인 1수 메이트: Ra8#, Rb8# 모두 정답, 이기지만 메이트 아닌 Ra7은 오답
+    // 2) 2수 메이트: Rd8#, Qb8# 정답, 결국 이기지만 2수 안에 메이트가 아닌 Qb7은 오답
+    @ParameterizedTest(name = "{0} {1} (mateIn {2}) → {3}")
+    @CsvSource({
+            "7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1,       a1a8, 1, CORRECT",
+            "7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1,       b1b8, 1, CORRECT",
+            "7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1,       a1a7, 1, WRONG",
+            "6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1 w - - 0 1, d1d8, 2, CORRECT",
+            "6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1 w - - 0 1, b2b8, 2, CORRECT",
+            "6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1 w - - 0 1, b2b7, 2, WRONG",
+    })
+    void matePuzzles(String fen, String move, int mateIn, Verdict expected) {
+        GradeResponse r = service.grade(new GradeRequest(fen, move, Goal.MATE, mateIn, null));
+        assertThat(r.verdict()).as(r.feedback()).isEqualTo(expected);
+        assertThat(r.goal()).isEqualTo(Goal.MATE);
+    }
+
+    @Test
+    void bothMatesAreListedAsAccepted() {
+        GradeResponse r = service.grade(new GradeRequest("7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1", "a1a8", null, null, null));
+        assertThat(r.goal()).isEqualTo(Goal.MATE);
+        assertThat(r.mateIn()).isEqualTo(1);
+        assertThat(r.acceptedMoves()).containsExactlyInAnyOrder("a1a8", "b1b8");
+        assertThat(r.playedEval()).isEqualTo("M1");
+    }
+
+    @Test
+    void knightForkWinsQueen() {
+        // Ne7+ 로 킹 g8과 퀸 c8 포크
+        String fen = "2q3k1/pp4pp/8/3N4/8/8/PP4PP/6K1 w - - 0 1";
+        GradeResponse r = service.grade(new GradeRequest(fen, "d5e7", null, null, Theme.FORK));
+        assertThat(r.goal()).isEqualTo(Goal.WIN_MATERIAL);
+        assertThat(r.verdict()).as(r.feedback()).isEqualTo(Verdict.CORRECT);
+        assertThat(r.themesFound()).containsExactly(Theme.FORK);
+        assertThat(r.materialGain()).isGreaterThanOrEqualTo(6); // 퀸(9) - 나중에 나이트를 잃어도(3) 6 이상
+
+        GradeResponse wrong = service.grade(new GradeRequest(fen, "h2h3", null, null, Theme.FORK));
+        assertThat(wrong.verdict()).isEqualTo(Verdict.WRONG);
+    }
+
+    @Test
+    void blackToMoveEvalIsWhitePerspective() {
+        // 흑 차례 1수 메이트 (위 포지션의 색 반전)
+        GradeResponse r = service.grade(new GradeRequest("rr4k1/8/8/8/8/8/6PP/7K b - - 0 1", "a8a1", null, null, null));
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(r.playedEval()).isEqualTo("M-1");
+    }
+}

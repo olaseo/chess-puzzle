@@ -1,43 +1,47 @@
 # HANDOFF — 마지막 갱신: 2026-12-06
 
 ## 현재 상태
-- 설계 완료, 본 코드 없음. 채점 방식 재설계 완료(목표별 판정 + 전술 감지, 3단계 채점).
-- Stockfish로 MATE 판정이 되는 것은 실험으로 확인함.
+- 채점 API `POST /api/grade` 동작 (Spring Boot 3.5 + Java 21 + Stockfish 16). 테스트 42개 통과.
+- goal = MATE / WIN_MATERIAL / BEST 판정 + CORRECT/ACCEPTED/WRONG, 전술 감지는 FORK만.
+- 프론트엔드·인식 서버·docker-compose는 아직 없음.
 
 ## 이번 세션에서 한 일
-- 서비스 구조·기술 스택·배포 전략 결정 → docs/DECISIONS.md
-- 채점 방식을 "엔진 1순위 일치"에서 "목표별 규칙 + 전술 패턴"으로 변경 → docs/DECISIONS.md 하단
-- API 형식 초안 → docs/API.md
-- Stockfish 판정 실험 → experiments/stockfish_grading_demo.py (Python, 참고용)
+- backend/ 생성: 경량 보드(FEN 검증·공격 계산), Stockfish UCI 프로세스 풀, 채점 서비스, 포크 감지, 컨트롤러·에러 처리
+- 실험 스크립트의 두 메이트 포지션 + 포크 포지션을 실제 Stockfish 자동 테스트로 옮김
+- 버그 발견·수정: 같은 수라도 분석마다 PV가 달라 득실이 흔들려 최선수가 ACCEPTED로 나오던 문제
+- 구현하며 정한 값(허용 범위 등) 기록 → docs/DECISIONS.md 하단, docs/API.md
+
+## 실행 방법
+- `cd backend && ./gradlew test` (Stockfish 없으면 엔진 테스트는 건너뜀, 경로는 STOCKFISH_PATH)
+- `cd backend && ./gradlew bootRun` → `POST localhost:8080/api/grade`
+- 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간 1초)
 
 ## 커밋 안 된 변경 / 미완성
 - 없음
 
 ## 바로 다음 할 일 (1개)
-- 채점 API 구현: Spring Boot(backend/) + Stockfish UCI 연동 + `POST /api/grade`
-  - 1차 범위: goal=MATE, WIN_MATERIAL, BEST 판정 + 3단계 verdict
-  - 전술 감지(theme)는 FORK 하나만 먼저
-  - 실험 스크립트의 두 포지션을 자동 테스트로 옮기기
+- 웹 체스판 UI + FEN 직접 입력 + 채점 결과 표시 (frontend/, chess.js). 백엔드는 지금 API로 충분
 
 ## 남은 할 일
 - [ ] 전술 감지 확장 (PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)
-- [ ] 여러 수짜리 퍼즐 (상대 응수 포함) 흐름
-- [ ] 웹 체스판 UI + FEN 직접 입력 + 채점 결과 표시
-- [ ] Python 인식 서버 (`POST /recognize`, 템플릿 매칭)
-- [ ] 인식 결과 확인/수정 화면
-- [ ] 피드백 문장 생성
-- [ ] 배포 (로컬 → 터널 → VPS)
+- [ ] 여러 수짜리 퍼즐 흐름 (API는 opponentReply/puzzleFinished 제공, 클라이언트가 mateIn-1로 재요청)
+- [ ] 실제 퍼즐 여러 개로 허용 범위·긴 메이트(4수+) 안정성 검증
+- [ ] 피드백 문장 개선 (현재 UCI 표기 → SAN으로)
+- [ ] Python 인식 서버, 인식 결과 확인/수정 화면
+- [ ] backend Dockerfile + docker-compose, 배포
 - [ ] (나중에) 퍼즐 DB 테마 연습, Maia 난이도 추정
 
 ## 알게 된 것 / 주의할 점
-- 환경 준비: `apt-get install -y stockfish` → /usr/games/stockfish (Stockfish 16 확인). Java는 설치돼 있었음(버전 확인 필요).
-- 빌드: Gradle + Java 21 예정 (환경의 Java 버전에 맞춰 조정 가능)
-- 짧은 분석 시간에서는 메이트 수(M14 vs M6)가 흔들림 → MATE 판정은 시간을 늘리거나 `go mate N` 검증
-- 자바 체스 규칙 처리는 chesslib 후보 (유지보수 상태 확인 필요)
-- docs/API.md의 "미정" 항목은 구현하며 정하고 DECISIONS.md에 기록
+- 환경: `apt-get install -y stockfish` 필요 (세션마다 새 컨테이너면 다시 설치). Java 21.0.13, Gradle wrapper 8.14.3
+- jitpack.io가 막혀 chesslib 못 씀 → 합법수는 Stockfish `go perft 1`로 처리
+- `go mate N`은 메이트 당하는 쪽 차례에서는 일찍 멈추지 않아 쓸모없음 → movetime 분석 사용
+- 응답 시간 약 2초 (루트 1초 + 둔 뒤 1초). 풀 크기 2라 동시 요청 많으면 503
+- 포크 감지는 "반격으로 풀리는 포크"를 아직 거르지 않음
 
 ## 관련 파일
-- CLAUDE.md
-- docs/DECISIONS.md
-- docs/API.md
-- experiments/stockfish_grading_demo.py
+- backend/src/main/java/com/chesspuzzle/grading/GradingService.java (판정 규칙·상수)
+- backend/src/main/java/com/chesspuzzle/grading/TacticDetector.java
+- backend/src/main/java/com/chesspuzzle/engine/UciEngine.java, EnginePool.java
+- backend/src/main/java/com/chesspuzzle/chess/Board.java
+- backend/src/test/java/com/chesspuzzle/grading/StockfishGradingTest.java
+- docs/API.md, docs/DECISIONS.md
