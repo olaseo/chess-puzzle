@@ -34,6 +34,10 @@
 - 판정 허용 범위 값을 바꾸면 docs/API.md 판정 규칙 표와 docs/DECISIONS.md도 함께 고친다
 - API 형식은 docs/API.md, 결정 이유는 docs/DECISIONS.md, 검증 기록은 docs/VERIFICATION.md, 현재 진행 상황은 docs/HANDOFF.md 참고
 
+## 우선순위
+- 메인 흐름(화면 캡쳐 → 인식 → 사용자 확인 → 풀이·채점)을 끝까지 동작시키는 것이 1순위
+- 전술 감지 확장·퍼즐 DB 테마 연습은 메인 흐름이 동작한 뒤. "다음 할 일"을 정할 때 이 순서를 지킨다
+
 ## 세션 시작 시
 1. docs/HANDOFF.md를 먼저 읽는다
 2. "다음 할 일" 중 하나만 이번 세션 목표로 잡는다
