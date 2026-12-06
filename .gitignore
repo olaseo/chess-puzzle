@@ -1,3 +1,6 @@
 CLAUDE.local.md
 backend/build/
 backend/.gradle/
+
+# Python
+__pycache__/
