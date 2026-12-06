@@ -32,8 +32,8 @@
 - [ ] (나중에) 퍼즐 DB 테마 연습, Maia 난이도 추정
 
 ## 알게 된 것 / 주의할 점
-- 환경: `apt-get install -y stockfish` 필요 (세션마다 새 컨테이너면 다시 설치). Java 21.0.13, Gradle wrapper 8.14.3
-- jitpack.io가 막혀 chesslib 못 씀 → 합법수는 Stockfish `go perft 1`로 처리
+- 클라우드 환경 `chess-puzzle`(개인용): jitpack.io 허용 + 시작 시 Stockfish 자동 설치 스크립트 (스크립트는 새 세션에서 아직 미검증). Java 21.0.13, Gradle wrapper 8.14.3
+- 구현 당시 jitpack.io가 막혀 chesslib 없이 구현 → 합법수는 Stockfish `go perft 1`. 지금은 받을 수 있음(최신 1.3.7), SAN 피드백 등 필요할 때 도입 검토
 - `go mate N`은 메이트 당하는 쪽 차례에서는 일찍 멈추지 않아 쓸모없음 → movetime 분석 사용
 - 응답 시간 약 2초 (루트 1초 + 둔 뒤 1초). 풀 크기 2라 동시 요청 많으면 503
 - 포크 감지는 "반격으로 풀리는 포크"를 아직 거르지 않음
