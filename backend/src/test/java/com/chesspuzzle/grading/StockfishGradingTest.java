@@ -82,4 +82,19 @@ class StockfishGradingTest {
         assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
         assertThat(r.playedEval()).isEqualTo("M-1");
     }
+
+    @Test
+    void feedbackUsesSan() {
+        // 2수 메이트 포지션에서 엉뚱한 수: 최선수는 Rd8+ (UCI d2d8)로 안내, bestMove 필드는 UCI 유지
+        GradeResponse wrong = service.grade(new GradeRequest(
+                "2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1", "g2g4", Goal.MATE, 2, null));
+        assertThat(wrong.verdict()).isEqualTo(Verdict.WRONG);
+        assertThat(wrong.bestMove()).isEqualTo("d2d8");
+        assertThat(wrong.feedback()).contains("최선수: Rd8+").doesNotContain("d2d8");
+
+        // 1수 메이트 두 개: 다른 정답 목록도 SAN (메이트 표시 #)
+        GradeResponse right = service.grade(new GradeRequest("7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1", "a1a8", Goal.MATE, 1, null));
+        assertThat(right.feedback()).isEqualTo("정답입니다. 체크메이트! 다른 정답: Rb8#");
+        assertThat(right.acceptedMoves()).contains("b1b8");
+    }
 }

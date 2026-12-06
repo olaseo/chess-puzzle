@@ -4,6 +4,7 @@ import com.chesspuzzle.chess.Board;
 import com.chesspuzzle.chess.Color;
 import com.chesspuzzle.chess.InvalidPositionException;
 import com.chesspuzzle.chess.Move;
+import com.chesspuzzle.chess.San;
 import com.chesspuzzle.engine.Analysis;
 import com.chesspuzzle.engine.EngineProperties;
 import com.chesspuzzle.engine.EnginePool;
@@ -17,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * 한 수 채점. 판정은 두 축 (docs/DECISIONS.md):
@@ -69,12 +71,21 @@ public class GradingService {
             Analysis afterAnalysis = noReply ? null : engine.analyse(fen, List.of(move), 1, time);
             if (!noReply && afterAnalysis.best() == null) throw new EngineUnavailableException("엔진 분석 결과가 없습니다");
 
-            return judge(req, root, move, rootAnalysis, afterAnalysis);
+            // feedback 문장의 수 표기(SAN): 구분 표기는 루트 합법수, 메이트(#)는 둔 뒤 응수 합법수 유무로 판단
+            UnaryOperator<String> san = m -> m == null || !legal.contains(m) ? m : San.of(root, m, legal,
+                    m.equals(move) ? !noReply : !engine.legalMoves(fen, List.of(m)).isEmpty());
+            return judge(req, root, move, rootAnalysis, afterAnalysis, san);
         });
     }
 
-    /** 엔진 분석 결과로 판정한다 (엔진 호출 없음). */
+    /** 엔진 분석 결과로 판정한다 (엔진 호출 없음). feedback의 수는 UCI 그대로. */
     GradeResponse judge(GradeRequest req, Board root, String move, Analysis rootAnalysis, Analysis afterAnalysis) {
+        return judge(req, root, move, rootAnalysis, afterAnalysis, UnaryOperator.identity());
+    }
+
+    /** san: feedback 문장에 쓸 수 표기 변환 (UCI → SAN). 응답의 수 필드는 UCI 그대로 둔다. */
+    GradeResponse judge(GradeRequest req, Board root, String move, Analysis rootAnalysis, Analysis afterAnalysis,
+                        UnaryOperator<String> san) {
         Color mover = root.sideToMove();
         Board after = root.apply(Move.fromUci(move));
         boolean checkmate = afterAnalysis == null && after.inCheck(mover.opposite());
@@ -164,7 +175,7 @@ public class GradingService {
         String reply = continues ? afterAnalysis.bestMove() : null;
 
         String feedback = feedback(verdict, goal, move, bestLine.firstMove(), checkmate, played, theme,
-                themeMissing, playedGain, bestGain, accepted, notes);
+                themeMissing, playedGain, bestGain, accepted, notes, san);
 
         boolean materialGoal = goal == Goal.WIN_MATERIAL;
         return new GradeResponse(
@@ -211,9 +222,9 @@ public class GradingService {
 
     private static String feedback(Verdict verdict, Goal goal, String move, String bestMove, boolean checkmate,
                                    Score played, Theme theme, boolean themeMissing, int playedGain, int bestGain,
-                                   Set<String> accepted, List<String> notes) {
+                                   Set<String> accepted, List<String> notes, UnaryOperator<String> san) {
         StringBuilder sb = new StringBuilder();
-        List<String> others = accepted.stream().filter(m -> !m.equals(move)).toList();
+        List<String> others = accepted.stream().filter(m -> !m.equals(move)).map(san).toList();
         switch (verdict) {
             case CORRECT -> {
                 sb.append(checkmate ? "정답입니다. 체크메이트!" : "정답입니다.");
@@ -227,7 +238,7 @@ public class GradingService {
                     sb.append(" 기물을 얻지만(").append(signed(playedGain)).append(") 최선은 ")
                             .append(signed(bestGain)).append("입니다.");
                 }
-                sb.append(" 의도된 수: ").append(bestMove);
+                sb.append(" 의도된 수: ").append(san.apply(bestMove));
             }
             case WRONG -> {
                 sb.append("오답입니다.");
@@ -239,7 +250,7 @@ public class GradingService {
                             .append("입니다 (최선 ").append(signed(bestGain)).append(").");
                     default -> sb.append(" 최선수보다 평가가 크게 떨어집니다.");
                 }
-                sb.append(" 최선수: ").append(bestMove);
+                sb.append(" 최선수: ").append(san.apply(bestMove));
             }
         }
         for (String n : notes) sb.append(' ').append(n);

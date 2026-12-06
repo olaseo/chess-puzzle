@@ -57,3 +57,11 @@ Lichess 퍼즐 DB 앞부분 약 5만 행에서 인기 80 이상·플레이 300 �
 
 - 응답 최대 2.0초
 - 한계: Lichess는 정답이 하나뿐인 퍼즐만 고르므로 "느리지만 메이트"인 수 판정은 실제 퍼즐로는 확인 못 함 (무작위 생성 포지션에서만 WRONG 확인). 최장 6수, 7수 이상 미확인
+
+## 2026-12-06 — feedback 문장 SAN 표기
+
+- 단위 테스트 backend/src/test/java/com/chesspuzzle/chess/SanTest.java: 22개 포지션, 기대값은 frontend/vendor/chess.js `move().san`으로 생성해 대조 (구분 표기 열/줄/칸 전체/흑 나이트, 핀 걸린 나이트, 폰 잡기, O-O/O-O-O/O-O+, e8=Q/e8=N/exd8=Q+, 앙파상 exd6, Rd8+/Qxg7+/Rd8#/Qb8#) — 모두 일치
+- SanRulesTest(엔진 없이 2개), StockfishGradingTest.feedbackUsesSan(g2g4 → "최선수: Rd8+", a1a8 → "다른 정답: Rb8#")
+- 전체 테스트 69개(기존 44 + 25), 건너뜀 0, `--rerun-tasks`로 3회 반복 모두 통과
+- API: `POST /api/grade` `2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1`, g2g4, MATE 2 → feedback "오답입니다. 메이트로 이어지지 않습니다. 최선수: Rd8+", bestMove "d2d8"(UCI 유지)
+- 브라우저(Playwright): 같은 포지션에서 g2-g4를 끌어 둠 → 결과 문장 "… 최선수: Rd8+", 콘솔 오류 0건. 스크린샷 docs/screenshots/feedback-san.png

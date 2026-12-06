@@ -34,7 +34,7 @@
   "themesFound": [],             // 둔 수에서 감지된 전술
   "opponentReply": null,         // MATE 퍼즐이 이어지면 엔진의 응수 (UCI). 다음 요청은 응수 반영 FEN + mateIn-1
   "puzzleFinished": true,        // WRONG이거나 메이트 완료, MATE 외 목표면 true
-  "feedback": "정답입니다. 다른 정답: Qb8#"
+  "feedback": "정답입니다. 다른 정답: Qb8#"   // 사람이 읽는 문장. 문장 속 수는 SAN (수 필드들은 UCI)
 }
 ```
 
