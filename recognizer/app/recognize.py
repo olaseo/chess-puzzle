@@ -4,6 +4,7 @@
    "칸 색이 체크무늬로 번갈아 나오는 정도"가 가장 큰 후보를 판으로 고른다.
 2. 칸 분류: 칸마다 테두리 픽셀의 중앙값을 배경색으로 보고, 기물 템플릿(알파 포함)을 그 배경에 합성한
    "예상 그림"과 실제 칸을 비교해 가장 가까운 것(빈 칸 포함)을 고른다. 판 색·하이라이트와 무관하게 동작.
+   책·PDF 다이어그램(기물 그림이 cburnett와 안 맞고 판이 무채색)이면 칸은 app/book.py 방식으로 읽는다.
 3. 방향: 흰 기물이 화면 위쪽에 몰려 있으면 뒤집힌 판(흑 시점)으로 본다. 사용자가 지정할 수도 있음.
 
 알려진 한계: 템플릿에 없는 기물 디자인(예: 다른 사이트의 기본 기물)은 인식하지 못한다. 차례·캐슬링·앙파상은
@@ -17,6 +18,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import book
+
 N = 64  # 칸을 이 크기(px)로 맞춰 비교
 RING = (2, 6)  # 배경색 추정에 쓰는 테두리 띠 (칸 가장자리에서 안쪽으로 px, N 기준). 맨 바깥 2px는 이웃 칸과
                # 섞인 픽셀(축소·작은 판)이라 뺀다. cburnett 기물은 칸 가장자리에서 약 10%(6.8px) 떨어져 있음
@@ -26,6 +29,8 @@ UNCERTAIN_MARGIN = 0.25  # (2등 오차 - 1등 오차) / 2등 오차가 이보�
 MIN_CHECKER = 2.0  # 체크무늬 점수가 이보다 낮으면 판이 없다고 본다
 SEARCH_BLUR = 1.5  # 판 찾기에 함께 쓰는 흐린 이미지의 가우시안 sigma (책 다이어그램 빗금 칸용)
 OUTER_LINES = False  # 경계선 맞추기에 판 바깥 테두리도 포함
+BOOK_MISFIT = 20.0  # cburnett 맞춤 오차(_cburnett_misfit)가 이보다 크고
+BOOK_MAX_SATURATION = 12.0  # 칸 색이 무채색(채도 중앙값 이하)이면 책 다이어그램 방식(app/book.py)으로 읽는다
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 
@@ -341,13 +346,18 @@ def _refined_candidates(img: np.ndarray, max_cands: int = 80) -> list[tuple[floa
 
 def classify(cell: np.ndarray, cell_px: int = N) -> tuple[str, float]:
     """칸 하나 → ('' 빈 칸 또는 기물 문자, 확신도 0~1). cell_px = 원본에서 칸 한 변의 픽셀 수."""
+    return _classify(cell, cell_px)[:2]
+
+
+def _classify(cell: np.ndarray, cell_px: int) -> tuple[str, float, float]:
+    """(기물, 확신도, 가장 잘 맞는 기물 템플릿의 오차)."""
     bg = _square_bg(cell)
     errs = {"": float(np.abs(cell - bg).mean())}
     for p, variants in _templates(cell_px).items():
         errs[p] = min(float(np.abs(cell - (pre + bg * (1 - a))).mean()) for pre, a in variants)
     ranked = sorted(errs.items(), key=lambda t: t[1])
     (p1, e1), (_, e2) = ranked[0], ranked[1]
-    return p1, (e2 - e1) / e2 if e2 > 0 else 1.0
+    return p1, (e2 - e1) / e2 if e2 > 0 else 1.0, min(e for p, e in errs.items() if p)
 
 
 def recognize(img: np.ndarray, orientation: str = "auto") -> Result:
@@ -362,8 +372,14 @@ def recognize_all(img: np.ndarray, orientation: str = "auto") -> list[Result]:
 
 def _read_board(img: np.ndarray, board: tuple[float, float, float], orientation: str) -> Result:
     x, y, s = board
-    cells = _cells(img, x, y, s)
-    grid = [[classify(c, round(s / 8)) for c in row] for row in cells]  # 화면 기준 (행 0 = 위)
+    warped = _warp_board(img, x, y, s, N)
+    cells = [[warped[r * N:(r + 1) * N, c * N:(c + 1) * N] for c in range(8)] for r in range(8)]
+    full = [[_classify(c, round(s / 8)) for c in row] for row in cells]  # 화면 기준 (행 0 = 위)
+    if _is_book(warped, cells, full):
+        grid = [[(p, 0.0 if unsure else 1.0) for p, unsure, _ in row]
+                for row in book.read_board(_book_reader(), warped)]
+    else:
+        grid = [[(p, conf) for p, conf, _ in row] for row in full]
 
     if orientation == "auto":
         flipped = _looks_flipped([[p for p, _ in row] for row in grid])
@@ -388,6 +404,35 @@ def _read_board(img: np.ndarray, board: tuple[float, float, float], orientation:
         rows.append(fen_row + (str(empty) if empty else ""))
     placement = "/".join(rows)
     return Result(placement, flipped, (round(x), round(y), round(s)), uncertain, _warnings(placement))
+
+
+def _is_book(warped: np.ndarray, cells, full) -> bool:
+    """책·PDF 다이어그램인가: 기물 그림이 cburnett와 맞지 않고(오차 > BOOK_MISFIT) 판이 무채색(인쇄물).
+    오차만 보면 아주 작은(120px)·기물 적은 화면 캡쳐가 20을 넘기도 해서 채도를 함께 본다. 흑백 테마 화면은
+    무채색이지만 오차가 작다 (렌더 600장 중 흑백 78장 최대 18.8, 책 23판 최소 23.4 — docs/VERIFICATION.md)."""
+    sat = np.median([np.ptp(_square_bg(c)) for row in cells for c in row])
+    return sat <= BOOK_MAX_SATURATION and _cburnett_misfit(warped, full) > BOOK_MISFIT
+
+
+def _cburnett_misfit(warped: np.ndarray, full) -> float:
+    """기물로 읽힌 칸들에서 가장 잘 맞는 cburnett 템플릿 오차의 중앙값 (판 밝기 범위 0~255로 환산).
+    사이트 화면 렌더 600장은 중앙값 8.2·최대 25.3(작은 판·기물 적은 판), 책 다이어그램 23판은 23~46."""
+    g = warped.mean(2)
+    lo, hi = np.percentile(g, [0.5, 99.5])
+    es = [e for row in full for p, _, e in row if p]
+    if not es:
+        return 0.0
+    return float(np.median(es) * 255.0 / max(hi - lo, 1.0))
+
+
+_BOOK_READER: book.Reader | None = None
+
+
+def _book_reader() -> book.Reader:
+    global _BOOK_READER
+    if _BOOK_READER is None:
+        _BOOK_READER = book.Reader(_RGBA)
+    return _BOOK_READER
 
 
 def _looks_flipped(screen: list[list[str]]) -> bool:

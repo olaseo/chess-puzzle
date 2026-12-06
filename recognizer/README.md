@@ -1,6 +1,6 @@
 # recognizer — 화면 캡쳐 → FEN 배치 (Python + FastAPI)
 
-API 형식: docs/API.md "인식 서버". 방식과 이유: docs/DECISIONS.md "인식 서버 1차". 검증: docs/VERIFICATION.md.
+API 형식: docs/API.md "인식 서버". 방식과 이유: docs/DECISIONS.md "인식 서버 1차", "책 다이어그램 기물 읽기". 검증: docs/VERIFICATION.md.
 
 ## 실행
 ```
@@ -10,7 +10,8 @@ python3 -m pytest -q                              # 테스트 (엔진·브라우
 ```
 
 ## 구조
-- app/recognize.py : 판 찾기 → 칸 분류(템플릿 합성 비교) → 방향 추정 → 배치
+- app/recognize.py : 판 찾기 → 칸 분류(템플릿 합성 비교) → 방향 추정 → 배치. 책·PDF 다이어그램으로 보이면 app/book.py로 칸을 읽음
+- app/book.py      : 책 다이어그램 칸 읽기 (점유 → 크기·위치 탐색 템플릿 매칭 → 몸통 어두움으로 색 → 킹 개수 규칙)
 - app/main.py      : FastAPI (`POST /recognize`, `GET /health`), 오류 형식은 backend와 같음
 - app/templates/cburnett/ : 기물 템플릿 PNG 12장 (아래 라이선스)
 - tools/render.html, tools/render.cjs : cm-chessboard로 판·기물을 렌더 (템플릿·테스트 이미지 생성)
