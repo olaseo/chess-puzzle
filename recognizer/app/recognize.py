@@ -190,6 +190,21 @@ def _lattice_candidates(img: np.ndarray, m: int) -> set[tuple[int, int, int]]:
     return out
 
 
+def _shift_by_cells(img: np.ndarray, x: float, y: float, s: float) -> tuple[float, tuple[float, float, float]]:
+    """판을 한 칸씩(상하좌우·대각선) 옮겨 체크무늬 점수가 오르면 옮긴다 (언덕 오르기, 최대 8번).
+    경계선 간격이 같아서 다듬기 단계는 한 칸 어긋난 위치와 맞는 위치를 잘 구별하지 못한다."""
+    cur = _checker_score(img, x, y, s)
+    c = s / 8
+    for _ in range(8):
+        moves = [(_checker_score(img, x + dx * c, y + dy * c, s), x + dx * c, y + dy * c)
+                 for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+        sc, nx, ny = max(moves)
+        if sc <= cur:
+            break
+        cur, x, y = sc, nx, ny
+    return cur, (x, y, s)
+
+
 def find_board(img: np.ndarray) -> tuple[float, float, float]:
     H, W = img.shape[:2]
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
@@ -221,18 +236,25 @@ def find_board(img: np.ndarray) -> tuple[float, float, float]:
         if len(picked) >= 25:
             break
 
-    best = (0.0, None)
+    refined: list[tuple[float, tuple[float, float, float]]] = []
     for x, y, s in picked:
+        # 탐색 범위 끝에 걸리면 그 자리에서 다시 (윤곽선이 테두리까지 포함한 경우). 단, 경계선 점수는
+        # 한 칸 옮겨도 7줄 중 6줄이 맞아 거의 같으므로 반복하다 한 칸 옆으로 흘러갈 수 있다 →
+        # 매 단계 체크무늬 점수를 재서 가장 좋은 단계를 쓰고, 마지막에 한 칸씩 옮겨 본다.
         rx, ry, rs = float(x), float(y), float(s)
-        for _ in range(4):  # 탐색 범위 끝에 걸리면 그 자리에서 다시 (윤곽선이 테두리까지 포함한 경우)
+        here = (-1.0, (rx, ry, rs))
+        for _ in range(4):
             nx, ny, ns = _refine(gx, gy, round(rx), round(ry), round(rs))
             done = abs(nx - rx) + abs(ny - ry) + abs(ns - rs) < 1
             rx, ry, rs = nx, ny, ns
+            here = max(here, (_checker_score(img, rx, ry, rs), (rx, ry, rs)))
             if done:
                 break
-        score = _checker_score(img, rx, ry, rs)
-        if score > best[0]:
-            best = (score, (rx, ry, rs))
+        refined.append(here)
+    # 점수 상위 3개만 한 칸씩 옮겨 보기 (느린 단계라 후보 전체에는 하지 않음)
+    best: tuple[float, tuple[float, float, float] | None] = (0.0, None)
+    for _, pos in sorted(refined, key=lambda t: -t[0])[:3]:
+        best = max(best, _shift_by_cells(img, *pos), key=lambda t: t[0])
     if best[1] is None or best[0] < MIN_CHECKER:
         raise BoardNotFound(f"체크무늬 판을 찾지 못했습니다 (점수 {best[0]:.2f})")
     return best[1]
