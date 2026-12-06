@@ -1,4 +1,4 @@
-# API 형식 (POST /api/grade 구현됨 — backend/)
+# API 형식 (POST /api/grade 구현됨 — backend/, 웹 UI는 같은 서버의 / 에서 사용)
 
 ## 공통 표기
 - 포지션: FEN
