@@ -13,6 +13,10 @@
 - 브라우저(Playwright) 확인, 2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w mateIn=2:
   d2d8 → 응수 c8d8 애니메이션 → d1d8# 퍼즐 CORRECT / g2g4 즉시 WRONG / d2d8 후 d1e1 WRONG / 다시 풀기 → 시작 포지션
   스크린샷 → docs/screenshots/multi-*.png
+- 4~6수 메이트 검증 (API, 각 3회 반복): KQK/KRK 6개 + 희생 있는 중반 3개(T4~T6) 모두 매 수 CORRECT로 메이트 완료, 엔진 응수도 3회 동일
+  - 경계: 다른 정답 수(최선 아님, N수 메이트 유지) 6개×3회 전부 CORRECT / 느린 수(N+1수 이상)·비메이트 수 전부 WRONG, 흔들림 없음
+  - 브라우저: T6(6수 메이트)를 끝까지 둬서 CORRECT → docs/screenshots/multi-long6-correct.png
+  - 재현 스크립트: experiments/long_mate_flow.py (서버 띄운 뒤 실행)
 
 ## 실행 방법
 - `cd backend && ./gradlew bootRun` → 브라우저 http://localhost:8080/
@@ -27,7 +31,7 @@
 
 ## 남은 할 일
 - [ ] 전술 감지 확장 (PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)
-- [ ] 실제 퍼즐 여러 개로 허용 범위·긴 메이트(4수+) 안정성 검증 (여러 수 흐름에서 엔진 응수가 매번 같은지 포함)
+- [ ] 실제 퍼즐 DB(예: Lichess 퍼즐, CC0) 포지션으로 긴 메이트(7수+)·허용 범위 검증 — 4~6수는 무작위 생성 포지션으로만 확인됨
 - [ ] 여러 수 퍼즐 프론트 자동 테스트 (지금은 수동 Playwright 확인만)
 - [ ] Python 인식 서버, 인식 결과 확인/수정 화면
 - [ ] backend Dockerfile + docker-compose (빌드 컨텍스트는 저장소 루트: ../frontend 참조), 배포
@@ -36,6 +40,7 @@
 ## 알게 된 것 / 주의할 점
 - 예시 "2수 메이트" 포지션(6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1 w)은 실제로 1수 메이트가 있음 → 여러 수 확인용으로는 2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w 사용
 - goal=BEST에서 최선이 긴 메이트면 "메이트 유지"만 보므로 느린 수도 인정됨 (예: 8/P5k1/8/8/8/8/6K1/8 w 에서 Kf3). 의도 확인 필요
+- 4~6수 메이트에서 응답은 최대 약 2초 (1초 분석 × 2). 정답 수순이 여러 개인 경우(다른 정답 수)도 메이트 수만 지키면 CORRECT
 - 여러 수에서 theme은 첫 수에만 보냄. 엔진 응수는 Stockfish 최선 1개뿐 (퍼즐 DB의 정해진 수순 아님)
 - Rd8+가 FORK로 감지됨 (킹+룩 동시 공격) — 판정엔 영향 없지만 체크 포크를 전술로 볼지 검토 필요
 - 기물 그림은 CC BY-SA 3.0 (cm-chessboard 코드는 MIT) → 화면 하단 출처 표기 유지할 것
