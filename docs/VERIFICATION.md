@@ -85,3 +85,22 @@ Lichess 퍼즐 DB 앞부분 약 5만 행에서 인기 80 이상·플레이 300 �
   - API로 같은 두 수 5회 반복 → 매번 CORRECT / ACCEPTED
 - 전체 테스트 76개(69 + 7), 건너뜀 0
 - 브라우저(Playwright): 위 포지션, 목표 WIN_MATERIAL, 연습 전술 "핀 (PIN)"(감지 미지원 표기 없음, 라벨 "현재 감지는 포크·핀") → Bc4를 끌어 둠 → "퍼즐 정답 · CORRECT", 감지된 전술 PIN. Nh6+는 "퍼즐 인정 · ACCEPTED". 콘솔 오류 0건. 스크린샷 docs/screenshots/pin-correct.png
+
+## 2026-12-06 — PIN 감지: Lichess 실제 퍼즐 (CC0)
+
+Lichess 퍼즐 DB 앞부분(약 60만 행 중 인기 80 이상·플레이 300 이상 33.5만)에서 seed 20261206으로 무작위 추출: pin 태그 60개 + pin 태그 없는 대조군 60개. 내 수 전부(282수)를 서버에 theme=PIN으로 채점.
+- 샘플: experiments/data/lichess_pin_sample.json
+- 재현: `python3 experiments/lichess_pin_check.py experiments/data/lichess_pin_sample.json results.json` (서버 먼저 실행)
+- 정의 차이 주의: Lichess pin 태그(lichess-puzzler tagger/cook.py `pin_prevents_attack`/`pin_prevents_escape`)는 **킹에 묶인 핀만**, **이미 있던 핀도 포함**, 그 핀이 공격·탈출을 막을 때만. 우리는 "둔 수가 새로 만든 핀, 절대+상대"
+
+| 항목 | 결과 |
+|---|---|
+| 서버 감지 vs Python 독립 계산(같은 정의) | 282수 모두 일치 |
+| pin 60: 첫 수에서 PIN | 22 (절대 11, 절대+상대 8, 상대만 3) |
+| pin 60: 이후 내 수에서 처음 PIN | 10 (절대 8, 상대 2) |
+| pin 60: 감지 안 됨 | 28 — 23개는 시작 포지션에 절대 핀이 **이미 있음**(이용만 함), 5개는 **상대 수**가 핀을 만듦(킹이 줄로 들어옴 등). 정의로 설명 안 되는 놓침 0 |
+| 대조군 60: PIN 감지 | 10 (첫 수 6, 이후 4) — 상대 핀 8(Lichess는 상대 핀 태그 안 함), 절대 핀 2(4Eiur: hxg6으로 Rh1이 Bh6을 킹에 묶음, 1PVIk: Qc7이 f7 폰을 묶음 — 실제 핀이지만 풀이에 쓰이지 않는 부수 핀) |
+| 첫 수 verdict | 120개 모두 CORRECT ⇔ 첫 수 PIN 감지. WRONG 0 (Lichess 정답 수는 결과 축에서 모두 통과) |
+
+- 결론: 감지는 정의대로 동작(독립 구현과 전부 일치, 놓침은 모두 정의 차이). 다만 Lichess pin 퍼즐의 정답 첫 수는 22/60(37%)만 CORRECT, 38개는 ACCEPTED → "이미 있는 핀을 이용하는 수"를 PIN에 넣을지 결정 필요 (HANDOFF)
+- 한계: 60+60 표본. 부수 핀(풀이와 무관한 핀)을 거르지 않아 theme=PIN 지정 시 핀 아닌 풀이가 CORRECT 될 수 있음

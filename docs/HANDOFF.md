@@ -12,6 +12,7 @@
 - 테스트: grading/TacticDetectorTest.java(PIN 6개), StockfishGradingTest.bishopPinWinsQueen
 - docs/API.md theme 감지 기준, frontend/index.html select 표기 갱신
 - 검증 세부 → docs/VERIFICATION.md, 스크린샷 docs/screenshots/pin-correct.png
+- Lichess 실제 pin 퍼즐 60 + 대조군 60 검증: experiments/lichess_pin_check.py, experiments/data/lichess_pin_sample.json
 
 ## 실행 방법
 - `cd backend && ./gradlew bootRun` → http://localhost:8080/ (프론트 수정 후 재시작 필요)
@@ -36,6 +37,7 @@
 - goal=BEST에서 최선이 긴 메이트면 느린 수도 인정됨 (예: 8/P5k1/8/8/8/8/6K1/8 w Kf3). 의도 확인 필요
 - 메이트 길이는 그 수를 둔 뒤 MultiPV 1로 잴 것. `go mate N`은 메이트 당하는 쪽 차례에서 일찍 안 멈춤
 - Rd8+가 FORK로 감지됨 (체크 포크를 전술로 볼지 검토 필요)
+- Lichess pin 퍼즐 정답 첫 수 중 PIN 감지는 22/60. 놓친 28개는 모두 정의 차이(23 이미 있던 핀 이용, 5 상대 수가 만든 핀). 퍼즐 DB 테마 연습 전에 "기존 핀 이용"을 PIN에 넣을지 결정 필요
 - PIN 미필터 경계: 묶인 기물이 핀 건 기물을 바로 잡을 수 있는 경우도 PIN (결과 축이 걸러냄). 한 수에 FORK·PIN 동시 감지 가능
 - SAN 테스트 FEN은 Board 검증을 통과해야 함 (차례 아닌 쪽이 체크면 거부 — chess.js는 받아줌)
 - 첫 gradle 실행에서 의존성 해석이 일시 실패할 수 있음 → 다시 실행하면 됨
