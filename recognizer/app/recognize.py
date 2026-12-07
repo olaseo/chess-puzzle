@@ -27,6 +27,7 @@ SCALES = (0.85, 0.92, 1.0)  # 사이트마다 칸 대비 기물 크기가 조금
 PIECES = "KQRBNPkqrbnp"
 UNCERTAIN_MARGIN = 0.25  # (2등 오차 - 1등 오차) / 2등 오차가 이보다 작으면 "불확실"
 MIN_CHECKER = 2.0  # 체크무늬 점수가 이보다 낮으면 판이 없다고 본다
+MIN_CONTOUR = 64  # 윤곽선 판 후보의 최소 변(px). _checker_score가 재는 최소 크기와 같음
 SEARCH_BLUR = 1.5  # 판 찾기에 함께 쓰는 흐린 이미지의 가우시안 sigma (책 다이어그램 빗금 칸용)
 OUTER_LINES = False  # 경계선 맞추기에 판 바깥 테두리도 포함
 BOOK_MISFIT = 20.0  # cburnett 맞춤 오차(_cburnett_misfit)가 이보다 크고
@@ -376,7 +377,7 @@ def _refined_candidates(img: np.ndarray, max_cands: int = 80) -> list[tuple[floa
     contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
     for c in contours:
         x, y, w, h = cv2.boundingRect(c)
-        if min(w, h) < 96 or not 0.85 <= w / h <= 1.18:
+        if min(w, h) < MIN_CONTOUR or not 0.85 <= w / h <= 1.18:
             continue
         cands.add((x, y, min(w, h)))
         cands.add((x + w - min(w, h), y + h - min(w, h), min(w, h)))
