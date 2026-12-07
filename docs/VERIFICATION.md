@@ -500,3 +500,32 @@ curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/js
     (둔 뒤 포지션만 따로 분석하면 Q5 Qg1은 10만 노드에서도 찾음)
   - 서버 순서로: Q5 Qg1은 **35만 노드 이상**에서만 찾음(10만~30만 못 찾음), Q6 Kf4는 20만 이상, 나머지 11수는 10만부터 찾음
   - → 이 표본에서 가장 빠듯한 수의 필요 노드 35만, **500k 여유 약 1.4배**. 300k는 이 경계 아래
+
+### 채택 N = 500,000 추가 확인
+- 서버 재시작 후 application.yml 기본값(설정 덮어쓰기 없이)으로 PIN 4회차: 1~3회차와 **짝별 불일치 0** (goal·verdict·acceptedMoves), 응답 평균 892 ms·최대 1437 ms
+- 동시 실행 (PIN 검사 2개를 한꺼번에 → 풀의 엔진 2개가 같이 분석): 두 결과 모두 1회차와 **불일치 0**, 응답 평균 912·898 ms, 최대 1581·1460 ms
+- backend `./gradlew test --rerun-tasks` **5회 모두 84개 통과·실패 0·건너뜀 0** (83 + goCommand 단위 테스트. StockfishGradingTest도 500k로)
+
+### 변경 전 → 후 요약 (이 컨테이너, 4코어)
+| 항목 | 변경 전 `go movetime 1000` | 변경 후 `go nodes 500000 movetime 1000` |
+|---|---|---|
+| PIN 282수 3회: 한 번이라도 다른 수 (goal / verdict / acceptedMoves) | 5 / 0 / 9 (합 14) | **0 / 0 / 0** (재시작·동시 실행 포함 6회) |
+| PIN verdict 분포 | CORRECT 55, ACCEPTED 227 | 같음 (수마다 비교해 바뀐 수 0) |
+| PIN goal (BEST / MATE / WIN_MATERIAL) | 22~27 / 71 / 184~189 | 27 / 70 / 185 (1초 다수결과 다른 수 15) |
+| 메이트 정답 흐름 / 정답 아닌 첫 수 | 44/44 / 44/44 | 44/44 / 44/44 |
+| 경계 (Lichess, 느린 메이트 후보) | 0개 | 0개 |
+| 4~6수 메이트 경계 72수 | 72/72 (3회 평가값 같은 수 65) | 72/72 (72) |
+| 응답 시간 PIN 평균 / 최대 | 1766 / 2044 ms | 892~977 / 1437~1789 ms |
+| 응답 최대 (메이트 / 긴 메이트 경계) | 2.02 / 2.02 s | 1.07 / 1.02 s |
+| 분석 1회 최대 (직접 측정) | 1000 ms (항상 1초를 다 씀) | 810 ms |
+| backend 테스트 | 83 통과 | 84 통과 × 5회, 건너뜀 0 |
+
+### 사용자 PC(Windows Docker)에서 확인할 것 — 이 기기에서도 50만 노드가 1초보다 먼저 닿는지
+```bash
+docker compose up -d --build
+docker compose cp experiments/node_limit_check.sh backend:/tmp/node_limit_check.sh
+docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell에는 < 입력 돌리기가 없어 파일을 컨테이너에 복사해 실행
+```
+- 마지막 줄이 `N=500000: N에 먼저 닿음 8/8`이면 이 기기에서도 채점이 실행마다 같음. `1초 먼저 (!)` 줄이 있으면 그 포지션류는 이 기기에서 여전히 흔들릴 수 있음
+  (time 값이 1000 근처) → 결과와 함께 알려 주면 N을 다시 정함 (HANDOFF 질문)
+- 이 컨테이너 결과: 8/8, time 181~794 ms

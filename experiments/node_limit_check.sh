@@ -3,7 +3,9 @@
 # 먼저 닿아야 채점 결과가 실행마다 같다 (docs/DECISIONS.md "채점 흔들림"). Python 없이 sh(dash)·Stockfish만 필요.
 #
 # 사용 (저장소 루트에서):
-#   Docker:  docker compose exec -T backend sh -s 500000 < experiments/node_limit_check.sh
+#   Docker (PowerShell·bash 공통):
+#     docker compose cp experiments/node_limit_check.sh backend:/tmp/node_limit_check.sh
+#     docker compose exec -T backend sh /tmp/node_limit_check.sh 500000
 #   직접:    sh experiments/node_limit_check.sh 500000        (STOCKFISH=/경로/stockfish 로 엔진 지정 가능)
 #   인자 = 노드 한도 N (기본 500000, application.yml engine.analysis-nodes와 같은 값으로)
 #
