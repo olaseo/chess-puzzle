@@ -252,35 +252,76 @@ def find_boards(img: np.ndarray, limit: int = 16) -> list[tuple[float, float, fl
     grads = {id(w): _grads(w) for w in (img, blurred)}
     ranked = sorted(((score(p), p) for p in pool), key=lambda t: t[0], reverse=True)
     found: list[tuple[tuple, tuple[float, float, float]]] = []
-    tries = 0
-    for sc, pos in ranked:
-        if len(found) >= limit or tries >= limit + 4:
-            break
-        if any(_overlap(pos, f) > 0.3 for _, f in found):
-            continue
-        tries += 1
-        src = img if sc[0] else blurred
-        shifted = _shift_by_cells(src, *pos)[1]
-        # 마무리: 경계선 기준으로 소수 픽셀 위치를 다시 맞춘다 (옮겨 보기는 1px·한 칸 단위라 거침).
-        # 한 칸 가까이 흘러가면(겹침 90% 미만) 쓰지 않음
-        gx, gy = grads[id(src)]
-        polished = _refine(gx, gy, round(shifted[0]), round(shifted[1]), round(shifted[2]))
-        if _overlap(polished, shifted) >= 0.9:
-            shifted = polished
-        if any(_overlap(shifted, f) > 0.3 for _, f in found):
-            continue
-        final = score(shifted)
-        if not final[0] and final[2] < MIN_CHECKER:
-            continue
-        found.append((final, shifted))
+
+    def confirm(cands: list[tuple[tuple, tuple[float, float, float]]], max_tries: int) -> None:
+        tries = 0
+        for sc, pos in cands:
+            if len(found) >= limit or tries >= max_tries:
+                break
+            if any(_overlap(pos, f) > 0.3 for _, f in found):
+                continue
+            tries += 1
+            src = img if sc[0] else blurred
+            shifted = _shift_by_cells(src, *pos)[1]
+            # 마무리: 경계선 기준으로 소수 픽셀 위치를 다시 맞춘다 (옮겨 보기는 1px·한 칸 단위라 거침).
+            # 한 칸 가까이 흘러가거나(겹침 90% 미만) 판으로 볼 수 없게 되면(체크무늬 점수 < MIN_CHECKER) 쓰지 않음
+            # (JPEG60 책 페이지: 판 왼쪽 바깥 글자 경계에 끌려 7px 밀리며 점수 4.1 → 0.3, 판을 놓침).
+            # 점수가 조금 떨어지는 것은 허용: 체크무늬 점수는 판을 살짝 작게 잡아도 오르므로 위치 정확도의 기준이 아님
+            gx, gy = grads[id(src)]
+            polished = _refine(gx, gy, round(shifted[0]), round(shifted[1]), round(shifted[2]))
+            if (_overlap(polished, shifted) >= 0.9
+                    and _checker_score(src, *polished) >= min(MIN_CHECKER, _checker_score(src, *shifted))):
+                shifted = polished
+            if any(_overlap(shifted, f) > 0.3 for _, f in found):
+                continue
+            final = score(shifted)
+            if not final[0] and final[2] < MIN_CHECKER:
+                continue
+            found.append((final, shifted))
+
+    confirm(ranked, limit + 4)
     if not found:
         best = ranked[0][0]
         raise BoardNotFound(f"체크무늬 판을 찾지 못했습니다 (점수 {max(best[1], best[2]):.2f})")
     if limit == 1:
         return [found[0][1]]
-    boards = [f for _, f in found]
-    row = np.median([b[2] for b in boards]) / 2  # 판 크기 절반 이내 높이 차는 같은 줄
-    return sorted(boards, key=lambda b: (round(b[1] / row), b[0]))
+    if len(found) >= 2:  # 책 페이지: 같은 크기 판이 여러 개 → 놓친 판을 같은 크기로 다시 찾는다
+        confirm(_same_size_candidates(pool, [f for _, f in found], score), SAME_SIZE_TRIES)
+    return _reading_order([f for _, f in found])
+
+
+SAME_SIZE_TRIES = 8  # 같은 크기 재탐색에서 확인해 볼 후보 수
+
+
+def _same_size_candidates(pool, boards, score) -> list[tuple[tuple, tuple[float, float, float]]]:
+    """이미 찾은 판들의 크기(중앙값)로 남은 후보를 다시 만든다. 판 윤곽 후보가 좌표 글자·테두리·옆 글까지
+    포함해 크기가 틀리면 경계선 맞추기(±4%)로는 못 돌아온다 (1.3배 확대한 12판 페이지에서 판 하나 놓침).
+    후보 사각형의 네 모서리 중 하나에 판 모서리가 붙어 있다고 보고 같은 크기 정사각형 4개를 만든다."""
+    S = float(np.median([b[2] for b in boards]))
+    out, seen = [], []
+    for x, y, s in pool:
+        if not S * 0.95 <= s <= S * 1.6 or any(_overlap((x, y, s), b) > 0.3 for b in boards):
+            continue
+        for cx, cy in ((x, y), (x + s - S, y), (x, y + s - S), (x + s - S, y + s - S)):
+            if any(abs(cx - a) + abs(cy - b) < 3 for a, b in seen):
+                continue
+            seen.append((cx, cy))
+            pos = (cx, cy, S)
+            out.append((score(pos), pos))
+    return sorted(out, key=lambda t: t[0], reverse=True)
+
+
+def _reading_order(boards: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
+    """위→아래, 같은 줄이면 왼쪽→오른쪽 (책의 문제 번호 순). 같은 줄 = 그 줄 첫 판과 높이 차가 판 크기 절반 이내.
+    (y를 판 크기 절반 단위로 반올림해 묶으면 경계에 걸린 줄이 둘로 갈라진다: 1.2배 확대 페이지의 y 826·827·828)"""
+    half = float(np.median([b[2] for b in boards])) / 2
+    rows: list[list[tuple[float, float, float]]] = []
+    for b in sorted(boards, key=lambda b: b[1]):
+        if rows and b[1] - rows[-1][0][1] <= half:
+            rows[-1].append(b)
+        else:
+            rows.append([b])
+    return [b for row in rows for b in sorted(row, key=lambda b: b[0])]
 
 
 def _overlap(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:

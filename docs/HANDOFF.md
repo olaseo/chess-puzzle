@@ -1,41 +1,45 @@
 # HANDOFF — 마지막 갱신: 2026-12-07
 
 ## 현재 상태
-- 메인 흐름 완성 (업로드 → 판 고르기 → 확인·수정 → 풀이·채점). backend 테스트 82개, recognizer 40개, e2e 14/14 (Docker 없이)
-- **docker compose 동작 확인 (사용자 Windows 로컬)**: 두 이미지 빌드, recognizer healthy, 업로드→인식→풀이→채점, recognizer 내린 뒤 업로드 안내 수동 확인. 사용자 PC는 8080 사용 중 → `HOST_PORT=18080`
-- 클라우드 컨테이너에서는 이미지 빌드 불가 (bridge 네트워크 외부 차단 + apt 미러 차단)
-- 이 브랜치(claude/docker-compose-setup-kkv8of)는 claude/cool-volta-13hqg7(PR #2, 미병합)을 병합한 위에 있음
+- 메인 흐름 완성 (업로드 → 판 고르기 → 확인·수정 → 풀이·채점). backend 테스트 82개, recognizer **42개**, e2e 14/14 (Docker 없이)
+- docker compose 동작 확인 (사용자 Windows 로컬). PR #2·#3 main 병합됨
+- Stockfish는 16 (개발 환경 apt, 이미지 Ubuntu noble apt) — 테스트 기대값도 16 기준
+- 작업 브랜치: claude/stoic-rubin-f8jsk3 (main a4d807c + HANDOFF 커밋 13ccc0f 병합 위)
 
-## 이번 세션에서 한 일
-- Windows CRLF로 gradlew 실행 실패 → Dockerfile에서 `\r` 제거 + `.gitattributes` LF 고정. compose 바깥 포트 `HOST_PORT`(기본 8080)
-- backend 이미지(멀티스테이지, Temurin 21 noble + apt stockfish 16), recognizer 이미지(python 3.13 slim), compose(외부엔 8080만, recognizer는 internal 망)
-- application.yml `engine.path`가 `STOCKFISH_PATH`를 읽도록 (테스트와 같은 변수)
-- 결정: docs/DECISIONS.md "Docker 이미지·compose" (베이스 이미지, 멀티스테이지, 포트, healthcheck, GPLv3 고지 방법)
-- 검증·로컬 확인 절차: docs/VERIFICATION.md "backend Dockerfile + docker-compose"
+## 이번 세션에서 한 일 (목표 ① 인식기 개선)
+- truth.json 사용자 확인 완료 (수정 없음). 064901 5번째 판 c7은 사람도 판단 불가 → 채점 제외 (experiments/book_check/ambiguous.json)
+- 측정 정리: experiments/book_check/common.py, eval_perturb.py 변형 15종(축소·확대·JPEG·밝기·대비)
+- 약점 (b) 고침 — find_boards: 읽기 순서 줄 묶기 버그, 같은 크기 재탐색, 마무리 맞춤이 판을 망치면 거부.
+  확대 1.3 B형 1→13/13, 확대 1.2 B형 10→13, JPEG60 A형 1→8, 밝게 판 찾기 14→23. 나빠진 곳 없음, 사이트 렌더 800장 그대로 200/200×4
+- 약점 (a) 저해상도 A형 옅은 흰 폰: 특징 8가지 조사, 모두 빈칸(뒷장 비침 그림자·빗금)과 겹쳐 **고치지 않음** (과적합 회피)
+- 결정: docs/DECISIONS.md "책 페이지 판 찾기 보강", 검증: docs/VERIFICATION.md "인식기 개선: 책 페이지 판 찾기"
 
 ## 커밋 안 된 변경 / 미완성
-- 없음. 이미지 크기 backend 531MB / recognizer 545MB (압축 157/136MB). 미확인: compose 상태 e2e 자동 14/14, 컨테이너 첫 인식 요청 시간
+- 없음. 목표 ② Stockfish 버전 업은 사용자 결정으로 다음 세션에 (설치 방법 = 공식 바이너리)
 
-## 바로 다음 할 일 (1개)
-- PR #2(cool-volta)와 이 브랜치 병합 순서 정리 → 배포 1단계(Cloudflare Tunnel/ngrok로 compose 공개, 업로드 제한·요청 횟수 제한 확인)
-  (선택) e2e `node frontend/e2e/recognize_flow.cjs http://localhost:18080/` 기록
+## 바로 다음 할 일 (사용자 지정: 다음 세션)
+1. Stockfish 버전 업 16 → 19 (최신 안정판, 2026-09 출시로 확인). **사용자 결정: 공식 릴리스 바이너리**
+   - 세 곳을 같은 버전으로: 클라우드 환경 setup script(변경은 사용자 승인), backend/Dockerfile, 테스트 기대값. 엔진 테스트 최소 5회(건너뜀 0·실패 0)
+   - CPU 최적화 빌드 선택(avx2 등)과 GPLv3 대응 소스 제공 방법을 DECISIONS "Stockfish GPLv3 고지"에 갱신
+   - 막힐 수 있는 것: 이 컨테이너에서 받은 바이너리 실행이 자동 권한 검사에 거부된 적 있음(사용자 허용 필요).
+     github.com 릴리스 페이지는 프록시 403 → sf_19 파일 이름 미확인 (sf_18 `stockfish-ubuntu-x86-64-avx2.tar`는 releases/download로 받아짐)
 
 ## 남은 할 일
-- [ ] PR #2(cool-volta) 병합 여부 결정 (이 브랜치가 그 위에 쌓여 있음)
-- [ ] 사용자에게 truth.json 확인받기 (책 인식 수치의 기준)
+- [ ] 책 인식 약점 (a): 다른 책 이미지 확보 후 작은 학습 분류기 검토, 또는 저해상도 책 판 경고(확인 화면에서 풀이를 막지 않는 안내 — 지금 warnings는 풀이를 막으므로 형식 결정 필요)
+- [ ] 책 인식 남은 실패: 축소 0.5(칸 9~12px) 판 못 찾음, 확대 2.0 064901·image.png 판 수 불일치(미조사), 어둡게(γ1.6) B형 흰 퀸 → 흑 퀸 5판
 - [ ] 판 옆 ●(흑 차례 표시) 인식 → 차례 미리 채움 (보류, 사용자 확인 후)
-- [ ] 책 인식 약점: 저해상도 A형 옅은 흰 폰, 1.3배 확대·JPEG60에서 판 하나 놓침, 다른 책 미검증
 - [ ] 실제 모바일 기기·Firefox/Safari 업로드·붙여넣기 확인
 - [ ] 배포 (Cloudflare Tunnel/ngrok → VPS). 이미지 배포 시 DECISIONS의 GPLv3 고지 절차 따름
 
 ## 알게 된 것 / 주의할 점
-- 클라우드 컨테이너: `dockerd`는 직접 띄우면 동작하지만 컨테이너 네트워크는 밖으로 못 나감, 외부 접속은 HTTPS 프록시뿐, apt 미러 차단. host 네트워크 우회는 권한상 거부됨
-- Docker 빌드 컨텍스트는 저장소 루트 (frontend/를 jar static/으로 복사하기 때문). .dockerignore가 recognizer/local(책 이미지)을 제외
-- 저장소는 공개. 책 이미지·책에서 뽑은 그림·책 화면 스크린샷 커밋 금지 (recognizer/local/만)
+- 책 이미지는 tmp-images 브랜치에서 recognizer/local/로 꺼내 쓰고 커밋 금지 (git 제외 폴더). 확인용 그림도 저장소 밖(스크래치)에만
+- 체크무늬 점수는 판을 살짝 작게 잡아도 오른다 → 위치 정확도 기준으로 쓰지 말 것 (DECISIONS)
+- 책 측정은 CPU를 많이 씀: eval_perturb 15종 약 15~25분(4코어 경합 시 더 김). 사이트 렌더 검증은 정적 서버 8765 필요
+- 클라우드 컨테이너: 컨테이너 네트워크 외부 차단, apt 미러 차단, github.com 웹 페이지 403 (releases/download와 raw.githubusercontent는 됨)
+- 첫 gradle 실행은 Maven 다운로드 실패(429)할 수 있음 → 재실행 (이번에도 1회)
 - Windows에서 받은 저장소는 CRLF → 컨테이너에서 실행할 스크립트는 .gitattributes로 LF 고정
-- 첫 gradle 실행은 Maven 다운로드 실패할 수 있음 → 재실행 (이번에도 1회 발생)
 
 ## 관련 파일
-- docker-compose.yml, .dockerignore, .gitattributes, backend/Dockerfile, recognizer/Dockerfile
-- backend/src/main/resources/application.yml
+- recognizer/app/recognize.py (find_boards, _same_size_candidates, _reading_order), recognizer/tests/test_book.py
+- experiments/book_check/ (truth.json, ambiguous.json, common.py, eval_book.py, eval_perturb.py, README.md)
 - docs/DECISIONS.md, docs/VERIFICATION.md, CLAUDE.md
