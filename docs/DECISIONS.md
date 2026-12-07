@@ -284,7 +284,8 @@
 - 네트워크 2개: `public`(backend만, 8080 공개)과 `internal`(`internal: true`, backend·recognizer). recognizer는 `ports` 없음 → 호스트·외부에서 접근 불가,
   `internal: true`라 recognizer에서 밖으로 나가는 연결도 막힘(인식 서버는 외부 통신이 필요 없음).
 - backend `RECOGNIZER_URL=http://recognizer:8001` (compose 서비스 이름).
-- 포트: 개발 때와 같은 8080/8001 유지 → e2e·문서를 그대로 씀.
+- 포트: 개발 때와 같은 8080/8001 유지 → e2e·문서를 그대로 씀. 바깥 포트만 `HOST_PORT`(기본 8080)로 바꿀 수 있게 함 — 사용자 PC에서 8080이 이미 쓰이는 경우.
+  컨테이너 안 포트·RECOGNIZER_URL은 그대로라 다른 설정은 안 바뀜.
 - healthcheck: recognizer는 `GET /health`(이미지에 curl이 없어 python urllib). backend는 `GET /`(정적 index.html, 이미지에 curl 설치).
   actuator를 추가하지 않은 이유: 의존성을 늘리지 않고, Stockfish 이상은 채점 요청에서 503 `ENGINE_UNAVAILABLE`로 드러남.
 - `depends_on: recognizer (service_healthy, required: false)`: 정상일 땐 인식 서버가 준비된 뒤 backend 시작, 인식 서버가 없어도 backend는 뜬다

@@ -18,7 +18,7 @@
 ## 명령
 - 테스트: `cd backend && ./gradlew test`
 - 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`, `POST /api/recognize`(multipart image → 인식 서버 중계, 꺼져 있으면 503 RECOGNIZER_UNAVAILABLE)
-- 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`
+- 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`. 8080이 이미 쓰이면 `HOST_PORT=18080 docker compose up` (e2e는 `node frontend/e2e/recognize_flow.cjs http://localhost:18080/`)
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
 - 인식 서버: `cd recognizer && pip install -r requirements-dev.txt && python3 -m uvicorn app.main:app --port 8001`, 테스트 `python3 -m pytest -q`
 - 인식 정확도 검증: experiments/recognizer_check.py (저장소 루트 정적 서버 8765 + node playwright 필요)

@@ -206,7 +206,7 @@ recognizer **40개** 통과 (픽스처 2장을 붙인 페이지 → 판 2개·�
 ```
 docker compose build                       # 시간 기록 (처음/캐시 있을 때)
 docker image ls chess-puzzle-backend chess-puzzle-recognizer   # 크기 기록
-docker compose up -d && docker compose ps  # 두 서비스 healthy 확인
+docker compose up -d && docker compose ps  # 두 서비스 healthy 확인 (8080이 쓰이면 HOST_PORT=18080 붙여 실행)
 docker compose exec -T backend sh -c 'echo quit | stockfish'   # 첫 줄에 Stockfish 16 확인
 curl -s localhost:8001/health              # 실패해야 정상 (인식 서버는 외부 비공개)
 node frontend/e2e/recognize_flow.cjs       # 14/14 (NODE_PATH에 playwright 필요할 수 있음)
