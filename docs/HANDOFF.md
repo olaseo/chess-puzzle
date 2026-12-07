@@ -6,6 +6,7 @@
 - [① 기준선] PIN 1회차 끝(498s, verdict 첫 수 22/60·6/60 그대로). 결과 스크래치 res/pin_before_N.json. 다음: 2·3회차 → 비교
 - [① 기준선 끝] PIN 3회: 한 번이라도 다른 수 goal 5·verdict 0·acceptedMoves 9 (합 14/282), bestMove 0. 메이트 44/44·alt 44/44, 경계 후보 0개(시험 못 함) → experiments/long_mate_boundary.py 추가해 기준선 측정 중. VERIFICATION "채점 흔들림". 다음: 엔진 직접 측정(engine_determinism_probe.py)
 - [① 직접 측정·② 노드 시험 끝] 원인 = 시간 기준 탐색(1초 nodes ±30%, depth 1~3 차 → PV·득실 변동). nodes 500k/300k는 N 먼저 100%, 반복 흔들림 0. 700k는 2/70이 1초 먼저→흔들림. VERIFICATION 표. 다음: 서버에 engine.analysis-nodes 구현, N=500k·300k로 PIN 3회·메이트·경계 측정
+- [② 서버 측정 끝] 500k: PIN 3회 흔들림 0/282, verdict 변화 0, 메이트 44/44·44/44, 긴 메이트 경계 72/72, 응답 최대 2.0→1.8s(PIN)/1.07s(메이트). 300k: 흔들림 0이지만 긴 메이트 경계 71/72(Q5 Qg1 M5를 WRONG) → 기각. 서버 순서로 Q5 Qg1은 35만 노드 이상 필요 → 500k 여유 1.4배. 다음: 500k 재시작·동시 요청 확인, backend 테스트 5회, 문서
 
 ## 사용자 판단 필요
 - 없음
