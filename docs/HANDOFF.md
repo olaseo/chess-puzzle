@@ -2,7 +2,7 @@
 
 ## 현재 상태
 - 메인 흐름 완성 (업로드 → 판 고르기 → 확인·수정 → 풀이·채점). backend 테스트 82개, recognizer 40개, e2e 14/14 (Docker 없이)
-- **docker compose 동작 확인 (사용자 Windows 로컬)**: 두 이미지 빌드, recognizer healthy, 업로드→인식→풀이→채점 수동 확인. 사용자 PC는 8080 사용 중 → `HOST_PORT=18080`
+- **docker compose 동작 확인 (사용자 Windows 로컬)**: 두 이미지 빌드, recognizer healthy, 업로드→인식→풀이→채점, recognizer 내린 뒤 업로드 안내 수동 확인. 사용자 PC는 8080 사용 중 → `HOST_PORT=18080`
 - 클라우드 컨테이너에서는 이미지 빌드 불가 (bridge 네트워크 외부 차단 + apt 미러 차단)
 - 이 브랜치(claude/docker-compose-setup-kkv8of)는 claude/cool-volta-13hqg7(PR #2, 미병합)을 병합한 위에 있음
 
@@ -14,11 +14,11 @@
 - 검증·로컬 확인 절차: docs/VERIFICATION.md "backend Dockerfile + docker-compose"
 
 ## 커밋 안 된 변경 / 미완성
-- 없음. 미확인: compose 상태 e2e 자동 14/14, recognizer 내린 뒤 503 화면 안내, 이미지 크기, 컨테이너 첫 인식 요청 시간
+- 없음. 미확인: compose 상태 e2e 자동 14/14, 이미지 크기, 컨테이너 첫 인식 요청 시간
 
 ## 바로 다음 할 일 (1개)
-- Docker 검증 마무리 (로컬): `docker compose stop recognizer` 후 업로드 → 503 안내 확인, `docker image ls`로 크기 기록, (가능하면) `node frontend/e2e/recognize_flow.cjs http://localhost:18080/` 14/14
-  끝나면 PR #2 병합 순서 정하고 배포(터널) 단계로
+- PR #2(cool-volta)와 이 브랜치 병합 순서 정리 → 배포 1단계(Cloudflare Tunnel/ngrok로 compose 공개, 업로드 제한·요청 횟수 제한 확인)
+  (선택) 이미지 크기 `docker image ls`, e2e `node frontend/e2e/recognize_flow.cjs http://localhost:18080/` 기록
 
 ## 남은 할 일
 - [ ] PR #2(cool-volta) 병합 여부 결정 (이 브랜치가 그 위에 쌓여 있음)

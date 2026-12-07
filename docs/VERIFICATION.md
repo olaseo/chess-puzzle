@@ -226,5 +226,6 @@ docker compose down
 - `docker compose up --build`: 두 이미지 빌드 성공, recognizer healthy (`GET /health` 200 반복)
 - backend 첫 실행은 `8080 bind` 실패 (사용자 PC에서 8080 사용 중) → `$env:HOST_PORT=18080`로 실행
 - **사용자 수동 확인**: http://localhost:18080/ 에서 이미지 업로드 → 인식 → 풀이 → 채점 동작
-- 미확인: recognizer를 내린 상태의 503 `RECOGNIZER_UNAVAILABLE` 화면 안내(compose 상태), `frontend/e2e/recognize_flow.cjs` 자동 14/14, 이미지 크기, 깨끗한 빌드 시간
+- **사용자 수동 확인**: `docker compose stop recognizer` 후 업로드 → 인식 서버 연결 불가 안내 표시 (503 RECOGNIZER_UNAVAILABLE 경로)
+- 미확인: `frontend/e2e/recognize_flow.cjs` 자동 14/14, 이미지 크기, 깨끗한 빌드 시간
   (1차 시도의 빌드 로그상 베이스 이미지 다운로드가 대부분: recognizer 약 2~5분, backend 5분 이상 — 네트워크에 따라 다름), 컨테이너 첫 인식 요청 시간
