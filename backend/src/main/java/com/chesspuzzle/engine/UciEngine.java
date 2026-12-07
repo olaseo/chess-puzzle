@@ -88,14 +88,17 @@ public class UciEngine implements AutoCloseable {
         }
     }
 
-    /** fen에서 moves를 둔 포지션을 movetimeMs 동안 MultiPV 분석. */
-    public Analysis analyse(String fen, List<String> moves, int multiPv, long movetimeMs) {
+    /**
+     * fen에서 moves를 둔 포지션을 MultiPV 분석. movetimeMs는 시간 상한, nodes는 탐색 노드 한도(0이면 시간만).
+     * 둘 다 주면 Stockfish는 먼저 닿는 쪽에서 멈춘다 (search.cpp check_time).
+     */
+    public Analysis analyse(String fen, List<String> moves, int multiPv, long movetimeMs, long nodes) {
         if (multiPv != currentMultiPv) {
             send("setoption name MultiPV value " + multiPv);
             currentMultiPv = multiPv;
         }
         setPosition(fen, moves);
-        send("go movetime " + movetimeMs);
+        send(goCommand(movetimeMs, nodes));
 
         Map<Integer, PvLine> latest = new TreeMap<>();
         long deadline = System.currentTimeMillis() + movetimeMs + GRACE_MS;
@@ -111,6 +114,11 @@ public class UciEngine implements AutoCloseable {
                 if (pv != null) latest.put(pv.rank(), pv);
             }
         }
+    }
+
+    /** 분석 명령. nodes > 0이면 노드 한도와 시간 상한을 함께 건다. */
+    static String goCommand(long movetimeMs, long nodes) {
+        return nodes > 0 ? "go nodes " + nodes + " movetime " + movetimeMs : "go movetime " + movetimeMs;
     }
 
     /** "info ... multipv k score cp X ... pv m1 m2" 파싱. 경계값(lowerbound/upperbound) 줄은 무시. */

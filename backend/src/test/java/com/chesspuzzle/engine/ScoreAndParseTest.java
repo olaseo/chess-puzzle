@@ -39,4 +39,10 @@ class ScoreAndParseTest {
         assertThat(UciEngine.parseInfo("info depth 5 score cp 30 lowerbound nodes 1 pv e2e4")).isNull();
         assertThat(UciEngine.parseInfo("info depth 1 currmove e2e4 currmovenumber 1")).isNull();
     }
+
+    @Test
+    void goCommandAddsNodeLimitOnlyWhenSet() {
+        assertThat(UciEngine.goCommand(1000, 0)).isEqualTo("go movetime 1000");
+        assertThat(UciEngine.goCommand(1000, 500000)).isEqualTo("go nodes 500000 movetime 1000");
+    }
 }

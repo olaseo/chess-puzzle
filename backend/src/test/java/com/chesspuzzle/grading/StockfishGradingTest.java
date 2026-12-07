@@ -26,7 +26,7 @@ class StockfishGradingTest {
     @BeforeAll
     static void setUp() {
         assumeTrue(Files.isExecutable(Path.of(PATH)), "Stockfish 없음: " + PATH);
-        pool = new EnginePool(new EngineProperties(PATH, 1, 5000, 1000, 5, 16));
+        pool = new EnginePool(new EngineProperties(PATH, 1, 5000, 1000, 5, 16, 500_000));
         service = new GradingService(pool, new TacticDetector());
     }
 
