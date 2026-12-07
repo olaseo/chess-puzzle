@@ -483,3 +483,6 @@ curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/js
   - MATE→WIN_MATERIAL: 3RMNr#2 f6g6 (Rxg6, 퀸을 얻음). 1초는 최선 M14, 500k는 +11.18 (둔 뒤는 M15) → 긴 메이트를 못 봄. verdict는 ACCEPTED 그대로. 16↔19 비교에서도 바뀌었던 포지션
 - 메이트 `lichess_mate_check.py`: 정답 흐름 **44/44 매 수 CORRECT**, 정답 아닌 첫 수 **44/44 기대 일치**(전부 WRONG), 응답 최대 **1.07s** (기준선 2.02s).
   갈라짐 3 (기준선 2 + 0TDcA 1수째: 상대 응수 Kh8 / Lichess Kf8 — 같은 길이 메이트, 이후 매 수 CORRECT)
+- 경계 `lichess_boundary_check.py`: "느리지만 메이트" 후보 0개 (기준선과 같음)
+- 4~6수 메이트 경계 `long_mate_boundary.py`: **72/72 기대 일치** (기대 OK 13, WRONG 59), 기준선과 판정·평가값(M 값) 다른 수 0.
+  같은 수 3회 채점의 평가값이 모두 같은 수 **72/72** (기준선 65/72 — T5·T6의 비메이트 수 평가값이 흔들렸음). 응답 최대 1015 ms
