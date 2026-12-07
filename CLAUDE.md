@@ -13,7 +13,7 @@
 - recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)
   - app/recognize.py: 판 찾기·칸 분류·방향 추정, app/main.py: `POST /recognize`
   - tests/fixtures/: 렌더·UI 캡쳐 이미지 + expected.json
-- docker-compose로 전체 실행 — **작성됨, Docker 실행 미검증** (docker-compose.yml, backend/Dockerfile, recognizer/Dockerfile). 외부 공개는 backend 8080만, recognizer는 내부망
+- docker-compose로 전체 실행 — **구현됨** (Windows Docker Desktop에서 업로드→채점 수동 확인, e2e 자동 미실행) (docker-compose.yml, backend/Dockerfile, recognizer/Dockerfile). 외부 공개는 backend 8080만, recognizer는 내부망
 
 ## 명령
 - 테스트: `cd backend && ./gradlew test`
