@@ -1,0 +1,281 @@
+// 인식 결과 확인/수정 화면 자동 테스트 (Playwright, 실제 서버 사용)
+// 준비: recognizer (cd recognizer && python3 -m uvicorn app.main:app --port 8001)
+//       backend    (cd backend && ./gradlew bootRun)  — /api/recognize 중계 + /api/grade 채점(Stockfish)
+// 실행: node frontend/e2e/recognize_flow.cjs [기본 URL, 생략 시 http://localhost:8080/] [스크린샷 폴더]
+// 입력 이미지는 recognizer/tests/fixtures/ 만 쓴다 (책 이미지는 저장소에 넣지 않음).
+const {chromium} = require("playwright")
+const fs = require("fs")
+const path = require("path")
+const assert = require("assert/strict")
+
+const BASE = process.argv[2] || "http://localhost:8080/"
+const SHOTS = process.argv[3] || null
+const FIX = path.join(__dirname, "../../recognizer/tests/fixtures")
+const expected = JSON.parse(fs.readFileSync(path.join(FIX, "expected.json"), "utf8"))
+const b64 = (name) => fs.readFileSync(path.join(FIX, name)).toString("base64")
+
+const results = []
+async function step(name, fn) {
+    try {
+        await fn()
+        results.push(["PASS", name])
+        console.log("PASS", name)
+    } catch (e) {
+        results.push(["FAIL", name])
+        console.log("FAIL", name, "\n  ", e.message.split("\n").slice(0, 6).join("\n   "))
+    }
+}
+
+;(async () => {
+    const browser = await chromium.launch()
+    const page = await browser.newPage({viewport: {width: 1200, height: 1000}, deviceScaleFactor: SHOTS ? 2 : 1})
+    const consoleProblems = []
+    page.on("console", m => {
+        // 일부러 올린 판 없는 이미지의 422 응답은 브라우저가 콘솔에 남김 → 그것만 제외
+        if (["error", "warning"].includes(m.type()) && !/status of 422/.test(m.text())) consoleProblems.push(m.text())
+    })
+    page.on("pageerror", e => consoleProblems.push(e.message))
+    await page.goto(BASE)
+    await page.waitForSelector("#board rect[data-square=e4]")
+
+    const fen = () => page.inputValue("#fen")
+    const placement = async () => (await fen()).split(" ")[0]
+    const checks = () => page.$$eval("#checks li", lis => lis.map(l => l.className + ": " + l.textContent))
+    const squareBox = (sq) => page.locator(`#board rect[data-square=${sq}]`).boundingBox()
+    const clickSquare = async (sq) => {
+        await page.locator(`#board rect[data-square=${sq}]`).scrollIntoViewIfNeeded()   // 아래 버튼을 누르며 스크롤됐을 수 있음
+        const b = await squareBox(sq)
+        await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+    }
+    const tool = (t) => page.click(`#palette button[data-tool=${t}]`)
+    const pieceAt = (sq) => page.evaluate((sq) =>
+        document.querySelector(`#board g[data-square=${sq}]`)?.getAttribute("data-piece") || null, sq)
+    // 판 그리기는 비동기(애니메이션 큐) → 기대한 기물이 그려질 때까지 기다림
+    const expectPiece = async (sq, want) => {
+        try {
+            await page.waitForFunction(([sq, want]) =>
+                (document.querySelector(`#board g[data-square=${sq}]`)?.getAttribute("data-piece") || null) === want,
+                [sq, want], {timeout: 3000})
+        } catch {
+            assert.equal(await pieceAt(sq), want, `${sq}의 기물`)
+        }
+    }
+    const upload = async (name) => {
+        await page.setInputFiles("#imageFile", path.join(FIX, name))
+        await page.waitForFunction(() => !document.querySelector("#recogStatus").classList.contains("busy"))
+    }
+    // 브라우저 안에서 이미지를 합성해 붙여넣기(Ctrl+V와 같은 paste 이벤트)로 올린다
+    const pasteComposed = async (parts, edits = []) => {
+        await page.evaluate(async ({parts, edits}) => {
+            const imgs = await Promise.all(parts.map(p => new Promise(res => {
+                const i = new Image()
+                i.onload = () => res(i)
+                i.src = "data:image/png;base64," + p
+            })))
+            const c = document.createElement("canvas")
+            c.width = imgs.reduce((w, i) => w + i.width + 40, 40)
+            c.height = Math.max(...imgs.map(i => i.height)) + 40
+            const ctx = c.getContext("2d")
+            ctx.fillStyle = "#fff"
+            ctx.fillRect(0, 0, c.width, c.height)
+            let x = 40
+            for (const i of imgs) { ctx.drawImage(i, x, 20); x += i.width + 40 }
+            for (const e of edits) ctx.drawImage(c, e.sx, e.sy, e.s, e.s, e.dx, e.dy, e.s, e.s)   // 칸 덮어쓰기
+            const blob = await new Promise(res => c.toBlob(res, "image/png"))
+            const dt = new DataTransfer()
+            dt.items.add(new File([blob], "pasted.png", {type: "image/png"}))
+            document.dispatchEvent(new ClipboardEvent("paste", {clipboardData: dt, bubbles: true}))
+        }, {parts, edits})
+        await page.waitForFunction(() => document.querySelector("#recogStatus").textContent !== ""
+            && !document.querySelector("#recogStatus").classList.contains("busy"))
+    }
+
+    await step("초기 화면: 편집 모드, 팔레트 14개, 풀이 중 버튼 숨김", async () => {
+        assert.equal(await page.locator("#palette button").count(), 14)
+        assert.equal(await page.isVisible("#importSection"), true)
+        assert.equal(await page.isVisible("#backToEdit"), false)
+        assert.equal(await page.isVisible("#retry"), false)
+    })
+
+    await step("파일 업로드(흑 시점 사이트 화면) → 배치·방향·원본 미리보기", async () => {
+        await upload("ui_page_black.png")
+        assert.equal(await placement(), expected["ui_page_black.png"].placement)
+        assert.equal(await page.isVisible("#boardPicker"), false, "판 하나면 목록 없음")
+        assert.equal(await page.isVisible("#cropBox"), true)
+        // 흑이 아래: a1 칸이 오른쪽 위
+        const a1 = await squareBox("a1"), h8 = await squareBox("h8")
+        assert.ok(a1.y < h8.y && a1.x > h8.x)
+        assert.match(await page.textContent("#orientationLabel"), /아래쪽: 흑/)
+        assert.match(await page.textContent("#recogStatus"), /불러왔습니다/)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-1-loaded.png"), fullPage: true})
+    })
+
+    await step("차례는 비어 있고, 안 고르면 풀이 시작 막힘", async () => {
+        assert.equal(await page.isChecked("input[name=turn][value=w]"), false)
+        assert.equal(await page.isChecked("input[name=turn][value=b]"), false)
+        assert.ok((await checks()).some(c => c.startsWith("error") && c.includes("차례")))
+        await page.click("#apply")
+        assert.equal(await page.isVisible("#setupError"), true)
+        assert.match(await page.textContent("#setupError"), /차례/)
+        assert.equal(await page.evaluate(() => document.body.classList.contains("solving")), false)
+    })
+
+    await step("캐슬링: 킹·룩이 제자리인 백만 고를 수 있음", async () => {
+        // r1b2rk1/…/R3K2R: 백 e1·a1·h1 제자리, 흑 킹은 g8
+        assert.equal(await page.isEnabled("input[name=castle][value=K]"), true)
+        assert.equal(await page.isEnabled("input[name=castle][value=Q]"), true)
+        assert.equal(await page.isEnabled("input[name=castle][value=k]"), false)
+        assert.equal(await page.isEnabled("input[name=castle][value=q]"), false)
+    })
+
+    await step("기물 수정: 놓기 → 같은 기물 다시 누르면 지움 → 색 바꾸기 → 지우개", async () => {
+        const before = await placement()
+        await tool("wn"); await clickSquare("e4")
+        await expectPiece("e4", "wn")
+        assert.equal((await placement()).split("/")[4], "1bPPN3")
+        await clickSquare("e4")
+        await expectPiece("e4", null)
+        await tool("toggle"); await clickSquare("d4")
+        await expectPiece("d4", "bp")
+        assert.equal((await placement()).split("/")[4], "1bPp4")
+        await clickSquare("d4")
+        await expectPiece("d4", "wp")
+        await tool("erase"); await clickSquare("b4")
+        assert.equal((await placement()).split("/")[4], "2PP4")
+        await tool("bb"); await clickSquare("b4")
+        assert.equal(await placement(), before)
+    })
+
+    await step("판 뒤집기: 배치 180° 회전, 화면 그림은 그대로", async () => {
+        const before = await placement()
+        const bottomRightBefore = await page.evaluate(() => {
+            const rects = [...document.querySelectorAll("#board rect[data-square]")]
+            const br = rects.reduce((a, r) => (+r.getAttribute("x") + +r.getAttribute("y") > +a.getAttribute("x") + +a.getAttribute("y") ? r : a))
+            return br.getAttribute("data-square")
+        })
+        const pieceBefore = await pieceAt(bottomRightBefore)
+        await page.click("#flipBoard")
+        await page.waitForFunction(() => /아래쪽: 백/.test(document.querySelector("#orientationLabel").textContent))
+        const after = await placement()
+        assert.equal(after, before.split("/").reverse().map(r => [...r].reverse().join("")).join("/"))
+        const a1 = await squareBox("a1"), h8 = await squareBox("h8")
+        assert.ok(a1.y > h8.y && a1.x < h8.x, "백이 아래")
+        await expectPiece("h1", pieceBefore)
+        await page.click("#flipBoard")
+        await page.waitForFunction(() => /아래쪽: 흑/.test(document.querySelector("#orientationLabel").textContent))
+        assert.equal(await placement(), before)
+    })
+
+    await step("차례·캐슬링 입력 → 풀이 시작 → 수 두기 → 채점", async () => {
+        await page.check("input[name=turn][value=w]")
+        await page.check("input[name=castle][value=K]")
+        await page.selectOption("#goal", "BEST")
+        assert.equal(await fen(), expected["ui_page_black.png"].placement + " w K - 0 1")
+        assert.equal((await checks()).filter(c => c.startsWith("error")).length, 0)
+        await page.click("#apply")
+        await page.waitForFunction(() => /차례입니다/.test(document.querySelector("#status").textContent))
+        assert.equal(await page.isVisible("#importSection"), false)
+        assert.equal(await page.isVisible("#backToEdit"), true)
+        assert.equal(await page.isDisabled("#fen"), true)
+        // 백 차례 → 백이 아래로. c4xd5 (클릭 두 번)
+        await clickSquare("c4"); await clickSquare("d5")
+        await page.waitForSelector("#result:not([hidden]) .verdict:not(:empty)", {timeout: 20000})
+        const verdict = await page.textContent("#verdict")
+        assert.match(verdict, /CORRECT|ACCEPTED|WRONG/, verdict)
+        assert.equal(await page.locator("#moveList li").count(), 1)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-2-solving.png"), fullPage: true})
+    })
+
+    await step("판 수정으로 돌아가기 → 시작 포지션·편집 도구 복원", async () => {
+        await page.click("#backToEdit")
+        await page.waitForFunction(() => !document.body.classList.contains("solving"))
+        assert.equal(await fen(), expected["ui_page_black.png"].placement + " w K - 0 1")
+        assert.equal(await page.isVisible("#palette"), true)
+        assert.equal(await page.isVisible("#result"), false)
+        assert.equal(await page.isEnabled("#fen"), true)
+        await tool("wq"); await clickSquare("h4")
+        await expectPiece("h4", "wq")
+    })
+
+    await step("uncertain 칸 강조 (gen_007 f5) → 고치면 강조 해제", async () => {
+        await upload("gen_007_chess-club_200_s0.75_jpg70_white.jpg")
+        assert.equal(await placement(), expected["gen_007_chess-club_200_s0.75_jpg70_white.jpg"].placement)
+        const marks = await page.$$eval("#board .marker-uncertain, #board .marker-uncertain-frame", m => m.length)
+        assert.equal(marks, 2)
+        const f5 = await squareBox("f5")
+        const mark = await page.locator("#board .marker-uncertain").boundingBox()
+        assert.ok(Math.abs(mark.x - f5.x) < 2 && Math.abs(mark.y - f5.y) < 2, "f5에 표시")
+        assert.ok((await checks()).some(c => c.startsWith("uncertain") && c.includes("f5")))
+        if (SHOTS) await page.locator("#board").screenshot({path: path.join(SHOTS, "recognize-3-uncertain.png")})
+        await tool("toggle"); await clickSquare("f5"); await clickSquare("f5")
+        assert.equal(await page.$$eval("#board .marker-uncertain", m => m.length), 0)
+        assert.ok(!(await checks()).some(c => c.startsWith("uncertain")))
+    })
+
+    await step("붙여넣기: 판 2개 페이지 → 목록에서 고르기", async () => {
+        const names = ["gen_020_green_640_s0.75_black.png", "gen_092_black-and-white_200_black.png"]
+        await pasteComposed(names.map(b64))
+        assert.equal(await page.isVisible("#boardPicker"), true)
+        assert.equal(await page.locator("#boardList button").count(), 2)
+        assert.equal(await placement(), expected[names[0]].placement)
+        assert.equal(await page.getAttribute("#boardList button[data-index='0']", "aria-pressed"), "true")
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-4-multi.png"), fullPage: true})
+        await page.click("#boardList button[data-index='1']")
+        await page.waitForFunction(() => /판 2개 중 2번째/.test(document.querySelector("#recogStatus").textContent))
+        assert.equal(await placement(), expected[names[1]].placement)
+        assert.match(await page.textContent("#recogStatus"), /판 2개 중 2번째/)
+        assert.match(await page.textContent("#orientationLabel"), /아래쪽: 흑/)
+    })
+
+    await step("인식 경고(킹 개수) 표시 → 풀이 막힘 → 고치면 풀이 가능", async () => {
+        // ui_page_mobile(판 x24 y152 크기372)의 g8 흑 킹 칸을 같은 색 빈 칸 e8로 덮음 → 흑 킹 0개
+        const cell = 372 / 8, ox = 40 + 24, oy = 20 + 152
+        await pasteComposed([b64("ui_page_mobile.png")],
+            [{sx: ox + 4 * cell, sy: oy, s: cell, dx: ox + 6 * cell, dy: oy}])
+        assert.equal(await placement(), "8/5ppp/8/8/8/8/1Q3PPP/3R2K1")
+        const c = await checks()
+        assert.ok(c.some(x => x.startsWith("error") && x.includes("인식 결과: 검은 킹이 0개입니다")), c.join(" | "))
+        await page.check("input[name=turn][value=w]")
+        await page.click("#apply")
+        assert.match(await page.textContent("#setupError"), /검은 킹이 0개/)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-5-warning.png"), fullPage: true})
+        await tool("bk"); await clickSquare("g8")
+        assert.equal(await placement(), "6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1")
+        assert.equal((await checks()).filter(x => x.startsWith("error")).length, 0)
+        await page.selectOption("#goal", "MATE")
+        await page.fill("#mateIn", "1")
+        await page.click("#apply")
+        await page.waitForFunction(() => /차례입니다/.test(document.querySelector("#status").textContent))
+        await clickSquare("d1"); await clickSquare("d8")
+        await page.waitForFunction(() => /CORRECT/.test(document.querySelector("#verdict").textContent), null, {timeout: 20000})
+        await page.click("#backToEdit")
+        await page.waitForFunction(() => !document.body.classList.contains("solving"))
+    })
+
+    await step("FEN 검사: 차례 아닌 쪽 체크, 앙파상 칸 오류", async () => {
+        await page.fill("#fen", "4k3/8/8/8/8/8/8/4RK2 w - - 0 1")   // 흑 킹이 체크인데 백 차례
+        assert.ok((await checks()).some(x => x.includes("차례가 아닌 쪽(흑)이 체크")))
+        await expectPiece("e1", "wr")
+        await page.fill("#fen", "4k3/8/8/8/8/8/8/R3K3 w - e6 0 1")
+        assert.ok((await checks()).some(x => x.includes("앙파상 칸 e6")))
+        await page.fill("#fen", "4k3/8/8/3pP3/8/8/8/R3K3 w - d6 0 1")
+        assert.equal((await checks()).filter(x => x.startsWith("error")).length, 0)
+    })
+
+    await step("판 없는 이미지 → BOARD_NOT_FOUND 안내, 기존 판 유지", async () => {
+        const before = await fen()
+        await upload("partial_board.png")
+        assert.match(await page.textContent("#recogStatus"), /체스판을 찾지 못했습니다.*BOARD_NOT_FOUND/)
+        assert.equal(await page.getAttribute("#recogStatus", "class"), "recog-status error")
+        assert.equal(await fen(), before)
+    })
+
+    await step("콘솔 오류·경고 0건", async () => {
+        assert.deepEqual(consoleProblems, [])
+    })
+
+    await browser.close()
+    const failed = results.filter(r => r[0] === "FAIL").length
+    console.log(`\n${results.length - failed}/${results.length} 통과`)
+    process.exit(failed ? 1 : 0)
+})()

@@ -1,0 +1,117 @@
+package com.chesspuzzle.grading;
+
+import com.chesspuzzle.chess.Board;
+import com.chesspuzzle.engine.Analysis;
+import com.chesspuzzle.engine.PvLine;
+import com.chesspuzzle.engine.Score;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** 엔진 없이 판정 규칙만 검증 (분석 결과를 직접 만들어 넣음). */
+class GradingJudgeTest {
+    private final GradingService service = new GradingService(null, new TacticDetector());
+
+    // 백: Ke1 Rh1 Nd5 / 흑: Ke8 Ra8. Nc7+(포크)와 Rh8+ 둘 다 룩을 얻는다.
+    private static final String FORK_FEN = "r3k3/8/8/3N4/8/8/8/4K2R w - - 0 1";
+
+    private static Analysis analysis(Score score, String... moves) {
+        return new Analysis(List.of(new PvLine(1, score, List.of(moves))), moves.length > 0 ? moves[0] : null);
+    }
+
+    private static Analysis forkRoot() {
+        return new Analysis(List.of(
+                new PvLine(1, Score.centipawns(900), List.of("d5c7", "e8d7", "c7a8", "d7c8")),
+                new PvLine(2, Score.centipawns(880), List.of("h1h8", "e8d7", "h8a8", "d7c6")),
+                new PvLine(3, Score.centipawns(0), List.of("e1e2", "a8a2"))), "d5c7");
+    }
+
+    private GradeResponse judge(String fen, String move, Goal goal, Integer mateIn, Theme theme,
+                                Analysis root, Analysis after) {
+        return service.judge(new GradeRequest(fen, move, goal, mateIn, theme), Board.fromFen(fen), move, root, after);
+    }
+
+    @Test
+    void forkWithThemeIsCorrect() {
+        GradeResponse r = judge(FORK_FEN, "d5c7", Goal.WIN_MATERIAL, null, Theme.FORK, forkRoot(),
+                analysis(Score.centipawns(-900), "e8d7", "c7a8", "d7c8"));
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(r.themesFound()).containsExactly(Theme.FORK);
+        assertThat(r.materialGain()).isEqualTo(5);
+        assertThat(r.acceptedMoves()).containsExactly("d5c7", "h1h8");
+    }
+
+    @Test
+    void sameResultWithoutThemeIsAccepted() {
+        GradeResponse r = judge(FORK_FEN, "h1h8", Goal.WIN_MATERIAL, null, Theme.FORK, forkRoot(),
+                analysis(Score.centipawns(-880), "e8d7", "h8a8", "d7c6"));
+        assertThat(r.verdict()).isEqualTo(Verdict.ACCEPTED);
+        assertThat(r.themesFound()).isEmpty();
+        assertThat(r.feedback()).contains("FORK");
+    }
+
+    @Test
+    void sameResultWithoutRequestedThemeIsCorrect() {
+        GradeResponse r = judge(FORK_FEN, "h1h8", Goal.WIN_MATERIAL, null, null, forkRoot(),
+                analysis(Score.centipawns(-880), "e8d7", "h8a8", "d7c6"));
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+    }
+
+    @Test
+    void notWinningMaterialIsWrong() {
+        GradeResponse r = judge(FORK_FEN, "e1e2", Goal.WIN_MATERIAL, null, null, forkRoot(),
+                analysis(Score.centipawns(0), "a8a2"));
+        assertThat(r.verdict()).isEqualTo(Verdict.WRONG);
+        assertThat(r.bestMove()).isEqualTo("d5c7");
+    }
+
+    @Test
+    void goalIsInferredAsWinMaterial() {
+        GradeResponse r = judge(FORK_FEN, "d5c7", null, null, null, forkRoot(),
+                analysis(Score.centipawns(-900), "e8d7", "c7a8", "d7c8"));
+        assertThat(r.goal()).isEqualTo(Goal.WIN_MATERIAL);
+    }
+
+    @Test
+    void checkmateIsDetectedWithoutAfterAnalysis() {
+        String fen = "7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1";
+        Analysis root = new Analysis(List.of(
+                new PvLine(1, Score.mateIn(1), List.of("a1a8")),
+                new PvLine(2, Score.mateIn(1), List.of("b1b8"))), "a1a8");
+        GradeResponse r = judge(fen, "b1b8", null, null, null, root, null);
+        assertThat(r.goal()).isEqualTo(Goal.MATE);
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(r.playedEval()).isEqualTo("M1");
+        assertThat(r.puzzleFinished()).isTrue();
+        assertThat(r.acceptedMoves()).containsExactlyInAnyOrder("a1a8", "b1b8");
+    }
+
+    @Test
+    void nonMateInMatePuzzleIsWrongEvenIfWinning() {
+        String fen = "7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1";
+        Analysis root = analysis(Score.mateIn(1), "a1a8");
+        GradeResponse r = judge(fen, "a1a7", Goal.MATE, 1, null, root, analysis(Score.mateIn(-3), "h8g8"));
+        assertThat(r.verdict()).isEqualTo(Verdict.WRONG); // M4지만 1수 메이트 아님
+    }
+
+    @Test
+    void mateWithMovesLeftContinuesPuzzle() {
+        String fen = "7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1";
+        GradeResponse r = judge(fen, "a1a7", Goal.MATE, 4, null, analysis(Score.mateIn(1), "a1a8"),
+                analysis(Score.mateIn(-3), "h8g8", "b1b8"));
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(r.puzzleFinished()).isFalse();
+        assertThat(r.opponentReply()).isEqualTo("h8g8");
+    }
+
+    @Test
+    void bestToleranceRules() {
+        assertThat(GradingService.closeToBest(Score.centipawns(260), Score.centipawns(300))).isTrue();
+        assertThat(GradingService.closeToBest(Score.centipawns(200), Score.centipawns(300))).isFalse();
+        assertThat(GradingService.closeToBest(Score.centipawns(1500), Score.mateIn(3))).isFalse();
+        assertThat(GradingService.closeToBest(Score.mateIn(5), Score.mateIn(2))).isTrue();
+        assertThat(GradingService.closeToBest(Score.mateIn(-2), Score.centipawns(-800))).isFalse();
+    }
+}

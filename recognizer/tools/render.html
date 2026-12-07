@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!-- 테스트·템플릿용 렌더 페이지. 저장소 루트를 정적 서버로 띄우고 /recognizer/tools/render.html?... 로 연다.
+     piece=wk&px=160         : 기물 하나 (투명 배경) — 템플릿 생성용
+     fen=...&size=480&orient=white|black&css=default&coords=1&markers=e2,e4&border=none|thin|frame : 판 하나 -->
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="/frontend/vendor/cm-chessboard/assets/chessboard.css">
+<link rel="stylesheet" href="/frontend/vendor/cm-chessboard/assets/extensions/markers/markers.css">
+<style>html,body{margin:0;background:transparent}#wrap{padding:0}</style>
+</head><body><div id="wrap"></div>
+<script type="module">
+import {Chessboard, COLOR, BORDER_TYPE} from "/frontend/vendor/cm-chessboard/src/Chessboard.js"
+import {Markers, MARKER_TYPE} from "/frontend/vendor/cm-chessboard/src/extensions/markers/Markers.js"
+const q = new URLSearchParams(location.search)
+const wrap = document.getElementById("wrap")
+const PIECES = "/frontend/vendor/cm-chessboard/assets/pieces/standard.svg"
+if (q.get("piece")) {
+    const px = q.get("px") || "160"
+    wrap.innerHTML = `<svg id="target" width="${px}" height="${px}" viewBox="0 0 40 40"><use href="${PIECES}#${q.get("piece")}"/></svg>`
+    window.ready = true
+} else {
+    const size = +(q.get("size") || 480)
+    wrap.innerHTML = `<div id="target" style="width:${size}px"></div>`
+    const board = new Chessboard(document.getElementById("target"), {
+        position: q.get("fen"),
+        orientation: q.get("orient") === "black" ? COLOR.black : COLOR.white,
+        assetsUrl: "/frontend/vendor/cm-chessboard/assets/",
+        style: {cssClass: q.get("css") || "default", showCoordinates: q.get("coords") !== "0",
+                borderType: q.get("border") || BORDER_TYPE.none, pieces: {file: "pieces/standard.svg"},
+                animationDuration: 0},
+        extensions: [{class: Markers}],
+    })
+    await board.initialized
+    for (const sq of (q.get("markers") || "").split(",").filter(Boolean)) board.addMarker(MARKER_TYPE.square, sq)
+    await new Promise(r => setTimeout(r, 300))
+    window.ready = true
+}
+</script></body></html>

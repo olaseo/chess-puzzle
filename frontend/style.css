@@ -1,0 +1,170 @@
+:root {
+    --bg: #f4f1ea;
+    --panel: #ffffff;
+    --ink: #22211f;
+    --muted: #6b675f;
+    --line: #ddd7cb;
+    --accent: #3f5f4a;
+    --correct: #2e7d4f;
+    --accepted: #b7791f;
+    --wrong: #b23b3b;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    line-height: 1.5;
+}
+
+header { padding: 20px 24px 4px; max-width: 1120px; margin: 0 auto; }
+h1 { margin: 0; font-size: 1.5rem; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+h2 { font-size: 1rem; margin: 18px 0 8px; }
+h2:first-child { margin-top: 0; }
+
+main {
+    display: grid;
+    grid-template-columns: minmax(280px, 560px) minmax(300px, 1fr);
+    gap: 24px;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 16px 24px;
+    align-items: start;
+}
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+#board { width: 100%; aspect-ratio: 1; }
+
+.status {
+    margin: 10px 0 0;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+}
+.status.busy { border-color: var(--accent); }
+.status.correct { border-color: var(--correct); color: var(--correct); }
+.status.accepted { border-color: var(--accepted); color: var(--accepted); }
+.status.wrong, .status.error { border-color: var(--wrong); color: var(--wrong); }
+
+.panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+}
+
+label { display: block; font-size: .9rem; margin: 8px 0 4px; }
+.hint { color: var(--muted); font-size: .8rem; }
+textarea, input[type=text], input[type=number], select {
+    width: 100%;
+    font: inherit;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+}
+textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; resize: vertical; }
+#ep { width: 6em; }
+
+fieldset.row { border: 0; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+fieldset.row legend { font-size: .9rem; padding: 0; margin-bottom: 4px; width: 100%; }
+fieldset.row label { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+[hidden] { display: none !important; }
+
+.buttons { display: flex; gap: 8px; margin-top: 16px; }
+button {
+    font: inherit;
+    padding: 8px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+}
+button.secondary { background: #fff; color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+
+.error { color: var(--wrong); margin: 10px 0 0; }
+
+.verdict {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: #fff;
+}
+.verdict.correct { background: var(--correct); }
+.verdict.accepted { background: var(--accepted); }
+.verdict.wrong, .verdict.error { background: var(--wrong); }
+
+.feedback { margin: 10px 0; }
+
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: .92rem; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+
+footer { max-width: 1120px; margin: 0 auto; padding: 8px 24px 24px; color: var(--muted); font-size: .8rem; }
+footer a { color: inherit; }
+
+/* 수순 목록 */
+.move-list { list-style: none; margin: 0; padding: 0; font-size: .95rem; }
+.move-list li { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
+.move-list li:first-child { border-top: 0; }
+.move-list .num { color: var(--muted); min-width: 2.2em; font-variant-numeric: tabular-nums; }
+.move-list .san { font-weight: 600; min-width: 4.5em; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.move-list .reply { color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+.badge { font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: #fff; }
+.badge.correct { background: var(--correct); }
+.badge.accepted { background: var(--accepted); }
+.badge.wrong { background: var(--wrong); }
+.badge.pending { background: #fff; color: var(--muted); border: 1px solid var(--line); }
+
+/* ---------- 판 확인·수정 (편집 모드) ---------- */
+body.solving .edit-only { display: none; }
+#importSection, #editSection { border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 14px; }
+
+.drop-zone { border: 2px dashed var(--line); border-radius: 8px; padding: 10px 12px; }
+.drop-zone.over { border-color: var(--accent); background: #eef3ef; }
+.drop-zone .hint { margin: 6px 0 0; }
+.recog-status { margin: 8px 0 0; font-size: .92rem; }
+.recog-status.busy { color: var(--accent); }
+.recog-status.error { color: var(--wrong); }
+
+.board-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.board-list button {
+    padding: 3px; background: #fff; color: var(--ink); border: 2px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; font-size: .78rem; gap: 2px;
+}
+.board-list button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px #3f5f4a33; }
+.board-list canvas { width: 72px; height: 72px; display: block; }
+.crop { margin: 10px 0 0; }
+.crop canvas { width: 220px; max-width: 100%; aspect-ratio: 1; border: 1px solid var(--line); display: block; }
+.crop figcaption { margin-top: 2px; }
+
+.palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; max-width: 360px; }
+.palette button {
+    padding: 2px; aspect-ratio: 1; background: #f7f5f0; border: 2px solid var(--line); color: var(--ink);
+    display: flex; align-items: center; justify-content: center; font-size: .72rem; line-height: 1.1;
+}
+.palette button svg { width: 100%; height: 100%; }
+.palette button[aria-checked=true] { border-color: var(--accent); background: #dfe9e2; }
+.buttons.tight { margin-top: 10px; flex-wrap: wrap; }
+.buttons.tight button { padding: 5px 10px; font-size: .88rem; }
+
+/* 인식이 애매한 칸: 주황 칠 + 진한 테두리 (판 색과 상관없이 보이게) */
+.cm-chessboard .markers .marker.marker-uncertain { fill: #ff7a00; opacity: .42; }
+.cm-chessboard .markers .marker.marker-uncertain-frame { stroke: #c2410c; stroke-width: 3px; opacity: 1; }
+#board.editing .cm-chessboard { cursor: pointer; }
+
+.checks { margin: 8px 0 0; padding: 8px 12px 8px 28px; border-radius: 6px; background: #fff7ed; border: 1px solid #f3c99b; font-size: .9rem; }
+.checks li.error { color: var(--wrong); }
+.checks li.uncertain::marker { color: #ff7a00; }

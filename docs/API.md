@@ -1,9 +1,10 @@
-# API 형식 (초안 — 구현하며 확정)
+# API 형식 (POST /api/grade, POST /api/recognize(중계) — backend/, 웹 UI는 같은 서버의 / 에서 사용. POST /recognize — recognizer/)
 
 ## 공통 표기
 - 포지션: FEN
 - 수: UCI 표기 (`e2e4`, 프로모션은 `e7e8q`)
-- 평가값: `"M3"`(3수 메이트, 음수면 당하는 쪽) 또는 `"+2.50"`(폰 단위, 백 기준)
+- 평가값: 항상 백 기준. `"M3"`(백이 3수 메이트), `"M-3"`(흑이 3수 메이트), `"+2.50"`(폰 단위)
+- 메이트 수는 방금 둔 수를 포함해 센다 (즉시 메이트 = `"M1"`)
 
 ## POST /api/grade — 한 수 채점
 
@@ -23,23 +24,89 @@
 {
   "verdict": "CORRECT",          // CORRECT | ACCEPTED | WRONG
   "goal": "MATE",                // 실제 적용된 목표 (추정 포함)
+  "mateIn": 2,                   // MATE일 때 적용된 제한 수 (요청값, 없으면 엔진 최단 메이트)
   "playedEval": "M1",
   "bestMove": "d1d8",
   "bestEval": "M1",
   "acceptedMoves": ["d1d8", "b2b8"],   // 정답으로 인정되는 수 전부
-  "materialGain": null,          // WIN_MATERIAL일 때 득실 (폰=1 기준)
+  "materialGain": null,          // WIN_MATERIAL일 때 둔 수의 득실 (폰=1 기준)
+  "bestMaterialGain": null,      // WIN_MATERIAL일 때 최선수의 득실
   "themesFound": [],             // 둔 수에서 감지된 전술
-  "opponentReply": null,         // 퍼즐이 이어지면 엔진의 응수 (UCI)
-  "puzzleFinished": true,
-  "feedback": "정답입니다. 다른 정답: Qb8#"
+  "opponentReply": null,         // MATE 퍼즐이 이어지면 엔진의 응수 (UCI). 다음 요청은 응수 반영 FEN + mateIn-1
+  "puzzleFinished": true,        // WRONG이거나 메이트 완료, MATE 외 목표면 true
+  "feedback": "정답입니다. 다른 정답: Qb8#"   // 사람이 읽는 문장. 문장 속 수는 SAN (수 필드들은 UCI)
 }
 ```
 
+## 판정 규칙 (구현값, 이유는 DECISIONS.md)
+| goal | 결과 OK (WRONG 아님) | CORRECT 조건 |
+|---|---|---|
+| MATE | 둔 뒤 mateIn 이내 메이트 유지 | 결과 OK면 메이트 방법 무관 |
+| WIN_MATERIAL | 득실 ≥ max(2, 최선 득실 − 3), 또는 메이트 | 최선수이거나 득실 ≥ 최선 − 1 |
+| BEST | 최선과 50cp 이내 (최선이 메이트면 메이트 유지) | 결과 OK |
+- theme 지정 + 감지 지원(FORK, PIN) + 미사용 → CORRECT 대신 ACCEPTED. 감지 미지원 theme(SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)은 판정에 반영 안 함(feedback에 안내).
+- theme 감지 기준 (둔 수 직후 포지션만 봄):
+  - FORK: 움직인 기물이 상대의 가치 있는 목표(킹 / 더 비싼 기물 / 보호 없는 기물, 폰 제외) 2개 이상 공격
+  - PIN: 둔 수가 핀을 새로 만듦 — 내 B/R/Q가 상대 기물을 공격하고 같은 줄 바로 뒤에 상대 킹(절대 핀) 또는 더 비싼 기물(상대 핀). 이미 있던 핀 유지는 제외
+- goal 생략 시: 최선이 메이트 → MATE, 최선 득실 ≥ 2 → WIN_MATERIAL, 그 외 BEST.
+- WIN_MATERIAL인데 엔진이 득실 ≥ 2 수를 못 찾으면 BEST로 채점.
+- acceptedMoves는 MultiPV 상위 5개 후보 중 결과 OK인 수 + 둔 수(OK일 때). 후보 밖의 다른 정답은 빠질 수 있음.
+
 ## 에러
-- 400: 잘못된 FEN / 불법 수
-- 503: 엔진 사용 불가 (풀이 모두 사용 중 등)
+형식: `{"error": "INVALID_FEN", "message": "..."}`
+- 400 `INVALID_FEN`: FEN 형식 오류, 킹 수, 폰 위치, 캐슬링/앙파상 불일치, 차례 아닌 쪽이 체크, 둘 수 있는 수 없음
+- 400 `ILLEGAL_MOVE`: UCI 형식 아님 / 불법 수 (프로모션은 `e7e8q`처럼 기물 필수)
+- 400 `BAD_REQUEST`: 필수 필드 누락, JSON 오류, mateIn 범위(1~10) 밖
+- 503 `ENGINE_UNAVAILABLE`: 풀이 3초 안에 비지 않음, Stockfish 실행 실패/응답 없음
+
+## 인식 서버 — POST /recognize (recognizer/, 기본 포트 8001)
+화면 캡쳐·책 페이지 이미지 → 판마다 FEN **배치**만. 차례·캐슬링·앙파상은 이미지로 알 수 없으므로 돌려주지 않음 (사용자 입력).
+브라우저는 이 서버를 직접 부르지 않고 backend의 `POST /api/recognize`를 부른다 (아래).
+
+요청: `multipart/form-data`
+- `image` (필수): PNG·JPEG·WebP, 10MB · 4096×4096 픽셀까지. 판만 잘라도, 판이 들어 있는 화면·페이지 전체여도 됨
+- `orientation` (선택): `auto`(기본) | `white`(흰 쪽이 아래) | `black`(검은 쪽이 아래) — 모든 판에 같이 적용
+
+응답 200 (2026-12-07 변경: 판이 하나여도 `boards` 배열. 이전의 최상위 `placement` 등은 없앰 — DECISIONS "다중 판 응답"):
+```json
+{
+  "image": {"width": 1280, "height": 860},
+  "boards": [
+    {
+      "placement": "r1b2rk1/pp1nqppp/2p1p3/3pP3/1bPP4/2NB1N2/PP1Q1PPP/R3K2R",
+      "flipped": true,
+      "board": {"x": 104, "y": 104, "size": 560},
+      "uncertain": [],
+      "warnings": []
+    }
+  ]
+}
+```
+- `image`: 서버가 읽은 이미지 크기 (픽셀). `board` 좌표의 기준 — 화면에서 잘라 보여 줄 때 브라우저 크기와 비율을 맞춤
+- `boards`: 찾은 판 전부 (최대 16개). 순서는 위→아래, 같은 줄이면 왼쪽→오른쪽 (책의 문제 번호 순). 최소 1개 (없으면 422)
+- `placement`: FEN 첫 필드 (항상 8랭크부터, 흰 쪽 기준). 화면 방향과 무관
+- `flipped`: 화면이 흑 시점이었는지 (auto면 추정 — 폰 위치 기준, 틀릴 수 있음 → 화면에서 뒤집기 제공)
+- `board`: 이미지에서 찾은 판 영역 (픽셀). 확인 화면에서 잘라 보여줄 때 사용
+- `uncertain`: 판정이 애매한 칸 (1등·2등 후보 오차 차이 25% 미만, 책 경로는 점유·색 판정이 경계값 근처). 확인 화면에서 강조할 칸
+- `warnings`: 킹 개수, 1·8랭크 폰 등 (FEN 검증은 채점 API가 최종적으로 함)
+
+에러 (형식은 위와 같음 `{"error", "message"}`):
+- 400 `INVALID_IMAGE`: 이미지로 읽을 수 없음
+- 400 `BAD_REQUEST`: image 필드 없음, orientation 값 오류
+- 413 `IMAGE_TOO_LARGE`: 10MB 또는 4096×4096 초과
+- 422 `BOARD_NOT_FOUND`: 체크무늬 판을 찾지 못함 (판 일부만 보임 등)
+
+`GET /health` → `{"status": "ok"}`
+
+## POST /api/recognize — 인식 중계 (backend/)
+브라우저용. 요청·응답·에러 형식은 위 인식 서버 `POST /recognize`와 **같음** (Spring이 multipart를 그대로 넘기고, 인식 서버의 200·4xx 응답을 상태 코드·본문 그대로 돌려줌).
+- 인식 서버 주소: 설정 `recognizer.url` (기본 `http://localhost:8001`, 환경 변수 `RECOGNIZER_URL`). 응답 대기 최대 30초
+- 중계 쪽에서 먼저 답하는 에러:
+  - 400 `BAD_REQUEST`: multipart 아님, image 없음/빈 파일
+  - 413 `IMAGE_TOO_LARGE`: 10MB 초과 (인식 서버로 보내지 않음)
+  - 503 `RECOGNIZER_UNAVAILABLE`: 인식 서버에 연결 못 함·시간 초과
+  - 502 `RECOGNIZER_ERROR`: 인식 서버가 5xx로 답함
 
 ## 미정
-- BEST 목표의 허용 평가값 차이
-- WIN_MATERIAL의 "같은 수준" 기준 (득실 차이 몇 점까지 인정)
-- 분석 시간 (기본 1초, MATE는 더 길게?)
+- 분석 시간: 현재 모든 분석 1초(설정 `engine.analysis-time-ms`). 긴 메이트에서 흔들림 여부는 실제 퍼즐로 검증 필요
+- 응답 시간: 루트 분석 1초 + 둔 뒤 분석 1초 ≈ 2초+

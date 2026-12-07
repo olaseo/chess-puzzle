@@ -1,0 +1,78 @@
+"""책 다이어그램 경로(app/book.py) 테스트. 책 이미지는 저작권 때문에 저장소에 없으므로 책 모양을 흉내 낸 합성 판을 쓴다:
+회색조, 빗금 친 어두운 칸, 굵은 테두리 선, 칸보다 작고 아래로 치우친 기물, 옅은 잉크(검정이 회색으로 인쇄)."""
+import cv2
+import numpy as np
+import pytest
+
+from app import book
+from app.recognize import _RGBA, recognize, recognize_all
+
+FENS = ["r1bqkb1r/pp3ppp/2n1pn2/3p4/2PP4/2N2N2/PP3PPP/R1BQKB1R",
+        "6k1/5ppp/8/8/8/8/5PPP/3R2K1",
+        "2r3k1/p1qn1p1p/1pp1p1p1/8/1P6/P4NPb/1B1Q1P1P/5RK1"]
+
+
+def synth_board(fen: str, cell: int = 24, scale: float = 0.72, ink: float = 70.0, hatch: bool = True) -> np.ndarray:
+    size = 8 * cell
+    img = np.full((size + 40, size + 40), 255.0)
+    yy, xx = np.mgrid[0:cell, 0:cell]
+    dark = np.where((xx + yy) % 4 == 0, 120.0, 245.0) if hatch else np.full((cell, cell), 200.0)
+    rows = [r.replace("1", ".").replace("2", "..").replace("3", "...").replace("4", "....")
+            .replace("5", ".....").replace("6", "......").replace("7", ".......").replace("8", "........")
+            for r in fen.split("/")]
+    for r in range(8):
+        for c in range(8):
+            y0, x0 = 20 + r * cell, 20 + c * cell
+            sq = dark.copy() if (r + c) % 2 else np.full((cell, cell), 255.0)
+            p = rows[r][c]
+            if p != ".":
+                rgba = _RGBA[p]
+                s = round(cell * scale)
+                g = cv2.resize(rgba[..., :3].mean(2), (s, s), interpolation=cv2.INTER_AREA)
+                a = cv2.resize(rgba[..., 3] / 255.0, (s, s), interpolation=cv2.INTER_AREA)
+                g = ink + g * (255 - ink) / 255  # 옅은 잉크
+                oy, ox = cell - s - 1, (cell - s) // 2  # 아래로 치우침
+                region = sq[oy:oy + s, ox:ox + s]
+                sq[oy:oy + s, ox:ox + s] = g * a + region * (1 - a)
+            img[y0:y0 + cell, x0:x0 + cell] = sq
+    cv2.rectangle(img, (19, 19), (20 + size, 20 + size), 0, 2)  # 테두리 선 (칸 안쪽으로 1px)
+    return cv2.cvtColor(img.astype(np.uint8), cv2.COLOR_GRAY2BGR)
+
+
+@pytest.mark.parametrize("fen", FENS)
+@pytest.mark.parametrize("hatch", [True, False])
+def test_book_style_board(fen, hatch):
+    r = recognize(synth_board(fen, hatch=hatch), "white")
+    assert r.placement == fen
+
+
+def test_book_page_with_several_boards():
+    boards = [synth_board(f) for f in FENS]
+    page = np.full((boards[0].shape[0] + 40, sum(b.shape[1] for b in boards) + 80, 3), 255, np.uint8)
+    x = 20
+    for b in boards:
+        page[20:20 + b.shape[0], x:x + b.shape[1]] = b
+        x += b.shape[1] + 20
+    assert [r.placement for r in recognize_all(page, "white")] == FENS
+
+
+def _cell(p, errs=None, dark=0.5):
+    return (p, False, {"errs": errs or {}, "dark": dark})
+
+
+def test_fix_kings_two_white_kings_darker_becomes_black():
+    grid = [[_cell("") for _ in range(8)] for _ in range(8)]
+    grid[0][4] = _cell("K", dark=0.45)  # 흑 킹이 옅게 인쇄돼 흰 킹으로 읽힘 — 그래도 흰 킹보다는 어두움
+    grid[7][4] = _cell("K", dark=0.10)
+    book._fix_kings(grid)
+    assert grid[0][4][0] == "k" and grid[0][4][1] is True and grid[7][4][0] == "K"
+
+
+def test_fix_kings_missing_king_taken_from_same_colour():
+    errs = lambda **e: {**{p: 9.0 for p in "KQRBNPkqrbnp"}, **e}  # noqa: E731
+    grid = [[_cell("") for _ in range(8)] for _ in range(8)]
+    grid[7][4] = _cell("K", errs(K=1.0))
+    grid[0][7] = _cell("n", errs(n=1.0, k=1.2))  # 판 모서리 흑 킹이 나이트로 읽힘
+    grid[1][0] = _cell("p", errs(p=1.0, k=2.5))
+    book._fix_kings(grid)
+    assert grid[0][7][0] == "k" and grid[1][0][0] == "p"

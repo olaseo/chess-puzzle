@@ -1,43 +1,41 @@
-# HANDOFF — 마지막 갱신: 2026-12-06
+# HANDOFF — 마지막 갱신: 2026-12-07
 
 ## 현재 상태
-- 설계 완료, 본 코드 없음. 채점 방식 재설계 완료(목표별 판정 + 전술 감지, 3단계 채점).
-- Stockfish로 MATE 판정이 되는 것은 실험으로 확인함.
+- **메인 흐름 완성**: 이미지 업로드(파일·붙여넣기·끌어 놓기) → 판 여러 개면 고르기 → 판 확인·수정(uncertain 강조, 경고 표시) → 차례·캐슬링·앙파상 입력 → 풀이·채점
+- backend: `POST /api/grade`, `POST /api/recognize`(인식 서버 중계) — 테스트 82개. 웹 UI는 같은 서버 `/` (편집 모드 ↔ 풀이 모드)
+- recognizer: `POST /recognize` → `{image, boards: [...]}` (판이 하나여도 배열) — 테스트 40개. 책 4장 23판 중 22판 완전 일치
+- 브라우저 자동 테스트 frontend/e2e/recognize_flow.cjs 14/14 (두 서버 띄운 뒤 실행)
+- docker-compose 없음
 
 ## 이번 세션에서 한 일
-- 서비스 구조·기술 스택·배포 전략 결정 → docs/DECISIONS.md
-- 채점 방식을 "엔진 1순위 일치"에서 "목표별 규칙 + 전술 패턴"으로 변경 → docs/DECISIONS.md 하단
-- API 형식 초안 → docs/API.md
-- Stockfish 판정 실험 → experiments/stockfish_grading_demo.py (Python, 참고용)
+- recognizer API 다중 판 응답 (하위 호환 없음, 이유는 DECISIONS "다중 판 응답")
+- Spring 중계 /api/recognize (CORS 직접 호출과 비교 → DECISIONS "Spring 중계"), 설정 recognizer.url (환경 변수 RECOGNIZER_URL)
+- 확인/수정 화면 (사용자 결정: 한 페이지 모드 전환, 팔레트 + 칸 클릭). 차례는 비워 두고 사용자가 꼭 고르게 함
+- 검증: docs/VERIFICATION.md 2026-12-07 "인식 결과 확인/수정 화면"
 
 ## 커밋 안 된 변경 / 미완성
-- 없음
+- 없음. 책 이미지는 recognizer/local/(git 제외)에만 둠
 
 ## 바로 다음 할 일 (1개)
-- 채점 API 구현: Spring Boot(backend/) + Stockfish UCI 연동 + `POST /api/grade`
-  - 1차 범위: goal=MATE, WIN_MATERIAL, BEST 판정 + 3단계 verdict
-  - 전술 감지(theme)는 FORK 하나만 먼저
-  - 실험 스크립트의 두 포지션을 자동 테스트로 옮기기
+- backend Dockerfile + docker-compose (backend + recognizer, 인식 서버는 내부망만, RECOGNIZER_URL=http://recognizer:8001)
 
 ## 남은 할 일
-- [ ] 전술 감지 확장 (PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE)
-- [ ] 여러 수짜리 퍼즐 (상대 응수 포함) 흐름
-- [ ] 웹 체스판 UI + FEN 직접 입력 + 채점 결과 표시
-- [ ] Python 인식 서버 (`POST /recognize`, 템플릿 매칭)
-- [ ] 인식 결과 확인/수정 화면
-- [ ] 피드백 문장 생성
-- [ ] 배포 (로컬 → 터널 → VPS)
-- [ ] (나중에) 퍼즐 DB 테마 연습, Maia 난이도 추정
+- [ ] 사용자에게 truth.json 확인받기 (책 인식 수치의 기준)
+- [ ] 판 옆 ●(흑 차례 표시) 인식 → 차례 미리 채움 (이번엔 범위 밖으로 보류, 사용자 확인 후)
+- [ ] 책 인식 약점: 저해상도 A형 옅은 흰 폰, 판 찾기가 1.3배 확대·JPEG60에서 판 하나 놓침, 다른 책 미검증
+- [ ] 실제 모바일 기기·Firefox/Safari에서 업로드·붙여넣기 확인
+- [ ] "느리지만 메이트" 실제 퍼즐 검증, 여러 수 퍼즐 프론트 자동 테스트
+- [ ] (차순위) 퍼즐 DB 테마 연습 + 전술 감지 확장
 
 ## 알게 된 것 / 주의할 점
-- 환경 준비: `apt-get install -y stockfish` → /usr/games/stockfish (Stockfish 16 확인). Java는 설치돼 있었음(버전 확인 필요).
-- 빌드: Gradle + Java 21 예정 (환경의 Java 버전에 맞춰 조정 가능)
-- 짧은 분석 시간에서는 메이트 수(M14 vs M6)가 흔들림 → MATE 판정은 시간을 늘리거나 `go mate N` 검증
-- 자바 체스 규칙 처리는 chesslib 후보 (유지보수 상태 확인 필요)
-- docs/API.md의 "미정" 항목은 구현하며 정하고 DECISIONS.md에 기록
+- 저장소는 공개. 책 이미지·책에서 뽑은 그림·책 화면 스크린샷 커밋 금지 (tmp-images 브랜치 → recognizer/local/)
+- 이 세션의 GitHub 권한은 작업 브랜치만 쓰기 가능
+- frontend/ 는 processResources로 jar static/에 복사됨 (e2e/는 제외). bootRun 중 프론트만 고쳤으면 backend/build/resources/main/static/에 복사하면 재시작 없이 반영
+- e2e: 판 그리기는 비동기 → 기물 확인은 기다리며, 칸 클릭 전 스크롤 확인 (아래 버튼 클릭 뒤 판이 화면 밖일 수 있음)
+- 첫 gradle 실행은 Maven 429로 실패할 수 있음 → 재실행. 기물 그림 CC BY-SA 3.0 출처 표기 유지
 
 ## 관련 파일
-- CLAUDE.md
-- docs/DECISIONS.md
-- docs/API.md
-- experiments/stockfish_grading_demo.py
+- frontend/app.js, frontend/index.html, frontend/style.css, frontend/e2e/recognize_flow.cjs
+- backend/src/main/java/com/chesspuzzle/web/RecognizeController.java, backend/src/main/java/com/chesspuzzle/recognizer/
+- recognizer/app/main.py, recognizer/app/recognize.py, recognizer/app/book.py
+- docs/API.md, docs/DECISIONS.md, docs/VERIFICATION.md

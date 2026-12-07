@@ -1,1 +1,8 @@
 CLAUDE.local.md
+backend/build/
+backend/.gradle/
+
+# Python
+__pycache__/
+.pytest_cache/
+recognizer/local/

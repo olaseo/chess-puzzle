@@ -1,0 +1,38 @@
+{
+ "gen_020_green_640_s0.75_black.png": {
+  "placement": "3r4/p4P1p/1kpp4/2b5/R7/1B1P4/1PPB2q1/4KR2",
+  "orientation": "black"
+ },
+ "gen_062_blue_517_embed_jpg85_black.jpg": {
+  "placement": "2r1r1k1/pp1q1ppp/3p1b2/3P3N/8/4B1Q1/PPn3PP/R5K1",
+  "orientation": "black"
+ },
+ "gen_092_black-and-white_200_black.png": {
+  "placement": "3q2rk/1b3Rr1/8/2p5/2BP3P/2P3P1/P4PK1/2Q4R",
+  "orientation": "black"
+ },
+ "gen_007_chess-club_200_s0.75_jpg70_white.jpg": {
+  "placement": "4r2k/1pQ2p2/p4N1p/5P2/1P6/P1Pn1K2/4r3/6R1",
+  "orientation": "white"
+ },
+ "gen_006_chessboard-js_400_embed_s0.6_white.png": {
+  "placement": "8/1p4p1/1k3p2/p3pP1p/K1Pp2PP/3P1P2/P7/8",
+  "orientation": "white"
+ },
+ "gen_036_default-contrast_517_embed_jpg85_black.jpg": {
+  "placement": "5rk1/pQ3ppp/5n2/2p5/5P2/1Br2P2/P4KRq/3R4",
+  "orientation": "black"
+ },
+ "gen_111_default_800_embed_jpg85_black.jpg": {
+  "placement": "7k/6rp/3Rb3/2p1Q3/2P1P3/rq2B2P/6BK/8",
+  "orientation": "black"
+ },
+ "ui_page_black.png": {
+  "placement": "r1b2rk1/pp1nqppp/2p1p3/3pP3/1bPP4/2NB1N2/PP1Q1PPP/R3K2R",
+  "orientation": "black"
+ },
+ "ui_page_mobile.png": {
+  "placement": "6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1",
+  "orientation": "white"
+ }
+}
