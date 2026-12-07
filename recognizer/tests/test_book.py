@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from app import book
-from app.recognize import _RGBA, recognize, recognize_all
+from app.recognize import _RGBA, _reading_order, _same_size_candidates, recognize, recognize_all
 
 FENS = ["r1bqkb1r/pp3ppp/2n1pn2/3p4/2PP4/2N2N2/PP3PPP/R1BQKB1R",
         "6k1/5ppp/8/8/8/8/5PPP/3R2K1",
@@ -76,3 +76,21 @@ def test_fix_kings_missing_king_taken_from_same_colour():
     grid[1][0] = _cell("p", errs(p=1.0, k=2.5))
     book._fix_kings(grid)
     assert grid[0][7][0] == "k" and grid[1][0][0] == "p"
+
+
+def test_reading_order_keeps_a_row_together():
+    """1.2배 확대 책 페이지의 마지막 줄 (y 826·827·828): y를 판 크기 절반 단위로 반올림하면 줄이 갈라져
+    (288, 524, 51) 순서가 됐다. 같은 줄은 왼쪽→오른쪽이어야 한다."""
+    boards = [(50, 72, 176), (289, 72, 175), (524, 70, 176),
+              (288, 826, 175), (524, 827, 174), (51, 828, 174)]
+    assert [b[0] for b in _reading_order(boards)] == [50, 289, 524, 51, 288, 524]
+
+
+def test_same_size_candidates_from_oversized_square():
+    """판 윤곽 후보가 좌표 글자·테두리까지 포함해 판보다 크면(212 vs 약 190) 찾은 판들의 크기로
+    네 모서리에 붙은 정사각형을 다시 만든다. 이미 찾은 판과 겹치는 후보·크기가 너무 다른 후보는 쓰지 않는다."""
+    found = [(56, 78, 189), (313, 78, 190), (568, 77, 190)]
+    pool = [(571, 900, 212), (60, 80, 230), (400, 400, 100)]
+    cands = _same_size_candidates(pool, found, lambda pos: (True, 1.0, 0.0))
+    corners = {(round(x), round(y), round(s)) for _, (x, y, s) in cands}
+    assert corners == {(571, 900, 190), (593, 900, 190), (571, 922, 190), (593, 922, 190)}  # 크기 = 중앙값 190
