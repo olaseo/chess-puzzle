@@ -334,4 +334,5 @@ curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/js
   -d '{"fen":"7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1","move":"a1a8","goal":"MATE","mateIn":1}'   # verdict CORRECT, acceptedMoves a1a8·b1b8
 ```
 - 빌드 로그에 `sf.tar.gz: OK`(sha256)와 `Stockfish 19 by ...`가 찍혀야 함. 체크섬이 다르면 빌드가 멈춤.
-- 결과: **미실행** (사용자 확인 필요)
+- 결과 (2026-12-07, 사용자 Windows Docker Desktop, 사용자 보고): 저장소 루트 `.env`에 `HOST_PORT=18080` → `docker compose up -d --build`로 **http://localhost:18080/ 정상**,
+  **Stockfish 19로 채점 동작**. 빌드 로그 sha256 줄·`compiler`가 고른 CPU 경로·src 파일 수는 보고에 없음(세부 미확인)

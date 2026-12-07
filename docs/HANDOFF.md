@@ -10,6 +10,7 @@
 - 파일 이름은 sf_19 태그의 CI 매트릭스에서 찾음: `stockfish-linux-x86-64-universal.tar.gz` (arm64도 Dockerfile에 고정)
 - 릴리스 tar에 같은 태그 소스 포함(태그 원본과 53개 파일 바이트 일치) → GPLv3 대응 소스는 이미지 안 /opt/stockfish/sf_19/stockfish/ 에 함께 둠
 - 테스트 19로 5회: 83개 통과·건너뜀 0, 기존 기대값 변경 없음
+- 로컬 Docker(사용자 Windows): Stockfish 19 이미지로 채점 동작 확인 (사용자 보고). 포트는 저장소 루트 `.env`의 `HOST_PORT=18080`으로 영구 변경(git 제외)
 - 16 vs 19 재측정: PIN 22/60·대조군 6/60, 282수 verdict 모두 같음, 메이트 44/44·경계 후보 0 → **ACCEPTED/WRONG 경계 안 움직임**.
   서버의 goal 자동 추정(BEST↔WIN_MATERIAL)은 16수 달랐으나 19끼리도 6수 달라 흔들림이 주원인으로 보임
 - 결정: docs/DECISIONS.md "Stockfish 버전 고정", "Stockfish GPLv3 고지"(갱신). 검증: docs/VERIFICATION.md "Stockfish 16(apt) → 19"
@@ -18,9 +19,8 @@
 - 없음
 
 ## 바로 다음 할 일
-1. (사용자) 로컬 Docker 확인: VERIFICATION "로컬 Docker 확인 절차" (빌드 로그 sha256 OK·Stockfish 19, 컨테이너 안 버전, 채점 1건)
-2. (다음 클라우드 세션 시작 시) 새 setup script로 /usr/games/stockfish가 19인지 확인 (`stockfish compiler | head -1`) — 새 컨테이너에서는 아직 미확인
-3. 그다음은 아래 "남은 할 일"에서 메인 흐름 우선으로 하나
+1. (다음 클라우드 세션 시작 시) 새 setup script로 /usr/games/stockfish가 19인지 확인 (`stockfish compiler | head -1`) — 새 컨테이너에서는 아직 미확인
+2. 그다음은 아래 "남은 할 일"에서 메인 흐름 우선으로 하나
 
 ## 남은 할 일
 - [ ] goal 자동 추정이 경계 포지션에서 실행마다 바뀜(282수 중 6수, verdict는 불변) — 필요하면 16끼리·19끼리 반복 측정 후 판단
