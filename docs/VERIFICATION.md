@@ -215,3 +215,9 @@ docker compose start recognizer
 docker compose down
 ```
 첫 인식 요청 시간: `docker compose restart recognizer` 뒤 화면에서 첫 업로드와 두 번째 업로드 응답 시간(브라우저 개발자 도구 Network) 비교.
+
+### 사용자 로컬 1차 시도 (Windows, Docker Desktop + WSL2)
+- recognizer 이미지 빌드 성공 (`pip install` 약 132초). backend 실행 단계의 `apt-get install stockfish curl` 성공 (약 72초) → noble apt 동작 확인
+- **실패**: backend 빌드 `./gradlew dependencies` 1.7초 만에 오류. 원인 추정: Windows Git(core.autocrlf)이 gradlew를 CRLF로 받아 `#!/bin/sh\r` 실행 불가
+  (저장소 안 파일은 LF, .gitattributes 없었음). 오류 본문은 출력에서 잘려 미확인
+- 조치: Dockerfile에서 `sed -i 's/\r$//' gradlew` 후 실행 + `.gitattributes`로 gradlew·*.sh·Dockerfile을 LF 고정. 재시도 결과 대기
