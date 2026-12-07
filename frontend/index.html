@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>체스 퍼즐 채점</title>
+    <link rel="stylesheet" href="vendor/cm-chessboard/assets/chessboard.css">
+    <link rel="stylesheet" href="vendor/cm-chessboard/assets/extensions/markers/markers.css">
+    <link rel="stylesheet" href="vendor/cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <h1>체스 퍼즐 채점</h1>
+    <p class="sub">판 이미지를 올리거나 FEN을 넣고, 판을 확인·수정한 뒤 풀이를 시작하세요. 판에서 수를 두면 Stockfish가 퍼즐 목표 기준으로 채점합니다. 여러 수 퍼즐은 상대 응수가 자동으로 둬집니다.</p>
+</header>
+
+<main>
+    <section class="board-col">
+        <div id="board" aria-label="체스판"></div>
+        <p id="status" class="status" role="status">판을 확인·수정한 뒤 "풀이 시작"을 누르세요.</p>
+        <ul id="checks" class="checks" aria-live="polite" hidden></ul>
+    </section>
+
+    <section class="side-col">
+        <section id="moves" class="panel" hidden>
+            <h2>수순</h2>
+            <ol id="moveList" class="move-list"></ol>
+        </section>
+
+        <section id="result" class="panel" hidden aria-live="polite">
+            <h2>채점 결과</h2>
+            <div id="verdict" class="verdict"></div>
+            <p id="feedback" class="feedback"></p>
+            <dl id="details"></dl>
+        </section>
+
+        <form id="setup" class="panel" autocomplete="off">
+            <section id="importSection" class="edit-only">
+                <h2>0. 이미지에서 가져오기 <span class="hint">(선택)</span></h2>
+                <div id="dropZone" class="drop-zone">
+                    <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp">
+                    <p class="hint">파일을 고르거나, 캡쳐한 이미지를 이 페이지에 붙여넣기(Ctrl+V)·끌어다 놓기. PNG·JPEG·WebP, 10MB까지</p>
+                </div>
+                <p id="recogStatus" class="recog-status" role="status" hidden></p>
+                <div id="boardPicker" hidden>
+                    <p id="boardPickerLabel" class="hint"></p>
+                    <div id="boardList" class="board-list" role="group" aria-label="찾은 판"></div>
+                </div>
+                <figure id="cropBox" class="crop" hidden>
+                    <canvas id="cropView" width="220" height="220" aria-label="이미지에서 고른 판"></canvas>
+                    <figcaption class="hint">원본 이미지의 판 — 위 판과 비교하세요</figcaption>
+                </figure>
+            </section>
+
+            <section id="editSection" class="edit-only">
+                <h2>1. 판 수정</h2>
+                <p class="hint">기물(또는 지우개·색 바꾸기)을 고른 뒤 판의 칸을 누르세요. 같은 기물이 있는 칸을 다시 누르면 지워집니다.</p>
+                <div id="palette" class="palette" role="radiogroup" aria-label="수정 도구"></div>
+                <div class="buttons tight">
+                    <button type="button" id="flipBoard" class="secondary" title="인식된 방향이 틀렸을 때: 판을 180° 돌려 아래쪽 색을 바꿉니다">판 뒤집기</button>
+                    <button type="button" id="clearBoard" class="secondary">모두 지우기</button>
+                    <button type="button" id="resetRecog" class="secondary" hidden>인식 결과로 되돌리기</button>
+                </div>
+                <p id="orientationLabel" class="hint"></p>
+            </section>
+
+            <h2>2. 포지션</h2>
+            <label for="fen">FEN</label>
+            <textarea id="fen" rows="2" spellcheck="false">6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1 w - - 0 1</textarea>
+
+            <fieldset class="row" id="turnBox">
+                <legend>차례 (확인 필수 — 이미지로는 알 수 없음)</legend>
+                <label><input type="radio" name="turn" value="w" checked> 백</label>
+                <label><input type="radio" name="turn" value="b"> 흑</label>
+            </fieldset>
+
+            <fieldset class="row">
+                <legend>캐슬링 가능</legend>
+                <label><input type="checkbox" name="castle" value="K"> 백 O-O</label>
+                <label><input type="checkbox" name="castle" value="Q"> 백 O-O-O</label>
+                <label><input type="checkbox" name="castle" value="k"> 흑 O-O</label>
+                <label><input type="checkbox" name="castle" value="q"> 흑 O-O-O</label>
+            </fieldset>
+
+            <label for="ep">앙파상 칸 <span class="hint">(없으면 비움, 예: e3)</span></label>
+            <input id="ep" type="text" maxlength="2" placeholder="-">
+
+            <h2>3. 퍼즐 목표</h2>
+            <div class="grid2">
+                <div>
+                    <label for="goal">목표</label>
+                    <select id="goal">
+                        <option value="">자동 (엔진 추정)</option>
+                        <option value="MATE" selected>메이트 (MATE)</option>
+                        <option value="WIN_MATERIAL">기물 이득 (WIN_MATERIAL)</option>
+                        <option value="BEST">최선수 (BEST)</option>
+                    </select>
+                </div>
+                <div id="mateInBox">
+                    <label for="mateIn">몇 수 메이트</label>
+                    <input id="mateIn" type="number" min="1" max="10" value="2">
+                </div>
+            </div>
+            <label for="theme">연습 전술 <span class="hint">(현재 감지는 포크·핀)</span></label>
+            <select id="theme">
+                <option value="">지정 안 함</option>
+                <option value="FORK">포크 (FORK)</option>
+                <option value="PIN">핀 (PIN)</option>
+                <option value="SKEWER">스큐어 (SKEWER) — 감지 미지원</option>
+                <option value="DISCOVERED_ATTACK">디스커버드 어택 — 감지 미지원</option>
+                <option value="HANGING_PIECE">공짜 기물 (HANGING_PIECE) — 감지 미지원</option>
+            </select>
+
+            <p id="setupError" class="error" hidden></p>
+            <div class="buttons">
+                <button type="submit" id="apply">풀이 시작</button>
+                <button type="button" id="retry" class="secondary" disabled>다시 풀기</button>
+                <button type="button" id="backToEdit" class="secondary" hidden>판 수정으로</button>
+            </div>
+        </form>
+
+    </section>
+</main>
+
+<footer>
+    판 UI: cm-chessboard (MIT) · 규칙: chess.js (BSD-2-Clause) · 기물 그림: Cburnett / Wikimedia Commons,
+    <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a> · 채점 엔진: Stockfish (서버 실행) · 판 인식: 서버 템플릿 매칭 (이미지는 저장하지 않음)
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+-r requirements.txt
+# pytest MIT, httpx BSD-3 (FastAPI TestClient)
+pytest==9.1.1
+httpx==0.29.0

@@ -1,0 +1,13 @@
+# docker build 컨텍스트 = 저장소 루트 (backend 이미지가 ../frontend 를 jar의 static/ 으로 복사하므로)
+.git
+**/__pycache__
+**/.pytest_cache
+backend/build
+backend/.gradle
+# 책 이미지 등 로컬 전용 자료는 이미지에도 넣지 않는다
+recognizer/local
+recognizer/tests
+recognizer/tools
+frontend/e2e
+experiments
+docs

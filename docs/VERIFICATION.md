@@ -1,0 +1,237 @@
+# 검증 기록
+
+채점 동작을 실제로 돌려 본 결과. 새 검증은 날짜 제목으로 아래에 추가한다.
+재현 스크립트는 모두 서버를 먼저 띄운 뒤 실행 (`cd backend && ./gradlew bootRun`).
+
+## 2026-12-06 — 여러 수 퍼즐 흐름 (웹 UI)
+
+브라우저(Playwright), `2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1`, MATE mateIn=2 (정답 유일: d2d8 c8d8 d1d8#)
+
+| 시나리오 | 결과 |
+|---|---|
+| d2d8 → 엔진 응수 c8d8이 판에 둬짐(애니메이션) → d1d8# | 퍼즐 CORRECT |
+| 첫 수 g2g4 | 즉시 WRONG, 종료 |
+| d2d8 후 두 번째 수 d1e1 (메이트 아님) | WRONG, 종료 |
+| 다시 풀기 | 시작 포지션·빈 수순으로 복귀 |
+
+- 응수 애니메이션: 응수 중 흑 룩 x좌표를 30ms마다 기록 → 220 → 224 → 235 → … → 290 (프레임마다 이동 확인)
+- 종료 후 판 입력 막힘, 콘솔 오류·경고 0건
+- 스크린샷: docs/screenshots/multi-1-reply.png, multi-1-correct.png, multi-2-wrong-first.png, multi-3-wrong-second.png
+
+## 2026-12-06 — 4~6수 메이트 (무작위 생성 포지션)
+
+포지션은 무작위 생성 후 Stockfish 8초 분석으로 최단 메이트 수 확인. 재현: `python3 experiments/long_mate_flow.py [반복 횟수]`
+
+| 이름 | FEN | N |
+|---|---|---|
+| Q4 | 8/5K2/8/8/k7/8/1Q6/8 w - - 0 1 | 4 |
+| R4 | 8/7k/8/7K/8/8/8/R7 w - - 0 1 | 4 |
+| Q5 | 8/8/8/8/7k/8/7K/3Q4 w - - 0 1 | 5 |
+| R5 | 8/1k6/8/2K5/5R2/8/8/8 w - - 0 1 | 5 |
+| Q6 | 8/k7/8/3Q4/8/6K1/8/8 w - - 0 1 | 6 |
+| R6 | 8/5k2/8/5K2/8/1R6/8/8 w - - 0 1 | 6 |
+| T4 (희생 있는 중반) | 6k1/5p2/4P1p1/5p2/8/1R1Q3r/1N3PPP/6K1 w - - 0 1 | 4 |
+| T5 | 7k/6pp/3qR1P1/5r2/8/2Q5/5P1P/7K w - - 0 1 | 5 |
+| T6 | 6k1/6pp/2q1rpP1/8/1P6/4RQ1P/6P1/7K w - - 0 1 | 6 |
+
+- 정답 흐름 (내 수 = Stockfish 깊은 최선, 상대 수 = API opponentReply), 각 3회: 27/27 매 수 CORRECT → 메이트 완료. 엔진 응수 3회 모두 동일
+- 경계 (첫 수, 각 3회): 최선 아닌 다른 N수 메이트 6개 → 18/18 CORRECT / N+1수 이상 메이트·비메이트 수 → 전부 WRONG. 판정 흔들림 없음
+- 브라우저: T6을 끝까지 둬서 퍼즐 CORRECT (Qxc6 hxg6 Rxe6 Kh7 Qe4 f5 Qh4+ Kg8 Re8+ Kf7 Qe7#) → docs/screenshots/multi-long6-correct.png
+- 응답 최대 약 2초
+- 주의: MultiPV 40으로 후보를 분류했을 때 T5의 e6d6(실제 최선, M5)를 "느린 수"로 잘못 분류함 — MultiPV가 크면 탐색이 얕아져 메이트 길이가 길게 나옴. 메이트 길이는 그 수를 둔 뒤 MultiPV 1로 따로 재야 함
+
+## 2026-12-06 — Lichess 실제 퍼즐 (CC0)
+
+Lichess 퍼즐 DB 앞부분 약 5만 행에서 인기 80 이상·플레이 300 이상 중 무작위 44개 (2수 10, 3수 10, 4수 12, mateIn5 태그 12 — 실제 5~6수). 흑 차례 21개.
+- 샘플: experiments/data/lichess_mate_sample.json (CSV 행: FEN은 상대 첫 수 전 포지션, Moves[0]이 상대 첫 수, 나머지가 정답 수순)
+- 재현: `python3 experiments/lichess_mate_check.py experiments/data/lichess_mate_sample.json results.json`
+  → `PYTHONPATH=experiments python3 experiments/lichess_boundary_check.py results.json`
+
+| 검사 | 결과 |
+|---|---|
+| 정답 흐름 (Lichess 정답 수, 응수가 갈라지면 Stockfish 최선으로 이어 감) | 44/44 매 수 CORRECT → 메이트 완료 (총 162수) |
+| 엔진 응수 ≠ Lichess 수순 | 2건 (0Gayy 3수째, 0Ngid 1수째) — 둘 다 제한 안에 메이트 |
+| 정답 아닌 첫 수 (기대값 = 10초 분석 메이트 길이) | 44/44 기대와 서버 일치 (전부 WRONG) |
+| 경계: 상위 6개 후보 중 "느리지만 메이트"인 수 | 해당 수 0개 — 다른 후보는 대부분 오히려 메이트 당하는 수 |
+| 2·3수 퍼즐을 제한 4수로 | 정답 흐름 20/20 CORRECT, 다른 후보 100개 전부 WRONG (변화 없음) |
+
+- 응답 최대 2.0초
+- 한계: Lichess는 정답이 하나뿐인 퍼즐만 고르므로 "느리지만 메이트"인 수 판정은 실제 퍼즐로는 확인 못 함 (무작위 생성 포지션에서만 WRONG 확인). 최장 6수, 7수 이상 미확인
+
+## 2026-12-06 — feedback 문장 SAN 표기
+
+- 단위 테스트 backend/src/test/java/com/chesspuzzle/chess/SanTest.java: 22개 포지션, 기대값은 frontend/vendor/chess.js `move().san`으로 생성해 대조 (구분 표기 열/줄/칸 전체/흑 나이트, 핀 걸린 나이트, 폰 잡기, O-O/O-O-O/O-O+, e8=Q/e8=N/exd8=Q+, 앙파상 exd6, Rd8+/Qxg7+/Rd8#/Qb8#) — 모두 일치
+- SanRulesTest(엔진 없이 2개), StockfishGradingTest.feedbackUsesSan(g2g4 → "최선수: Rd8+", a1a8 → "다른 정답: Rb8#")
+- 전체 테스트 69개(기존 44 + 25), 건너뜀 0, `--rerun-tasks`로 3회 반복 모두 통과
+- API: `POST /api/grade` `2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1`, g2g4, MATE 2 → feedback "오답입니다. 메이트로 이어지지 않습니다. 최선수: Rd8+", bestMove "d2d8"(UCI 유지)
+- 브라우저(Playwright): 같은 포지션에서 g2-g4를 끌어 둠 → 결과 문장 "… 최선수: Rd8+", 콘솔 오류 0건. 스크린샷 docs/screenshots/feedback-san.png
+
+## 2026-12-06 — PIN 전술 감지
+
+- 시작 전: Stockfish 16 (/usr/games/stockfish) 동작, 기존 테스트 69개 통과·건너뜀 0 (첫 gradle 실행은 Maven 429로 실패 → 재실행 통과)
+- 단위 테스트 TacticDetectorTest (엔진 없음, 6개 추가)
+  | 사례 | FEN / 수 | 기대 |
+  |---|---|---|
+  | 절대 핀 | 4k3/8/2n5/8/8/8/8/4KB2 w, Bb5 | PIN |
+  | 상대 핀 (나이트→퀸) | 3q2k1/8/3n4/8/8/8/8/R5K1 w, Rd1 | PIN |
+  | 단순 공격 (뒤 없음 / 뒤가 더 쌈) | 6k1/8/2n5/…/4KB2 w Bb5, 6k1/3p4/3n4/…/R5K1 w Rd1 | 없음 |
+  | 이미 있던 핀 (같은 줄로 물러남 / 다른 수) | 4k3/8/2n5/1B6/8/8/8/4K3 w, Ba4, Kd2 | 없음 |
+  | 디스커버드 핀 | 4k3/8/2n5/1N6/B7/8/8/4K3 w, Na3 | PIN |
+  | 흑 차례 | 4k3/8/5b2/8/8/2N5/8/4K3 b, Bb4 | PIN |
+- Stockfish 채점 StockfishGradingTest.bishopPinWinsQueen: `6k1/pp3q1p/8/8/6N1/1P6/P3BPPP/6K1 w`, theme=PIN
+  - Bc4 (퀸을 킹에 묶음) → CORRECT, themesFound [PIN], 득실 +6
+  - Nh6+ (포크, 같은 +6) → ACCEPTED "결과는 좋지만 목표 전술(PIN)을 쓰지 않았습니다", themesFound [FORK]
+  - g3 → WRONG
+  - API로 같은 두 수 5회 반복 → 매번 CORRECT / ACCEPTED
+- 전체 테스트 76개(69 + 7), 건너뜀 0
+- 브라우저(Playwright): 위 포지션, 목표 WIN_MATERIAL, 연습 전술 "핀 (PIN)"(감지 미지원 표기 없음, 라벨 "현재 감지는 포크·핀") → Bc4를 끌어 둠 → "퍼즐 정답 · CORRECT", 감지된 전술 PIN. Nh6+는 "퍼즐 인정 · ACCEPTED". 콘솔 오류 0건. 스크린샷 docs/screenshots/pin-correct.png
+
+## 2026-12-06 — PIN 감지: Lichess 실제 퍼즐 (CC0)
+
+Lichess 퍼즐 DB 앞부분(약 60만 행 중 인기 80 이상·플레이 300 이상 33.5만)에서 seed 20261206으로 무작위 추출: pin 태그 60개 + pin 태그 없는 대조군 60개. 내 수 전부(282수)를 서버에 theme=PIN으로 채점.
+- 샘플: experiments/data/lichess_pin_sample.json
+- 재현: `python3 experiments/lichess_pin_check.py experiments/data/lichess_pin_sample.json results.json` (서버 먼저 실행)
+- 정의 차이 주의: Lichess pin 태그(lichess-puzzler tagger/cook.py `pin_prevents_attack`/`pin_prevents_escape`)는 **킹에 묶인 핀만**, **이미 있던 핀도 포함**, 그 핀이 공격·탈출을 막을 때만. 우리는 "둔 수가 새로 만든 핀, 절대+상대"
+
+| 항목 | 결과 |
+|---|---|
+| 서버 감지 vs Python 독립 계산(같은 정의) | 282수 모두 일치 |
+| pin 60: 첫 수에서 PIN | 22 (절대 11, 절대+상대 8, 상대만 3) |
+| pin 60: 이후 내 수에서 처음 PIN | 10 (절대 8, 상대 2) |
+| pin 60: 감지 안 됨 | 28 — 23개는 시작 포지션에 절대 핀이 **이미 있음**(이용만 함), 5개는 **상대 수**가 핀을 만듦(킹이 줄로 들어옴 등). 정의로 설명 안 되는 놓침 0 |
+| 대조군 60: PIN 감지 | 10 (첫 수 6, 이후 4) — 상대 핀 8(Lichess는 상대 핀 태그 안 함), 절대 핀 2(4Eiur: hxg6으로 Rh1이 Bh6을 킹에 묶음, 1PVIk: Qc7이 f7 폰을 묶음 — 실제 핀이지만 풀이에 쓰이지 않는 부수 핀) |
+| 첫 수 verdict | 120개 모두 CORRECT ⇔ 첫 수 PIN 감지. WRONG 0 (Lichess 정답 수는 결과 축에서 모두 통과) |
+
+- 결론: 감지는 정의대로 동작(독립 구현과 전부 일치, 놓침은 모두 정의 차이). 다만 Lichess pin 퍼즐의 정답 첫 수는 22/60(37%)만 CORRECT, 38개는 ACCEPTED → "이미 있는 핀을 이용하는 수"를 PIN에 넣을지 결정 필요 (HANDOFF)
+- 한계: 60+60 표본. 부수 핀(풀이와 무관한 핀)을 거르지 않아 theme=PIN 지정 시 핀 아닌 풀이가 CORRECT 될 수 있음
+
+## 2026-12-06 — 인식 서버: 사이트 화면 캡쳐 (렌더)
+- 시작 전: Stockfish 16, backend 테스트 76개 통과·건너뜀 0. PIN 기준치 재실행 22/60·대조군 6/60 (작업은 보류)
+- 방법: experiments/recognizer_check.py — Lichess 퍼즐 포지션을 cm-chessboard로 렌더(판 색 7종, 200~800px, 흑 시점, 테두리, 하이라이트, JPEG, 축소, 큰 화면 안 배치)
+- 경과 (seed 20261206, 200장, 배치 완전 일치): 처음 73.0% → 칸 기반 후보·템플릿 흐림 98.5% → 99.5%
+- 새 시드: seed 7 96.5%(실패는 모두 큰 화면 안 배치) → X자 모서리 팽창·배경 띠 안쪽으로 → 3묶음 99.0 / 99.0 / 99.5%
+- 판이 한 칸 어긋나는 실패 → 체크무늬 점수로 한 칸·1px 크기 언덕 오르기 + 경계선 재정렬 → 600장 600/600 (seed 20261206·7은 튜닝에 씀, 42만 미사용 — 새 시드 재확인 필요)
+- 방향 자동 판단: 약 98.5% (엔드게임 통과 폰 등). 확인 화면에서 뒤집기 필요
+- 실제 웹 UI 캡쳐(데스크톱·모바일 폭): 정확. 스크롤로 판이 일부만 보이면 BOARD_NOT_FOUND
+- 한계: 렌더러와 템플릿이 같은 기물 그림 → 다른 사이트 캡쳐 정확도는 미검증
+
+## 2026-12-06 — 인식 서버: 책·PDF 다이어그램 (사용자 캡쳐 4장, 저장소 미포함)
+- 판 찾기: 4장 23판 전부 (9판·12판 페이지 포함), 페이지당 약 1.3~1.9초
+- 기물 (기준 = 눈으로 읽은 experiments/book_check/truth.json, 사용자 확인 전):
+  | 방식 | B형 빗금 (13판) | A형 점무늬 사진 (10판) |
+  |---|---|---|
+  | cburnett 템플릿 그대로 | 완전 일치 8 | 0 |
+  | 책 판으로 예시 학습 (나머지 전부로) | 6, 기물 181/194 | 0, 기물 188/224 |
+- 결론: 예시 학습은 지금 형태로 효과 없음. A형은 흑 킹이 흰색으로 인쇄돼 색 판정이 어려움
+
+## 2026-12-07 — 책 다이어그램 기물 읽기 (recognizer/app/book.py)
+- 시작 전: Stockfish 16, backend 테스트 76개 통과·건너뜀 0, recognizer 테스트 30개 통과
+- 기준 = experiments/book_check/truth.json (눈으로 읽음, **사용자 확인 전**). 책 이미지 4장은 저장소 밖(recognizer/local/)
+  | | 전 (cburnett 그대로) | 후 (book.py) |
+  |---|---|---|
+  | B형 빗금 (13판) 완전 일치 | 8 | **13** |
+  | A형 점무늬 사진 (10판) 완전 일치 | 0 | **9** |
+  | 빈칸/기물 구분 | 1375/1472 | 1472/1472 |
+  | 기물 정확 | 263/418 | 417/418 |
+  | 틀렸는데 불확실 표시 안 된 칸 | 43 | 1 |
+- 남은 오류 1칸: 4901 두 번째 판 a7 — 인쇄 얼룩에 덮인 흑 폰을 나이트로 읽음
+- 같은 페이지를 변형해 재측정 (eval_perturb.py, 기준값 과적합 확인): A형/B형 완전 일치
+  | 변형 | 전 A / B | 후 A / B |
+  |---|---|---|
+  | 0.8배 축소 | 0/10, 10/13 | 3/10, 12/13 |
+  | 0.65배 축소 | 0/10, 6/13 | 2/10, 7/13 |
+  | 0.8배 + JPEG70 | 0/10, 10/13 | 3/10, 12/13 |
+  | 1.3배 확대 | 0/10, 판 찾기 실패(11/12) | 9/10, 판 찾기 실패 |
+  | JPEG60 | 판 찾기 실패(8/9), 8/13 | 판 찾기 실패, 13/13 |
+  - 축소 시 A형 실패는 옅은 흰 폰이 빈 칸으로 읽히는 것 (점유 점수가 빈 칸과 겹침). 판 찾기 실패는 이번 변경과 무관한 기존 문제
+- 사이트 화면 회귀 (experiments/recognizer_check.py, 200장 × 시드 20261206·20261207·777·42): 모두 200/200, 칸 오류 0, 방향 197/200 (전과 같음)
+  - 경과: 처음엔 "cburnett 맞춤 오차 > 20"만으로 책 판정 → 600장 중 7장이 책 경로로 가서 3장 실패(120px 판) → "칸 무채색" 조건 추가 후 0장
+  - 흑백 테마 화면 78장의 맞춤 오차 최대 18.8, 책 23판 최소 23.4 (경계 20)
+- 테스트: recognizer 39개 통과 (책 모양 합성 판·킹 규칙 9개 추가)
+- 속도: 12판 페이지 약 6.7초 (전 약 3초), 판 하나 약 0.6초
+
+## 2026-12-07 — 인식 결과 확인/수정 화면 (업로드 → 수정 → 풀이)
+
+준비: recognizer `python3 -m uvicorn app.main:app --port 8001`, backend `./gradlew bootRun` (8080). 재현: `node frontend/e2e/recognize_flow.cjs [URL] [스크린샷 폴더]`
+
+시작 전: 환경 chess-puzzle, Stockfish 16 동작, backend 76개 통과·건너뜀 0, recognizer 39개 통과.
+끝난 뒤: backend **82개** 통과·건너뜀 0 (중계 테스트 6개 추가: 가짜 인식 서버로 실제 HTTP 전달·4xx 통과·5xx→502·꺼짐→503·image 없음/JSON→400·10MB 초과→413),
+recognizer **40개** 통과 (픽스처 2장을 붙인 페이지 → 판 2개·순서 확인 1개 추가, 기존 API 테스트는 `boards` 형식으로 수정).
+
+브라우저 자동 테스트 (Playwright, 실제 서버·Stockfish, 입력은 recognizer/tests/fixtures/만) — **14/14 통과**
+| 시나리오 | 확인한 것 |
+|---|---|
+| 파일 업로드 ui_page_black.png | 배치 일치, 흑이 아래로 표시, 판 1개면 목록 없음, 원본 잘라 보기 표시 |
+| 차례 미선택 | 라디오 둘 다 해제, 확인 목록에 오류, "풀이 시작" 막힘 |
+| 캐슬링 | 백 O-O/O-O-O만 활성 (흑 킹 g8) |
+| 기물 수정 | 놓기 → 같은 기물 다시 누르면 지움 → 색 바꾸기 2번 → 지우개 → 원래 배치로 복귀 (FEN 동기화) |
+| 판 뒤집기 | 배치 180° 회전, 아래쪽 백, 오른쪽 아래 칸 기물 그대로 → 다시 뒤집어 원래대로 |
+| 풀이 시작 → c4xd5 | 풀이 모드(편집 도구 숨김·입력 잠금), /api/grade 채점 결과 표시 |
+| 판 수정으로 | 시작 FEN 복원, 편집 다시 가능 |
+| uncertain (gen_007, f5) | f5에 주황 칠+테두리, 확인 목록에 f5 → 색 바꾸기 2번으로 손대면 강조 해제 |
+| 붙여넣기(paste 이벤트) 판 2개 | 목록 2개, 첫 판 자동 선택, 2번째 고르면 그 배치·방향 |
+| 인식 경고 | ui_page_mobile의 g8 킹 칸을 빈 칸으로 덮음 → "인식 결과: 검은 킹이 0개입니다", 풀이 막힘 → 흑 킹 놓으면 해제 → Rd8# 1수 메이트 CORRECT |
+| FEN 검사 | 차례 아닌 쪽 체크·잘못된 앙파상 칸 오류, 올바른 앙파상(d6)은 통과 |
+| partial_board.png | BOARD_NOT_FOUND 안내, 기존 판 유지 |
+| 콘솔 | 오류·경고 0건 (일부러 낸 422 응답 로그 제외) |
+
+- curl: `/api/recognize` 정상·422 통과, 11MB·30MB 업로드 모두 413 `IMAGE_TOO_LARGE` JSON (연결 끊김 없음)
+- 책 페이지 (recognizer/local/, 커밋 안 함): 12판 페이지 업로드 → 약 10초, 목록 12개, 5번째 판 선택 시 uncertain 3칸 강조, 콘솔 오류 0. 스크린샷은 저장소에 넣지 않음
+- 스크린샷 (사이트 화면 픽스처): docs/screenshots/recognize-1-loaded.png, recognize-2-solving.png, recognize-3-uncertain.png, recognize-4-multi.png, recognize-5-warning.png
+- 확인 못 한 것: 실제 모바일 기기의 붙여넣기·파일 선택(카메라), Firefox/Safari, 동시 업로드 부하
+
+## 2026-12-07 — backend Dockerfile + docker-compose
+
+시작 전 (Docker 없이, 클라우드 컨테이너): 작업 브랜치에 claude/cool-volta-13hqg7(PR #2) 병합 후 backend **82개** 통과·건너뜀 0, recognizer **40개** 통과,
+두 서버(uvicorn 8001 + bootRun 8080)에서 `node frontend/e2e/recognize_flow.cjs` **14/14**.
+
+### 클라우드에서 Docker 검증: **못 함 (사용자 결정: 로컬에서 검증)**
+- dockerd는 띄울 수 있었고 이미지 pull도 됨. 그러나 기본 bridge 네트워크의 컨테이너는 밖으로 못 나감(DNS·ping 실패),
+  이 환경의 외부 접속은 HTTPS 프록시 전용이고 apt 미러(deb.debian.org 403, Ubuntu 미러 HTTPS 403/404)가 막혀 있어 이미지 빌드(apt stockfish) 불가.
+  host 네트워크 우회는 하지 않음.
+- 그래서 아래 항목은 **미측정**: 이미지 크기, 빌드 시간, compose 상태에서 e2e, 컨테이너 안 첫 인식 요청 시간, healthcheck 동작.
+- 확인한 것: `docker compose config -q` 통과 (문법·네트워크·depends_on).
+
+### Docker 없이 확인한 것 (이미지 안 동작의 대리 확인)
+| 항목 | 결과 |
+|---|---|
+| `./gradlew bootJar -x test` (의존성 캐시 있음) | 약 7초, jar 22.8MB 1개(`*-plain.jar` 없음), `BOOT-INF/classes/static/index.html`·`app.js` 포함, e2e 미포함 |
+| jar 직접 실행 + `STOCKFISH_PATH=/usr/games/stockfish` | `GET /` 200, `/api/grade` Rd8# → CORRECT |
+| `STOCKFISH_PATH=/nonexistent` | `/api/grade` 503 `ENGINE_UNAVAILABLE` "…/nonexistent" → 환경 변수가 실제로 반영됨 |
+| 인식 서버 없이 `/api/recognize` 업로드 | 503 `{"error":"RECOGNIZER_UNAVAILABLE", …}` |
+| 인식 서버 첫 요청 (uvicorn, gen_006 픽스처) | 1번째 0.31초, 2·3번째 0.28·0.34초 → 템플릿 로딩으로 첫 요청이 눈에 띄게 느리지 않음 (컨테이너 안은 미측정) |
+| application.yml 변경 후 backend 테스트 | 82개 통과·건너뜀 0 |
+
+### 로컬 확인 절차 (사용자가 할 것)
+```
+docker compose build                       # 시간 기록 (처음/캐시 있을 때)
+docker image ls chess-puzzle-backend chess-puzzle-recognizer   # 크기 기록
+docker compose up -d && docker compose ps  # 두 서비스 healthy 확인 (8080이 쓰이면 HOST_PORT=18080 붙여 실행)
+docker compose exec -T backend sh -c 'echo quit | stockfish'   # 첫 줄에 Stockfish 16 확인
+curl -s localhost:8001/health              # 실패해야 정상 (인식 서버는 외부 비공개)
+node frontend/e2e/recognize_flow.cjs       # 14/14 (NODE_PATH에 playwright 필요할 수 있음)
+docker compose stop recognizer             # 화면에서 이미지 업로드 → "인식 서버…" 503 RECOGNIZER_UNAVAILABLE 안내 확인
+docker compose start recognizer
+docker compose down
+```
+첫 인식 요청 시간: `docker compose restart recognizer` 뒤 화면에서 첫 업로드와 두 번째 업로드 응답 시간(브라우저 개발자 도구 Network) 비교.
+
+### 사용자 로컬 1차 시도 (Windows, Docker Desktop + WSL2)
+- recognizer 이미지 빌드 성공 (`pip install` 약 132초). backend 실행 단계의 `apt-get install stockfish curl` 성공 (약 72초) → noble apt 동작 확인
+- **실패**: backend 빌드 `./gradlew dependencies` 1.7초 만에 오류. 원인 추정: Windows Git(core.autocrlf)이 gradlew를 CRLF로 받아 `#!/bin/sh\r` 실행 불가
+  (저장소 안 파일은 LF, .gitattributes 없었음). 오류 본문은 출력에서 잘려 미확인
+- 조치: Dockerfile에서 `sed -i 's/\r$//' gradlew` 후 실행 + `.gitattributes`로 gradlew·*.sh·Dockerfile을 LF 고정. 재시도 결과 대기
+
+### 사용자 로컬 2차 (Windows, Docker Desktop + WSL2) — `.gitattributes`·CRLF 수정 후
+- `docker compose up --build`: 두 이미지 빌드 성공, recognizer healthy (`GET /health` 200 반복)
+- backend 첫 실행은 `8080 bind` 실패 (사용자 PC에서 8080 사용 중) → `$env:HOST_PORT=18080`로 실행
+- **사용자 수동 확인**: http://localhost:18080/ 에서 이미지 업로드 → 인식 → 풀이 → 채점 동작
+- **사용자 수동 확인**: `docker compose stop recognizer` 후 업로드 → 인식 서버 연결 불가 안내 표시 (503 RECOGNIZER_UNAVAILABLE 경로)
+- 이미지 크기 (`docker image ls`, Docker Desktop containerd 저장소: DISK USAGE = 풀린 크기, CONTENT SIZE = 압축된 크기)
+  | 이미지 | DISK USAGE | CONTENT SIZE |
+  |---|---|---|
+  | chess-puzzle-backend | 531MB | 157MB |
+  | chess-puzzle-recognizer | 545MB | 136MB |
+  recognizer가 더 큰 이유 (추정, 층별 미측정): opencv-python-headless·numpy 휠. backend는 JRE + stockfish(NNUE 망 파일 포함) + jar 22.8MB
+- 미확인: `frontend/e2e/recognize_flow.cjs` 자동 14/14, 깨끗한 빌드 시간
+  (1차 시도의 빌드 로그상 베이스 이미지 다운로드가 대부분: recognizer 약 2~5분, backend 5분 이상 — 네트워크에 따라 다름), 컨테이너 첫 인식 요청 시간
