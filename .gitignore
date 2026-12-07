@@ -6,3 +6,6 @@ backend/.gradle/
 __pycache__/
 .pytest_cache/
 recognizer/local/
+
+# docker compose 개인 설정 (예: HOST_PORT=18080). 사람마다 달라 커밋하지 않음
+.env

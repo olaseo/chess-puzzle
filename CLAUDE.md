@@ -18,12 +18,13 @@
 ## 명령
 - 테스트: `cd backend && ./gradlew test`
 - 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`, `POST /api/recognize`(multipart image → 인식 서버 중계, 꺼져 있으면 503 RECOGNIZER_UNAVAILABLE)
-- 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`. 8080이 이미 쓰이면 `HOST_PORT=18080 docker compose up` (e2e는 `node frontend/e2e/recognize_flow.cjs http://localhost:18080/`)
+- 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`. 8080이 이미 쓰이면 `HOST_PORT=18080 docker compose up`, 영구로는 저장소 루트 `.env`에 `HOST_PORT=18080` (git 제외) (e2e는 `node frontend/e2e/recognize_flow.cjs http://localhost:18080/`)
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
 - 인식 서버: `cd recognizer && pip install -r requirements-dev.txt && python3 -m uvicorn app.main:app --port 8001`, 테스트 `python3 -m pytest -q`
 - 인식 정확도 검증: experiments/recognizer_check.py (저장소 루트 정적 서버 8765 + node playwright 필요)
 - 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간)
-- Stockfish: /usr/games/stockfish (없으면 `apt-get install -y stockfish`), 다른 경로는 STOCKFISH_PATH
+- Stockfish: **19 고정** (공식 릴리스 sf_19 universal, sha256 고정) → /usr/games/stockfish 링크, 다른 경로는 STOCKFISH_PATH.
+  설치는 클라우드 환경 setup script·backend/Dockerfile과 같은 절차 (docs/DECISIONS.md "Stockfish 버전 고정"). apt 판은 16이라 EngineVersionTest 실패
 
 ## 규칙
 - 채점은 "엔진 1순위 수 일치"가 아니다. 퍼즐 목표(MATE / WIN_MATERIAL / BEST)별 규칙으로 판정한다
@@ -33,6 +34,7 @@
 - Stockfish 분석 시간에 상한을 둔다 (기본 1초)
 - 합법수·메이트 판정은 Stockfish(`go perft 1`)에 맡긴다. 체스 규칙을 Java로 다시 구현하지 않는다
 - 엔진 결과는 실행마다 흔들린다: 엔진 관련 변경 후에는 Stockfish 테스트를 여러 번 돌려 확인한다
+- Stockfish 버전을 바꿀 때는 세 곳(클라우드 setup script·backend/Dockerfile·EngineVersionTest)을 함께, setup script 변경은 사용자 승인 후
 - 엔진 테스트는 Stockfish가 없으면 건너뛴다 → "통과"가 아니라 "건너뜀"이 아닌지 확인한다
 - 화면 변경은 브라우저(Playwright)로 직접 확인한다. 기물 그림은 CC BY-SA 3.0 → 화면 하단 출처 표기 유지
 - 라이브러리 추가 시 라이선스 확인 (GPL 제외: chessground 등)
@@ -46,7 +48,7 @@
 ## 세션 시작 시
 1. docs/HANDOFF.md를 먼저 읽는다
 2. "다음 할 일" 중 하나만 이번 세션 목표로 잡는다
-3. 클라우드 세션이면 환경 `chess-puzzle`(jitpack.io 허용, Stockfish 자동 설치)인지 확인한다
+3. 클라우드 세션이면 환경 `chess-puzzle`(jitpack.io 허용, Stockfish 19 자동 설치)인지 확인한다
 
 ## 세션 종료 시
 - docs/HANDOFF.md를 갱신한다 (한 화면 분량, 파일은 경로만). 검증 세부 결과는 docs/VERIFICATION.md에 남긴다

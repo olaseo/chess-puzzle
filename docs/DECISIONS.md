@@ -289,16 +289,24 @@
   `.dockerignore`로 .git, build 산출물, recognizer/local(책 이미지), 테스트·e2e·docs는 컨텍스트에서 제외.
 - noble(Ubuntu 24.04)을 고른 이유: apt의 stockfish가 **16** → 지금까지 테스트·검증한 엔진(개발 환경 /usr/games/stockfish 16)과 같은 버전.
   Debian bookworm은 15.1이라 엔진 결과가 흔들릴 수 있음. alpine은 Temurin JRE·stockfish 패키지 조합이 불편해 제외.
-- 대안: 호스트에서 jar를 빌드해 COPY만 — 빌드 환경(Java 21)이 사람마다 달라져 기각. Stockfish 공식 바이너리 다운로드 — CPU 최적화 빌드 선택이 필요하고 버전 고정이 apt보다 번거로워 기각.
+  → **2026-12-07 변경**: Stockfish는 apt가 아니라 공식 릴리스 바이너리 19로 바꿈 (아래 "Stockfish 버전 고정"). noble은 glibc 2.39라 그대로 둠.
+- 대안: 호스트에서 jar를 빌드해 COPY만 — 빌드 환경(Java 21)이 사람마다 달라져 기각. Stockfish 공식 바이너리 다운로드 — CPU 최적화 빌드 선택이 필요하고 버전 고정이 apt보다 번거로워 기각
+  (→ 2026-12-07 채택으로 뒤집힘: sf_19부터 universal 단일 빌드라 CPU 빌드 선택 문제가 사라짐).
 - Stockfish 경로: 이미지에 `STOCKFISH_PATH=/usr/games/stockfish`. application.yml `engine.path: ${STOCKFISH_PATH:/usr/games/stockfish}` → 테스트(STOCKFISH_PATH)와 앱이 같은 변수를 씀. `ENGINE_PATH`도 Spring 규칙으로 동작.
 - 비root 사용자(app)로 실행.
 
 ### Stockfish GPLv3 고지 (이미지 배포 시)
 - 지금은 이미지를 레지스트리에 올리지 않음(로컬 빌드만) → 배포 의무가 생기지 않음. 우리 코드는 Stockfish를 별도 프로세스(UCI)로 실행만 하므로 결합 저작물이 아니라고 이해 (추론, 공개 운영 전 재확인).
-- 이미지를 배포(레지스트리 push, 파일 전달)할 때 할 일:
-  1. 라이선스 원문 유지: apt 패키지가 `/usr/share/doc/stockfish/copyright`를 넣음 (지우지 않음). 이미지 LABEL `org.opencontainers.image.licenses`에도 표기.
-  2. 배포 안내문(README 또는 레지스트리 설명)에 "Stockfish (GPLv3) 포함, 버전 = 이미지 안 `dpkg -s stockfish`" 명시.
-  3. 대응 소스 제공: 이미지와 **같은 곳에** 그 버전의 소스 패키지(`apt-get source stockfish` 결과)를 함께 올린다. 남의 서버(Launchpad) 링크만 거는 것은 계속 제공된다는 보장이 없어 쓰지 않는다.
+- 이미지를 배포(레지스트리 push, 파일 전달)할 때 할 일 (2026-12-07 공식 바이너리 19 기준으로 갱신. 이전 apt 16 방식은 git 기록 참고):
+  1. 라이선스 원문 유지: 릴리스 tar의 `Copying.txt`(GPLv3 전문)·`AUTHORS`를 `/opt/stockfish/sf_19/stockfish/`에 풀어 둔 채로 둔다 (지우지 않음). 이미지 LABEL `org.opencontainers.image.licenses`에도 경로 표기.
+  2. 배포 안내문(README 또는 레지스트리 설명)에 "Stockfish 19 (GPLv3) 포함, 공식 릴리스 `sf_19` universal 빌드, tar sha256 = Dockerfile 값" 명시.
+     버전은 이미지 안 `stockfish compiler` 첫 줄로도 확인.
+  3. 대응 소스 제공: 공식 릴리스 tar 안에 **같은 태그의 소스(`src/`, Makefile 포함 파일 76개)가 들어 있어** 이미지 안 같은 폴더에 함께 남는다
+     → 이미지 자체가 바이너리와 소스를 같이 담음. sf_19 태그 원본과 대조함: src/*.cpp·*.h·Makefile·nnue/*.h 53개 파일 바이트 일치 (VERIFICATION).
+     이미지 밖에서도 주려면 배포 위치에 같은 tar(`stockfish-linux-x86-64-universal.tar.gz`, sha256 고정값)를 함께 올린다. GitHub 링크만 거는 것은 계속 제공된다는 보장이 없어 쓰지 않는다.
+  4. 남은 확인 (공개 배포 전): NNUE 네트워크 파일 `nn-1a298aa575a0.nnue`는 바이너리에 내장되어 있고 tar에는 없다. 소스로 다시 빌드하려면
+     `src/Makefile`의 `net` 목표가 tests.stockfishchess.org 또는 github.com/official-stockfish/networks에서 받는다. 이 파일이 GPL "대응 소스"에 들어가는지,
+     그렇다면 함께 올려야 하는지는 **미확인** — 배포 시 이 파일도 같은 곳에 두는 쪽을 기본으로 한다 (클라우드 컨테이너에서는 그 주소가 403이라 받아 보지 못함).
 
 ### recognizer 이미지: `python:3.13-slim-bookworm`, 단일 스테이지
 - 3.13 = 테스트를 돌린 개발 환경 Python과 같음. requirements.txt(실행용)만 설치, requirements-dev(pytest 등)는 넣지 않음.
@@ -316,3 +324,67 @@
 - `depends_on: recognizer (service_healthy, required: false)`: 정상일 땐 인식 서버가 준비된 뒤 backend 시작, 인식 서버가 없어도 backend는 뜬다
   (채점·FEN 직접 입력은 동작, 업로드만 503 `RECOGNIZER_UNAVAILABLE`).
 - `restart: unless-stopped`.
+
+## 2026-12-07 — Stockfish 버전 고정: 16(apt) → 19 공식 릴리스 바이너리
+
+### 설치 방법 비교 (사용자 결정: 공식 바이너리)
+| 방법 | 버전 | 장점 | 단점 |
+|---|---|---|---|
+| Ubuntu noble apt (지금까지) | 16 (16-1build1) | 설치 한 줄, 라이선스 파일·소스 패키지가 배포판에 있음 | 최신과 3판 차이. 배포판 버전에 묶임 |
+| 다른 배포판 패키지 | Debian trixie·Ubuntu 26.04 = 17 (packages.debian.org·packages.ubuntu.com 확인). 19를 담은 배포판 패키지는 확인 못 함 | 위와 같음 | 19가 아님. 기반 이미지를 바꿔야 함 |
+| **공식 릴리스 바이너리 (채택)** | 19 (`sf_19`, 2026-09-05) | 원하는 버전 정확히 고정(태그 + sha256). 어느 기반 이미지에서도 같은 파일 | 다운로드 URL·체크섬을 직접 관리. GPL 고지를 직접 챙김 |
+| 소스 빌드 | 19 | CPU에 맞춘 최적 빌드 | 빌드 도구·시간(이미지 빌드 수 분), NNUE 파일 다운로드 필요, 결과 바이너리가 환경마다 달라짐 |
+
+### CPU 최적화 빌드: `x86-64-universal` (사실상 유일한 선택지)
+- sf_19부터 릴리스가 CPU별 파일(avx2·bmi2 등)을 올리지 않고 **universal 단일 빌드**만 올린다 (sf_19 태그 `.github/ci/universal_matrix.json`:
+  linux x86-64-universal·arm64-universal·riscv64-universal, windows x86-64·arm64, macos). sf_18의 `stockfish-ubuntu-x86-64-avx2.tar` 같은 이름은 sf_19에 없음(404).
+- universal = 한 파일 안에 x86-64(기본)~sse41-popcnt~bmi2~avx512~avx512icl·avxvnni 경로를 넣고 **실행 시 CPU를 보고 고름** (Makefile 설명, scripts/check_universal.sh).
+  → 클라우드 컨테이너(avx512icl 선택됨)·사용자 PC·배포 서버 모두 같은 파일이 돌고, 오래된 CPU에서도 illegal instruction이 나지 않는다. 그래서 avx2 등을 따로 고를 이유가 없음.
+- 요구: glibc 2.35 이상(바이너리 심볼 최대 GLIBC_2.35). 클라우드 Ubuntu 24.04·이미지 noble = 2.39.
+- Docker: `TARGETARCH`로 amd64 → x86-64-universal, arm64(Apple Silicon Docker 등) → arm64-universal. 그 외 아키텍처는 빌드 실패로 바로 드러나게 함.
+  arm64는 x86 컨테이너에서 실행 확인 불가 → 체크섬만 확인.
+
+### 고정값 (바꿀 때 세 곳 + 이 표)
+| 파일 | sha256 |
+|---|---|
+| sf_19/stockfish-linux-x86-64-universal.tar.gz | 9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f |
+| sf_19/stockfish-linux-arm64-universal.tar.gz | fe26cfd1d9db4c8af3d21e24d9ff34cacb31c1f940085a7583da11796f2bac01 |
+- 세 곳: ① 클라우드 환경 `chess-puzzle` setup script(사용자 승인 후 변경) ② backend/Dockerfile ③ 테스트 `EngineVersionTest.EXPECTED`("Stockfish 19").
+  ③은 엔진 id name을 확인 → 다른 버전이면 실패(건너뜀 아님)해서 버전이 어긋난 채 기대값 테스트가 통과하는 일을 막는다. Stockfish가 없으면 다른 엔진 테스트처럼 건너뜀.
+- 체크섬은 이번 세션에 받은 파일에서 계산한 값. 공식 측 체크섬과의 대조는 GitHub 릴리스 페이지·API가 프록시 403이라 **못 함** (사용자가 릴리스 페이지의 asset digest로 확인 가능).
+- 설치 위치: `/opt/stockfish/sf_19/stockfish/` (tar 그대로, 소스·라이선스 포함) + `/usr/games/stockfish` 심볼릭 링크.
+  `/usr/games/stockfish`를 유지한 이유: application.yml·테스트·실험 스크립트의 기본 경로가 모두 이 값 → 코드 변경 없이 교체.
+- 로컬 개발 PC에서 apt 16이 깔린 채 테스트하면 EngineVersionTest가 실패한다(의도). `STOCKFISH_PATH`로 19 바이너리를 가리킬 것.
+
+## 2026-12-07 — 책 인식 남은 실패 (recognizer/app/recognize.py 판 후보 만들기)
+기준: 변형 15종(eval_perturb) 어느 항목도 나빠지지 않고, 사이트 렌더 200장×4시드 200/200·칸 오류 0을 유지할 때만 채택. 검증 수치는 docs/VERIFICATION.md.
+
+### ① 확대 2.0 판 수 불일치 → **고침: 칸 격자 후보에 "이웃 칸 간격" 칸 크기 추가** (`_cell_pitch`, `_lattice_windows`)
+- 조사: image.png는 2.0배에서도 판 1개를 찾고 정답과 일치했음(HANDOFF의 "image.png 판 수 불일치"는 틀린 기록). 실제 불일치는 064901 9판 중 4번째(왼쪽 가운데) 하나를 놓친 것.
+- 원인: 그 판의 바깥 윤곽이 두 조각(259×403, 130×404)으로 끊겨 윤곽 후보가 없음. 칸 격자 후보는 칸 크기를 "칸 구멍 크기 + 3px"로 잡는데,
+  점무늬(A형) 칸은 구멍이 칸과 거의 같아(구멍 48.5 / 칸 49) 판이 416px(실제 392)로 잡히고, 경계선 맞추기(±4%)로 돌아오지 못함.
+- 고침: 같은 크기 칸 무리에서 이웃 칸(가로·세로·대각선) 위치 차의 중앙값으로 칸 크기를 따로 재고, 그 크기로 맞춘 격자 창도 후보에 **더한다**(기존 +3 후보는 유지).
+  - 처음엔 +3을 간격으로 **바꿨으나** 밝게(γ0.6)가 A형 5→4·기물 383→354로 나빠졌다: 064901 4번째 판을 우연히 바른 위치로 다듬어 주던 옛 후보가 사라지고,
+    새 후보는 x가 6px 어긋난 곳으로 다듬어졌음 → 기각하고 "더하기"로 바꿈.
+  - 칸 무리를 판마다 나눠 격자를 맞추는 방식도 시험 → 그것만으로는 효과 없음(크기가 틀린 채라). 간격 측정만으로 충분해 넣지 않음.
+- 비용: 화면 캡쳐에서도 간격이 +3보다 대개 2px 작아 후보가 늘고 경계선 다듬기가 늘어 사이트 캡쳐 인식이 약 30% 느려졌음.
+  → **속도 조건 추가 (사용자 지시로 재측정 후 채택)**: 두 칸 크기로 만든 판 크기 차가 경계선 맞추기 한 번의 크기 탐색 범위(`_refine`의 d = max(3, 판 크기 // 25)) 안이면
+  간격 후보를 만들지 않는다 (`_beyond_refine`). 그 차이는 다듬기가 닿으므로 중복 후보. 064901 2배: 412 vs 392(차 20 > 16) → 만듦, 칸 50px 화면 캡쳐: 차 16 ≤ 16 → 안 만듦.
+  15종·사이트 800장 결과 그대로, 사이트 캡쳐 +약 32% → +약 18% (VERIFICATION "속도 조건 재측정"). 기준값은 기존 `_refine` 범위를 그대로 쓴 것이라 새 상수는 없음.
+- **사용자 결정 2026-12-07**: 간격 후보 그대로 유지, 남은 속도 비용(사이트 캡쳐 +약 18%)도 받아들임.
+
+### ② 어둡게(γ1.6) B형 흰 퀸 → 흑 퀸 5판 → **고치지 않음** (지금 특징으로 책 종류와 무관한 기준 없음)
+- 원인: B형 칸은 원본에서 약 18px. 이 크기의 흰 퀸은 흰 속이 가는 틈 몇 개로만 남아 "몸통 어두움"이 원본에서도 0.31~0.49(기준 0.53)이고,
+  γ1.6은 중간 회색을 어둡게 해 0.52~0.65로 넘어감. 다른 기물 종류의 흰 쪽은 0.28 이하라 문제 없음.
+- 시도: 판정 영역을 같은 중심에서 0.9·0.85·0.8·0.7배로 줄이기(윤곽 번짐 배제), 중앙값 대신 25%·10% 분위·평균·"어두운 픽셀 비율", 흑/백 템플릿 오차 비교(5칸 중 3칸만 맞음).
+  - 퀸만 보면 B형은 흰 ≤0.65 / 흑 ≥0.81로 갈리지만 A형은 흰 ≤0.53 / 흑 ≥0.51(0.65배 축소)로 이미 기준에 붙어 있음 → 퀸 기준을 올리면 A형 흑 퀸이 흰 퀸이 됨.
+  - 밝은 쪽 분위(p10)는 B형을 가르지만 A형 흑 퀸의 흰 장식선 때문에 A형에서 겹침. 책 종류(A/B)를 판별해 기준을 나누는 것은 책 2종에 맞춘 과적합이라 하지 않음.
+- 대안(적용 안 함 — **사용자 결정 2026-12-07: ±0.06 그대로**): 색 "불확실" 띠 ±0.06 → ±0.13이면 γ1.6 오판 5칸이 모두 불확실 표시(지금 3칸).
+  대가로 맞게 읽은 퀸이 변형마다 2~8칸 새로 불확실 표시(원본 4, 0.8배 8, 0.65배 6, JPEG45 5, 밝게 4). 상수는 이 5칸을 보고 정한 값.
+
+### ③ 축소 0.5 판 못 찾음 → **고침: 윤곽선 판 후보 최소 변 96 → 64px** (`MIN_CONTOUR`)
+- 원인: 064919(12판)의 판이 0.5배에서 73px(칸 9px). 바른 위치의 체크무늬 점수는 3.3~8.1로 기준 2를 넘는데 후보가 없었음 —
+  윤곽 후보는 변 96px 미만을 버리고, 칸 격자 후보는 칸 구멍 8px 미만을 버림. 064926(판 1개, 80px)도 같은 이유(①의 간격 후보로 먼저 찾아짐).
+- 64 = 체크무늬 점수가 재는 최소 판 크기(`_checker_score`의 s < 64 → 0)라 그보다 작은 후보는 어차피 판이 될 수 없음. 근거는 코드 안 기존 값이지만,
+  이 페이지 실패를 보고 바꾼 값 → **사용자 결정 2026-12-07: 64 그대로 유지**. 비용: 사이트 캡쳐 약 +65ms(작은 UI 사각형도 후보가 됨).
+- 한계: 판은 23/23 찾지만 칸 9~12px라 기물 읽기는 약함(A형 1/10, B형 2/13 판 완전 일치). 해상도 한계로 보고 더 손대지 않음.

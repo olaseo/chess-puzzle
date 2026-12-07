@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from app import book
-from app.recognize import _RGBA, _reading_order, _same_size_candidates, recognize, recognize_all
+from app.recognize import _RGBA, _beyond_refine, _cell_pitch, _reading_order, _same_size_candidates, recognize, recognize_all
 
 FENS = ["r1bqkb1r/pp3ppp/2n1pn2/3p4/2PP4/2N2N2/PP3PPP/R1BQKB1R",
         "6k1/5ppp/8/8/8/8/5PPP/3R2K1",
@@ -94,3 +94,41 @@ def test_same_size_candidates_from_oversized_square():
     cands = _same_size_candidates(pool, found, lambda pos: (True, 1.0, 0.0))
     corners = {(round(x), round(y), round(s)) for _, (x, y, s) in cands}
     assert corners == {(571, 900, 190), (593, 900, 190), (571, 922, 190), (593, 922, 190)}  # 크기 = 중앙값 190
+
+
+def test_cell_pitch_from_neighbour_spacing():
+    """칸 크기를 칸 후보(경계 안쪽 구멍) 크기 + 3 말고 이웃 칸 간격으로도 잰다. 책 점무늬 칸은 구멍이 칸과 거의 같아
+    (2배 확대 064901: 구멍 48.5, 칸 49) +3이면 8칸에 24px 커지고 경계선 맞추기로 못 돌아와 판 하나를 놓쳤다."""
+    # 체크무늬 밝은 칸만 구멍으로 잡힌 경우 (이웃은 대각선): 칸 49px, 구멍 48px
+    cells = [(c * 49 + 1, r * 49 + 1, 48.0) for r in range(8) for c in range(8) if (r + c) % 2 == 0]
+    assert _cell_pitch(cells) == 49.0
+    # 가로 이웃 (두 칸 모두 구멍): 칸 30px
+    cells = [(c * 30 + 2, r * 30 + 2, 27.0) for r in range(3) for c in range(4)]
+    assert _cell_pitch(cells) == 30.0
+    # 이웃이 없으면(흩어진 후보) 재지 않음 (구멍 + 3 후보만 쓴다)
+    assert _cell_pitch([(0, 0, 20.0), (200, 0, 20.0), (0, 300, 20.0)]) is None
+
+
+def test_small_boards_on_a_page_are_found():
+    """축소한 책 페이지(칸 9~10px, 판 약 75px): 윤곽선 판 후보의 최소 변이 96px이면 후보가 없어 판을 놓쳤다
+    (0.5배 12판 페이지 4/12). 64px(체크무늬 점수가 재는 최소 크기)까지 후보로 쓴다."""
+    from app.recognize import find_boards
+    boards = [synth_board(f, cell=24) for f in FENS]
+    page = np.full((boards[0].shape[0] + 40, sum(b.shape[1] for b in boards) + 80, 3), 255, np.uint8)
+    x = 20
+    for b in boards:
+        page[20:20 + b.shape[0], x:x + b.shape[1]] = b
+        x += b.shape[1] + 20
+    small = cv2.resize(page, None, fx=0.4, fy=0.4, interpolation=cv2.INTER_AREA)  # 판 약 77px
+    found = find_boards(small)
+    assert len(found) == 3
+    assert all(74 <= s <= 80 for _, _, s in found)
+
+
+def test_pitch_candidates_only_when_refine_cannot_reach():
+    """간격 칸 크기 후보는 +3 후보와의 판 크기 차가 경계선 맞추기 한 번의 범위를 넘을 때만 만든다 (화면 캡쳐 속도).
+    2배 확대 064901: 구멍 48.5 → +3 = 51.5, 간격 49 → 판 412 vs 392 (차 20 > 16) → 만든다.
+    화면 캡쳐 칸 50px: 간격이 2px 작음 → 차 16 ≤ 16 → 만들지 않는다. 작은 칸(25px)은 차 16 > 8 → 만든다."""
+    assert _beyond_refine(49.0, 51.5)
+    assert not _beyond_refine(48.0, 50.0)
+    assert _beyond_refine(23.0, 25.0)

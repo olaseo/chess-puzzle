@@ -20,12 +20,31 @@ RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar -x tes
 
 # --- 2단계: 실행 (JRE + Stockfish) ---
 FROM eclipse-temurin:21-jre-noble
-# Stockfish (GPLv3): Ubuntu noble 패키지 → /usr/games/stockfish, 라이선스 /usr/share/doc/stockfish/copyright
 RUN apt-get update \
- && apt-get install -y --no-install-recommends stockfish curl \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
+# Stockfish 19 (GPLv3): 공식 릴리스 universal 빌드 (실행 시 CPU에 맞는 경로 선택, glibc 2.35 이상)
+# 버전·체크섬 고정. 바꿀 때는 클라우드 환경 setup script·EngineVersionTest도 함께 (docs/DECISIONS.md "Stockfish 버전 고정")
+# 릴리스 tar에 같은 태그 소스(src/)·Copying.txt·AUTHORS가 들어 있어 그대로 /opt/stockfish/sf_19/stockfish/ 에 둔다 (GPLv3 대응 소스)
+# TARGETARCH는 BuildKit이 채움 (Docker Desktop 기본). 비어 있으면 amd64
+ARG TARGETARCH
+ARG SF_TAG=sf_19
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) SF=stockfish-linux-x86-64-universal; SHA=9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f ;; \
+      arm64) SF=stockfish-linux-arm64-universal;  SHA=fe26cfd1d9db4c8af3d21e24d9ff34cacb31c1f940085a7583da11796f2bac01 ;; \
+      *) echo "지원하지 않는 아키텍처: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/sf.tar.gz "https://github.com/official-stockfish/Stockfish/releases/download/${SF_TAG}/${SF}.tar.gz"; \
+    echo "${SHA}  /tmp/sf.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/stockfish/${SF_TAG} /usr/games; \
+    tar -xzf /tmp/sf.tar.gz -C /opt/stockfish/${SF_TAG}; \
+    rm /tmp/sf.tar.gz; \
+    ln -sf /opt/stockfish/${SF_TAG}/stockfish/${SF} /usr/games/stockfish; \
+    ln -sf /usr/games/stockfish /usr/local/bin/stockfish; \
+    /usr/games/stockfish compiler | head -1
 LABEL org.opencontainers.image.title="chess-puzzle backend" \
-      org.opencontainers.image.licenses="Stockfish: GPL-3.0-or-later (/usr/share/doc/stockfish/copyright)"
+      org.opencontainers.image.licenses="Stockfish 19: GPL-3.0-or-later (/opt/stockfish/sf_19/stockfish/Copying.txt, 소스 같은 폴더 src/)"
 RUN useradd --system --create-home app
 USER app
 WORKDIR /app

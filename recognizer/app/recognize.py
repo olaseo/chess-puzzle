@@ -27,6 +27,7 @@ SCALES = (0.85, 0.92, 1.0)  # 사이트마다 칸 대비 기물 크기가 조금
 PIECES = "KQRBNPkqrbnp"
 UNCERTAIN_MARGIN = 0.25  # (2등 오차 - 1등 오차) / 2등 오차가 이보다 작으면 "불확실"
 MIN_CHECKER = 2.0  # 체크무늬 점수가 이보다 낮으면 판이 없다고 본다
+MIN_CONTOUR = 64  # 윤곽선 판 후보의 최소 변(px). _checker_score가 재는 최소 크기와 같음
 SEARCH_BLUR = 1.5  # 판 찾기에 함께 쓰는 흐린 이미지의 가우시안 sigma (책 다이어그램 빗금 칸용)
 OUTER_LINES = False  # 경계선 맞추기에 판 바깥 테두리도 포함
 BOOK_MISFIT = 20.0  # cburnett 맞춤 오차(_cburnett_misfit)가 이보다 크고
@@ -192,21 +193,53 @@ def _lattice_candidates(img: np.ndarray, m: int) -> set[tuple[int, int, int]]:
         if len(group) < 6:
             continue
         cs = float(np.median([g[2] for g in group])) + 3  # 팽창한 경계 안쪽 구멍이라 칸보다 약 3px 작음
-        xs, ys = np.array([g[0] for g in group]) - 1.5, np.array([g[1] for g in group]) - 1.5
-        # 격자 원점: 칸 위치를 칸 크기로 나눈 나머지의 대표값
-        ox = float(np.median(xs % cs)); oy = float(np.median(ys % cs))
-        cols = np.round((xs - ox) / cs).astype(int); rows = np.round((ys - oy) / cs).astype(int)
-        # 가장 많은 칸을 덮는 8×8 창. 찾은 칸이 8줄을 다 덮지 못하면 여러 창이 동점 → 모두 후보 (체크무늬 점수가 고름)
-        windows = []
-        for c0 in range(cols.min() - 7, cols.max() + 1):
-            for r0 in range(rows.min() - 7, rows.max() + 1):
-                k = int(((cols >= c0) & (cols < c0 + 8) & (rows >= r0) & (rows < r0 + 8)).sum())
-                windows.append((k, c0, r0))
-        top = max(w[0] for w in windows)
-        if top >= 6:
-            for k, c0, r0 in windows:
-                if k == top:
-                    out.add((round(ox + c0 * cs), round(oy + r0 * cs), round(8 * cs)))
+        out |= _lattice_windows(group, cs)
+        # 책 점무늬 칸은 구멍이 칸과 거의 같아 +3이면 크다 → 이웃 칸 간격으로 잰 칸 크기로도 맞춘다.
+        # 두 판 크기 차가 경계선 맞추기 한 번의 탐색 범위(_refine의 d) 안이면 다듬기로 닿으므로 만들지 않는다
+        # (화면 캡쳐는 간격이 +3보다 대개 2px 작을 뿐이라 후보만 늘고 느려짐: 사이트 렌더 평균 약 +150ms)
+        pitch = _cell_pitch(group)
+        if pitch is not None and _beyond_refine(pitch, cs):
+            out |= _lattice_windows(group, pitch)
+    return out
+
+
+def _beyond_refine(cs_a: float, cs_b: float) -> bool:
+    """칸 크기 a·b로 만든 판 크기 차가 _refine 한 번의 크기 탐색 범위 d = max(3, 판 크기 // 25)를 넘는가."""
+    return 8 * abs(cs_a - cs_b) > max(3, round(8 * cs_b) // 25)
+
+
+def _cell_pitch(group: list[tuple[int, int, float]]) -> float | None:
+    """칸 크기 = 이웃 칸 위치 차(가로·세로·대각선 이웃)의 중앙값. 이웃 쌍이 4개 미만이면 None.
+    구멍(팽창한 경계 안쪽)은 화면 캡쳐에서 칸보다 약 3px 작지만, 책 점무늬 칸은 칸 크기와 거의 같다
+    (064901 2배 확대: 구멍 48.5 / 실제 칸 49 → +3이면 8칸에 24px 커서 경계선 맞추기(±4%) 범위 밖, 판을 놓침)."""
+    h = float(np.median([g[2] for g in group]))
+    p = np.array([(g[0], g[1]) for g in group], np.float32)
+    d = np.abs(p[:, None, :] - p[None, :, :])
+    dx, dy = d[..., 0], d[..., 1]
+    near = lambda v: (v > 0.6 * h) & (v < 1.6 * h)  # noqa: E731
+    steps = np.concatenate([dx[near(dx) & (dy < 0.3 * h)], dy[near(dy) & (dx < 0.3 * h)],
+                            dx[near(dx) & (np.abs(dy - dx) < 0.3 * h)]])
+    return float(np.median(steps)) if len(steps) >= 4 else None
+
+
+def _lattice_windows(group: list[tuple[int, int, float]], cs: float) -> set[tuple[int, int, int]]:
+    """같은 크기 칸 후보 무리에 칸 크기 cs의 격자를 맞춰, 가장 많은 칸을 덮는 8×8 창(들)을 판 후보로."""
+    out: set[tuple[int, int, int]] = set()
+    xs, ys = np.array([g[0] for g in group]) - 1.5, np.array([g[1] for g in group]) - 1.5
+    # 격자 원점: 칸 위치를 칸 크기로 나눈 나머지의 대표값
+    ox = float(np.median(xs % cs)); oy = float(np.median(ys % cs))
+    cols = np.round((xs - ox) / cs).astype(int); rows = np.round((ys - oy) / cs).astype(int)
+    # 가장 많은 칸을 덮는 8×8 창. 찾은 칸이 8줄을 다 덮지 못하면 여러 창이 동점 → 모두 후보 (체크무늬 점수가 고름)
+    windows = []
+    for c0 in range(cols.min() - 7, cols.max() + 1):
+        for r0 in range(rows.min() - 7, rows.max() + 1):
+            k = int(((cols >= c0) & (cols < c0 + 8) & (rows >= r0) & (rows < r0 + 8)).sum())
+            windows.append((k, c0, r0))
+    top = max(w[0] for w in windows)
+    if top >= 6:
+        for k, c0, r0 in windows:
+            if k == top:
+                out.add((round(ox + c0 * cs), round(oy + r0 * cs), round(8 * cs)))
     return out
 
 
@@ -352,7 +385,7 @@ def _refined_candidates(img: np.ndarray, max_cands: int = 80) -> list[tuple[floa
     contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
     for c in contours:
         x, y, w, h = cv2.boundingRect(c)
-        if min(w, h) < 96 or not 0.85 <= w / h <= 1.18:
+        if min(w, h) < MIN_CONTOUR or not 0.85 <= w / h <= 1.18:
             continue
         cands.add((x, y, min(w, h)))
         cands.add((x + w - min(w, h), y + h - min(w, h), min(w, h)))

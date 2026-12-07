@@ -11,3 +11,5 @@ recognizer/tools
 frontend/e2e
 experiments
 docs
+# compose 개인 설정 파일은 이미지에 넣지 않음
+.env
