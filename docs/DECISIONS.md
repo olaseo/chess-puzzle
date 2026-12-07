@@ -289,16 +289,24 @@
   `.dockerignore`로 .git, build 산출물, recognizer/local(책 이미지), 테스트·e2e·docs는 컨텍스트에서 제외.
 - noble(Ubuntu 24.04)을 고른 이유: apt의 stockfish가 **16** → 지금까지 테스트·검증한 엔진(개발 환경 /usr/games/stockfish 16)과 같은 버전.
   Debian bookworm은 15.1이라 엔진 결과가 흔들릴 수 있음. alpine은 Temurin JRE·stockfish 패키지 조합이 불편해 제외.
-- 대안: 호스트에서 jar를 빌드해 COPY만 — 빌드 환경(Java 21)이 사람마다 달라져 기각. Stockfish 공식 바이너리 다운로드 — CPU 최적화 빌드 선택이 필요하고 버전 고정이 apt보다 번거로워 기각.
+  → **2026-12-07 변경**: Stockfish는 apt가 아니라 공식 릴리스 바이너리 19로 바꿈 (아래 "Stockfish 버전 고정"). noble은 glibc 2.39라 그대로 둠.
+- 대안: 호스트에서 jar를 빌드해 COPY만 — 빌드 환경(Java 21)이 사람마다 달라져 기각. Stockfish 공식 바이너리 다운로드 — CPU 최적화 빌드 선택이 필요하고 버전 고정이 apt보다 번거로워 기각
+  (→ 2026-12-07 채택으로 뒤집힘: sf_19부터 universal 단일 빌드라 CPU 빌드 선택 문제가 사라짐).
 - Stockfish 경로: 이미지에 `STOCKFISH_PATH=/usr/games/stockfish`. application.yml `engine.path: ${STOCKFISH_PATH:/usr/games/stockfish}` → 테스트(STOCKFISH_PATH)와 앱이 같은 변수를 씀. `ENGINE_PATH`도 Spring 규칙으로 동작.
 - 비root 사용자(app)로 실행.
 
 ### Stockfish GPLv3 고지 (이미지 배포 시)
 - 지금은 이미지를 레지스트리에 올리지 않음(로컬 빌드만) → 배포 의무가 생기지 않음. 우리 코드는 Stockfish를 별도 프로세스(UCI)로 실행만 하므로 결합 저작물이 아니라고 이해 (추론, 공개 운영 전 재확인).
-- 이미지를 배포(레지스트리 push, 파일 전달)할 때 할 일:
-  1. 라이선스 원문 유지: apt 패키지가 `/usr/share/doc/stockfish/copyright`를 넣음 (지우지 않음). 이미지 LABEL `org.opencontainers.image.licenses`에도 표기.
-  2. 배포 안내문(README 또는 레지스트리 설명)에 "Stockfish (GPLv3) 포함, 버전 = 이미지 안 `dpkg -s stockfish`" 명시.
-  3. 대응 소스 제공: 이미지와 **같은 곳에** 그 버전의 소스 패키지(`apt-get source stockfish` 결과)를 함께 올린다. 남의 서버(Launchpad) 링크만 거는 것은 계속 제공된다는 보장이 없어 쓰지 않는다.
+- 이미지를 배포(레지스트리 push, 파일 전달)할 때 할 일 (2026-12-07 공식 바이너리 19 기준으로 갱신. 이전 apt 16 방식은 git 기록 참고):
+  1. 라이선스 원문 유지: 릴리스 tar의 `Copying.txt`(GPLv3 전문)·`AUTHORS`를 `/opt/stockfish/sf_19/stockfish/`에 풀어 둔 채로 둔다 (지우지 않음). 이미지 LABEL `org.opencontainers.image.licenses`에도 경로 표기.
+  2. 배포 안내문(README 또는 레지스트리 설명)에 "Stockfish 19 (GPLv3) 포함, 공식 릴리스 `sf_19` universal 빌드, tar sha256 = Dockerfile 값" 명시.
+     버전은 이미지 안 `stockfish compiler` 첫 줄로도 확인.
+  3. 대응 소스 제공: 공식 릴리스 tar 안에 **같은 태그의 소스(`src/`, Makefile 포함 83개 파일)가 들어 있어** 이미지 안 같은 폴더에 함께 남는다
+     → 이미지 자체가 바이너리와 소스를 같이 담음. sf_19 태그 원본과 대조함: src/*.cpp·*.h·Makefile·nnue/*.h 53개 파일 바이트 일치 (VERIFICATION).
+     이미지 밖에서도 주려면 배포 위치에 같은 tar(`stockfish-linux-x86-64-universal.tar.gz`, sha256 고정값)를 함께 올린다. GitHub 링크만 거는 것은 계속 제공된다는 보장이 없어 쓰지 않는다.
+  4. 남은 확인 (공개 배포 전): NNUE 네트워크 파일 `nn-1a298aa575a0.nnue`는 바이너리에 내장되어 있고 tar에는 없다. 소스로 다시 빌드하려면
+     `src/Makefile`의 `net` 목표가 tests.stockfishchess.org 또는 github.com/official-stockfish/networks에서 받는다. 이 파일이 GPL "대응 소스"에 들어가는지,
+     그렇다면 함께 올려야 하는지는 **미확인** — 배포 시 이 파일도 같은 곳에 두는 쪽을 기본으로 한다 (클라우드 컨테이너에서는 그 주소가 403이라 받아 보지 못함).
 
 ### recognizer 이미지: `python:3.13-slim-bookworm`, 단일 스테이지
 - 3.13 = 테스트를 돌린 개발 환경 Python과 같음. requirements.txt(실행용)만 설치, requirements-dev(pytest 등)는 넣지 않음.
