@@ -14,11 +14,11 @@
 - 검증·로컬 확인 절차: docs/VERIFICATION.md "backend Dockerfile + docker-compose"
 
 ## 커밋 안 된 변경 / 미완성
-- 없음. 미확인: compose 상태 e2e 자동 14/14, 이미지 크기, 컨테이너 첫 인식 요청 시간
+- 없음. 이미지 크기 backend 531MB / recognizer 545MB (압축 157/136MB). 미확인: compose 상태 e2e 자동 14/14, 컨테이너 첫 인식 요청 시간
 
 ## 바로 다음 할 일 (1개)
 - PR #2(cool-volta)와 이 브랜치 병합 순서 정리 → 배포 1단계(Cloudflare Tunnel/ngrok로 compose 공개, 업로드 제한·요청 횟수 제한 확인)
-  (선택) 이미지 크기 `docker image ls`, e2e `node frontend/e2e/recognize_flow.cjs http://localhost:18080/` 기록
+  (선택) e2e `node frontend/e2e/recognize_flow.cjs http://localhost:18080/` 기록
 
 ## 남은 할 일
 - [ ] PR #2(cool-volta) 병합 여부 결정 (이 브랜치가 그 위에 쌓여 있음)

@@ -227,5 +227,11 @@ docker compose down
 - backend 첫 실행은 `8080 bind` 실패 (사용자 PC에서 8080 사용 중) → `$env:HOST_PORT=18080`로 실행
 - **사용자 수동 확인**: http://localhost:18080/ 에서 이미지 업로드 → 인식 → 풀이 → 채점 동작
 - **사용자 수동 확인**: `docker compose stop recognizer` 후 업로드 → 인식 서버 연결 불가 안내 표시 (503 RECOGNIZER_UNAVAILABLE 경로)
-- 미확인: `frontend/e2e/recognize_flow.cjs` 자동 14/14, 이미지 크기, 깨끗한 빌드 시간
+- 이미지 크기 (`docker image ls`, Docker Desktop containerd 저장소: DISK USAGE = 풀린 크기, CONTENT SIZE = 압축된 크기)
+  | 이미지 | DISK USAGE | CONTENT SIZE |
+  |---|---|---|
+  | chess-puzzle-backend | 531MB | 157MB |
+  | chess-puzzle-recognizer | 545MB | 136MB |
+  recognizer가 더 큰 이유 (추정, 층별 미측정): opencv-python-headless·numpy 휠. backend는 JRE + stockfish(NNUE 망 파일 포함) + jar 22.8MB
+- 미확인: `frontend/e2e/recognize_flow.cjs` 자동 14/14, 깨끗한 빌드 시간
   (1차 시도의 빌드 로그상 베이스 이미지 다운로드가 대부분: recognizer 약 2~5분, backend 5분 이상 — 네트워크에 따라 다름), 컨테이너 첫 인식 요청 시간
