@@ -1,7 +1,7 @@
 # 체스 퍼즐 채점 서비스 — AI 코딩 에이전트와 함께 만든 개발 기록
 
 > 체스판 캡쳐 → 포지션 인식 → 퍼즐 풀이 → Stockfish 채점·피드백 웹 서비스
-> Java 21 · Spring Boot 3.5 · Stockfish 16 (UCI 프로세스 풀) · ES 모듈 프론트엔드 (cm-chessboard, chess.js)
+> Java 21 · Spring Boot 3.5 · Stockfish 19 (UCI 프로세스 풀) · ES 모듈 프론트엔드 (cm-chessboard, chess.js)
 
 이 문서는 기능 소개보다 **무엇을 고민했고 어떻게 결정했는지**, 그리고 **AI 에이전트에게 일을 맡기고 결과를 검증하는 방식**을 정리한 기록입니다.
 

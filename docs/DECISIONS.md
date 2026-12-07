@@ -324,3 +324,34 @@
 - `depends_on: recognizer (service_healthy, required: false)`: 정상일 땐 인식 서버가 준비된 뒤 backend 시작, 인식 서버가 없어도 backend는 뜬다
   (채점·FEN 직접 입력은 동작, 업로드만 503 `RECOGNIZER_UNAVAILABLE`).
 - `restart: unless-stopped`.
+
+## 2026-12-07 — Stockfish 버전 고정: 16(apt) → 19 공식 릴리스 바이너리
+
+### 설치 방법 비교 (사용자 결정: 공식 바이너리)
+| 방법 | 버전 | 장점 | 단점 |
+|---|---|---|---|
+| Ubuntu noble apt (지금까지) | 16 (16-1build1) | 설치 한 줄, 라이선스 파일·소스 패키지가 배포판에 있음 | 최신과 3판 차이. 배포판 버전에 묶임 |
+| 다른 배포판 패키지 | Debian trixie·Ubuntu 26.04 = 17 (packages.debian.org·packages.ubuntu.com 확인). 19를 담은 배포판 패키지는 확인 못 함 | 위와 같음 | 19가 아님. 기반 이미지를 바꿔야 함 |
+| **공식 릴리스 바이너리 (채택)** | 19 (`sf_19`, 2026-09-05) | 원하는 버전 정확히 고정(태그 + sha256). 어느 기반 이미지에서도 같은 파일 | 다운로드 URL·체크섬을 직접 관리. GPL 고지를 직접 챙김 |
+| 소스 빌드 | 19 | CPU에 맞춘 최적 빌드 | 빌드 도구·시간(이미지 빌드 수 분), NNUE 파일 다운로드 필요, 결과 바이너리가 환경마다 달라짐 |
+
+### CPU 최적화 빌드: `x86-64-universal` (사실상 유일한 선택지)
+- sf_19부터 릴리스가 CPU별 파일(avx2·bmi2 등)을 올리지 않고 **universal 단일 빌드**만 올린다 (sf_19 태그 `.github/ci/universal_matrix.json`:
+  linux x86-64-universal·arm64-universal·riscv64-universal, windows x86-64·arm64, macos). sf_18의 `stockfish-ubuntu-x86-64-avx2.tar` 같은 이름은 sf_19에 없음(404).
+- universal = 한 파일 안에 x86-64(기본)~sse41-popcnt~bmi2~avx512~avx512icl·avxvnni 경로를 넣고 **실행 시 CPU를 보고 고름** (Makefile 설명, scripts/check_universal.sh).
+  → 클라우드 컨테이너(avx512icl 선택됨)·사용자 PC·배포 서버 모두 같은 파일이 돌고, 오래된 CPU에서도 illegal instruction이 나지 않는다. 그래서 avx2 등을 따로 고를 이유가 없음.
+- 요구: glibc 2.35 이상(바이너리 심볼 최대 GLIBC_2.35). 클라우드 Ubuntu 24.04·이미지 noble = 2.39.
+- Docker: `TARGETARCH`로 amd64 → x86-64-universal, arm64(Apple Silicon Docker 등) → arm64-universal. 그 외 아키텍처는 빌드 실패로 바로 드러나게 함.
+  arm64는 x86 컨테이너에서 실행 확인 불가 → 체크섬만 확인.
+
+### 고정값 (바꿀 때 세 곳 + 이 표)
+| 파일 | sha256 |
+|---|---|
+| sf_19/stockfish-linux-x86-64-universal.tar.gz | 9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f |
+| sf_19/stockfish-linux-arm64-universal.tar.gz | fe26cfd1d9db4c8af3d21e24d9ff34cacb31c1f940085a7583da11796f2bac01 |
+- 세 곳: ① 클라우드 환경 `chess-puzzle` setup script(사용자 승인 후 변경) ② backend/Dockerfile ③ 테스트 `EngineVersionTest.EXPECTED`("Stockfish 19").
+  ③은 엔진 id name을 확인 → 다른 버전이면 실패(건너뜀 아님)해서 버전이 어긋난 채 기대값 테스트가 통과하는 일을 막는다. Stockfish가 없으면 다른 엔진 테스트처럼 건너뜀.
+- 체크섬은 이번 세션에 받은 파일에서 계산한 값. 공식 측 체크섬과의 대조는 GitHub 릴리스 페이지·API가 프록시 403이라 **못 함** (사용자가 릴리스 페이지의 asset digest로 확인 가능).
+- 설치 위치: `/opt/stockfish/sf_19/stockfish/` (tar 그대로, 소스·라이선스 포함) + `/usr/games/stockfish` 심볼릭 링크.
+  `/usr/games/stockfish`를 유지한 이유: application.yml·테스트·실험 스크립트의 기본 경로가 모두 이 값 → 코드 변경 없이 교체.
+- 로컬 개발 PC에서 apt 16이 깔린 채 테스트하면 EngineVersionTest가 실패한다(의도). `STOCKFISH_PATH`로 19 바이너리를 가리킬 것.
