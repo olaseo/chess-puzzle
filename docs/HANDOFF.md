@@ -11,7 +11,7 @@
 
 ## 현재 상태
 - 메인 흐름 완성. backend 테스트 83개, recognizer **45개**, e2e 14/14 (Docker 없이). Stockfish 19 고정
-- 작업 브랜치: claude/inspiring-keller-7r9mfc (claude/gallant-turing-0cc4o6 63697dc 위, PR 없음 — 둘 다 main 미병합)
+- main 병합 완료: PR #5 (claude/inspiring-keller-7r9mfc, Stockfish 19 + 책 인식 판 찾기 보강). 다음 작업은 main에서 새 브랜치로
 - 새 컨테이너에서 setup script의 Stockfish 19 설치 확인됨. 단 `/usr/games`가 PATH에 없어 확인은 `/usr/games/stockfish compiler`로
 
 ## 이번 세션에서 한 일 (목표: 책 인식 남은 실패)
