@@ -416,3 +416,24 @@ curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/js
 | image.png (1판) | 0.83 / 0.89 s | 1.11 / 1.06 s | 0.94 / 1.00 s |
 | 사이트 렌더 60장 평균 | 724 / 653 ms | 956 / 864 ms | 842 / 789 ms |
 - 사이트 캡쳐: 변경 전 평균 689ms 대비 속도 조건 전 +32% → 최종 **+18%**. 남은 차이는 ③ 최소 변 64(약 +65ms로 앞서 측정)와 작은 칸 판의 간격 후보
+
+## 2026-12-07 — 채점 흔들림 (같은 포지션·같은 수 → 같은 채점 결과?)
+
+### 시작 전 확인 (새 컨테이너, 환경 chess-puzzle)
+- Stockfish 19 (`/usr/games/stockfish compiler` → x86-64-avx512icl), `nproc` 4 (Intel Xeon 2.1GHz), 메모리 15GB, 다른 무거운 프로세스 없음
+- backend 83개 통과·건너뜀 0 (첫 실행은 Maven 내려받기 실패 → 재실행), recognizer 45개 통과 (cv2가 없어 `pip install -r requirements-dev.txt` 후)
+- 측정용 서버는 `./gradlew bootJar` 후 `java -jar`로 실행 (bootRun과 같은 앱, gradle 데몬 CPU를 측정에서 뺌). 측정은 한 번에 하나만
+
+### ① 기준선 (변경 전 코드 `go movetime 1000`) — PIN 표본 282수 × 3회
+`python3 experiments/lichess_pin_check.py ...` 3회 → `python3 experiments/grading_stability_check.py r1.json r2.json r3.json`
+
+| 회차 | verdict | goal (BEST / MATE / WIN_MATERIAL) | 응답 평균 / 최대 |
+|---|---|---|---|
+| 1 | CORRECT 55, ACCEPTED 227 | 27 / 71 / 184 | 1766 / 2022 ms |
+| 2 | CORRECT 55, ACCEPTED 227 | 22 / 71 / 189 | 1766 / 2021 ms |
+| 3 | CORRECT 55, ACCEPTED 227 | 25 / 71 / 186 | 1766 / 2044 ms |
+
+- 짝별 불일치 (goal / verdict / acceptedMoves): 1↔2 5/0/6, 1↔3 2/0/5, 2↔3 3/0/8
+- 3회 중 한 번이라도 다른 수: **goal 5, verdict 0, acceptedMoves(집합) 9, 셋 중 하나라도 14 / 282**. bestMove는 0 (최선수는 안 흔들림), 최선 득실(bestMaterialGain) 28
+  - goal: 5AVeW#2, 5xf1F#1, 1T4MF#2, 2m6ow#1, 5g684#3 — 모두 BEST ↔ WIN_MATERIAL (MATE는 안 흔들림)
+  - acceptedMoves: 1jSGA#2, 2GWTk#2, 5Sg0O#1, 12vq2#1, 2qK80#1, 38tWS#2, 38tWS#3, 3WYbj#2, 5gAQl#2 — 후보 2~5순위 수가 들고 남
