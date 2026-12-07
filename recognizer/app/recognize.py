@@ -191,22 +191,43 @@ def _lattice_candidates(img: np.ndarray, m: int) -> set[tuple[int, int, int]]:
         group = [c for c in cells if abs(c[2] - size) <= max(1.5, 0.06 * size)]
         if len(group) < 6:
             continue
-        cs = float(np.median([g[2] for g in group])) + 3  # 팽창한 경계 안쪽 구멍이라 칸보다 약 3px 작음
-        xs, ys = np.array([g[0] for g in group]) - 1.5, np.array([g[1] for g in group]) - 1.5
-        # 격자 원점: 칸 위치를 칸 크기로 나눈 나머지의 대표값
-        ox = float(np.median(xs % cs)); oy = float(np.median(ys % cs))
-        cols = np.round((xs - ox) / cs).astype(int); rows = np.round((ys - oy) / cs).astype(int)
-        # 가장 많은 칸을 덮는 8×8 창. 찾은 칸이 8줄을 다 덮지 못하면 여러 창이 동점 → 모두 후보 (체크무늬 점수가 고름)
-        windows = []
-        for c0 in range(cols.min() - 7, cols.max() + 1):
-            for r0 in range(rows.min() - 7, rows.max() + 1):
-                k = int(((cols >= c0) & (cols < c0 + 8) & (rows >= r0) & (rows < r0 + 8)).sum())
-                windows.append((k, c0, r0))
-        top = max(w[0] for w in windows)
-        if top >= 6:
-            for k, c0, r0 in windows:
-                if k == top:
-                    out.add((round(ox + c0 * cs), round(oy + r0 * cs), round(8 * cs)))
+        out |= _lattice_windows(group)
+    return out
+
+
+def _cell_pitch(group: list[tuple[int, int, float]]) -> float:
+    """칸 크기 = 이웃 칸 위치 차(가로·세로·대각선 이웃)의 중앙값. 이웃 쌍이 4개 미만이면 구멍 크기 + 3.
+    구멍(팽창한 경계 안쪽)은 화면 캡쳐에서 칸보다 약 3px 작지만, 책 점무늬 칸은 칸 크기와 거의 같다
+    (064901: 구멍 23.5·48.5 / 실제 칸 24.5·49 → +3이면 2px 커서 8칸이면 16px, 경계선 맞추기 범위 밖)."""
+    h = float(np.median([g[2] for g in group]))
+    p = np.array([(g[0], g[1]) for g in group], np.float32)
+    d = np.abs(p[:, None, :] - p[None, :, :])
+    dx, dy = d[..., 0], d[..., 1]
+    near = lambda v: (v > 0.6 * h) & (v < 1.6 * h)  # noqa: E731
+    steps = np.concatenate([dx[near(dx) & (dy < 0.3 * h)], dy[near(dy) & (dx < 0.3 * h)],
+                            dx[near(dx) & (np.abs(dy - dx) < 0.3 * h)]])
+    return float(np.median(steps)) if len(steps) >= 4 else h + 3
+
+
+def _lattice_windows(group: list[tuple[int, int, float]]) -> set[tuple[int, int, int]]:
+    """같은 크기 칸 후보 무리에 격자를 맞춰, 가장 많은 칸을 덮는 8×8 창(들)을 판 후보로."""
+    out: set[tuple[int, int, int]] = set()
+    cs = _cell_pitch(group)
+    xs, ys = np.array([g[0] for g in group]) - 1.5, np.array([g[1] for g in group]) - 1.5
+    # 격자 원점: 칸 위치를 칸 크기로 나눈 나머지의 대표값
+    ox = float(np.median(xs % cs)); oy = float(np.median(ys % cs))
+    cols = np.round((xs - ox) / cs).astype(int); rows = np.round((ys - oy) / cs).astype(int)
+    # 가장 많은 칸을 덮는 8×8 창. 찾은 칸이 8줄을 다 덮지 못하면 여러 창이 동점 → 모두 후보 (체크무늬 점수가 고름)
+    windows = []
+    for c0 in range(cols.min() - 7, cols.max() + 1):
+        for r0 in range(rows.min() - 7, rows.max() + 1):
+            k = int(((cols >= c0) & (cols < c0 + 8) & (rows >= r0) & (rows < r0 + 8)).sum())
+            windows.append((k, c0, r0))
+    top = max(w[0] for w in windows)
+    if top >= 6:
+        for k, c0, r0 in windows:
+            if k == top:
+                out.add((round(ox + c0 * cs), round(oy + r0 * cs), round(8 * cs)))
     return out
 
 
