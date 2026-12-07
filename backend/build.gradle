@@ -33,5 +33,6 @@ tasks.named('test') {
 tasks.named('processResources') {
     from('../frontend') {
         into 'static'
+        exclude 'e2e/**'   // 브라우저 자동 테스트 스크립트는 서빙하지 않음
     }
 }

@@ -1,5 +1,8 @@
+import json
 from pathlib import Path
 
+import cv2
+import numpy as np
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -16,21 +19,43 @@ def test_recognize_ok():
     r = post(FIX / "ui_page_black.png", "x.png")
     assert r.status_code == 200
     body = r.json()
-    assert body["placement"] == "r1b2rk1/pp1nqppp/2p1p3/3pP3/1bPP4/2NB1N2/PP1Q1PPP/R3K2R"
-    assert body["flipped"] is True
-    assert body["board"] == {"x": 104, "y": 104, "size": 560}
-    assert body["uncertain"] == [] and body["warnings"] == []
-    assert "turn" not in body and "fen" not in body  # 차례·캐슬링은 사용자 입력 (CLAUDE.md)
+    assert body["image"] == {"width": 1280, "height": 860}
+    assert len(body["boards"]) == 1  # 판이 하나여도 배열
+    b = body["boards"][0]
+    assert b["placement"] == "r1b2rk1/pp1nqppp/2p1p3/3pP3/1bPP4/2NB1N2/PP1Q1PPP/R3K2R"
+    assert b["flipped"] is True
+    assert b["board"] == {"x": 104, "y": 104, "size": 560}
+    assert b["uncertain"] == [] and b["warnings"] == []
+    assert "turn" not in b and "fen" not in b  # 차례·캐슬링은 사용자 입력 (CLAUDE.md)
+
+
+def test_multiple_boards_in_reading_order():
+    # 픽스처 두 장을 나란히 붙인 페이지 → 판 2개, 왼쪽부터 (저장소 밖 이미지는 쓰지 않음)
+    expected = json.loads((FIX / "expected.json").read_text())
+    names = ["gen_020_green_640_s0.75_black.png", "gen_092_black-and-white_200_black.png"]
+    imgs = [cv2.imread(str(FIX / n)) for n in names]
+    h = max(i.shape[0] for i in imgs) + 40
+    page = np.full((h, sum(i.shape[1] for i in imgs) + 120, 3), 255, np.uint8)
+    x = 40
+    for i in imgs:
+        page[20:20 + i.shape[0], x:x + i.shape[1]] = i
+        x += i.shape[1] + 40
+    ok, png = cv2.imencode(".png", page)
+    r = client.post("/recognize", files={"image": ("page.png", png.tobytes())})
+    assert r.status_code == 200
+    boards = r.json()["boards"]
+    assert [b["placement"] for b in boards] == [expected[n]["placement"] for n in names]
+    assert boards[0]["board"]["x"] < boards[1]["board"]["x"]
 
 
 def test_orientation_form_field():
     r = post(FIX / "ui_page_black.png", "x.png", orientation="white")
-    assert r.status_code == 200 and r.json()["flipped"] is False
+    assert r.status_code == 200 and r.json()["boards"][0]["flipped"] is False
 
 
 def test_jpeg_upload():
     r = post(FIX / "gen_062_blue_517_embed_jpg85_black.jpg", "x.jpg")
-    assert r.status_code == 200 and r.json()["flipped"] is True
+    assert r.status_code == 200 and r.json()["boards"][0]["flipped"] is True
 
 
 def test_errors():

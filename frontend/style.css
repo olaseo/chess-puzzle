@@ -127,3 +127,44 @@ footer a { color: inherit; }
 .badge.accepted { background: var(--accepted); }
 .badge.wrong { background: var(--wrong); }
 .badge.pending { background: #fff; color: var(--muted); border: 1px solid var(--line); }
+
+/* ---------- 판 확인·수정 (편집 모드) ---------- */
+body.solving .edit-only { display: none; }
+#importSection, #editSection { border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 14px; }
+
+.drop-zone { border: 2px dashed var(--line); border-radius: 8px; padding: 10px 12px; }
+.drop-zone.over { border-color: var(--accent); background: #eef3ef; }
+.drop-zone .hint { margin: 6px 0 0; }
+.recog-status { margin: 8px 0 0; font-size: .92rem; }
+.recog-status.busy { color: var(--accent); }
+.recog-status.error { color: var(--wrong); }
+
+.board-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.board-list button {
+    padding: 3px; background: #fff; color: var(--ink); border: 2px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; font-size: .78rem; gap: 2px;
+}
+.board-list button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px #3f5f4a33; }
+.board-list canvas { width: 72px; height: 72px; display: block; }
+.crop { margin: 10px 0 0; }
+.crop canvas { width: 220px; max-width: 100%; aspect-ratio: 1; border: 1px solid var(--line); display: block; }
+.crop figcaption { margin-top: 2px; }
+
+.palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; max-width: 360px; }
+.palette button {
+    padding: 2px; aspect-ratio: 1; background: #f7f5f0; border: 2px solid var(--line); color: var(--ink);
+    display: flex; align-items: center; justify-content: center; font-size: .72rem; line-height: 1.1;
+}
+.palette button svg { width: 100%; height: 100%; }
+.palette button[aria-checked=true] { border-color: var(--accent); background: #dfe9e2; }
+.buttons.tight { margin-top: 10px; flex-wrap: wrap; }
+.buttons.tight button { padding: 5px 10px; font-size: .88rem; }
+
+/* 인식이 애매한 칸: 주황 칠 + 진한 테두리 (판 색과 상관없이 보이게) */
+.cm-chessboard .markers .marker.marker-uncertain { fill: #ff7a00; opacity: .42; }
+.cm-chessboard .markers .marker.marker-uncertain-frame { stroke: #c2410c; stroke-width: 3px; opacity: 1; }
+#board.editing .cm-chessboard { cursor: pointer; }
+
+.checks { margin: 8px 0 0; padding: 8px 12px 8px 28px; border-radius: 6px; background: #fff7ed; border: 1px solid #f3c99b; font-size: .9rem; }
+.checks li.error { color: var(--wrong); }
+.checks li.uncertain::marker { color: #ff7a00; }

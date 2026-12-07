@@ -5,7 +5,8 @@ API 형식: docs/API.md "인식 서버". 방식과 이유: docs/DECISIONS.md "�
 ## 실행
 ```
 pip install -r requirements-dev.txt
-python3 -m uvicorn app.main:app --port 8001      # POST http://localhost:8001/recognize (multipart: image, orientation)
+python3 -m uvicorn app.main:app --port 8001      # POST http://localhost:8001/recognize (multipart: image, orientation) → {image, boards: [...]}
+                                                  # 웹 화면은 backend의 /api/recognize 중계로 부름 (backend 설정 recognizer.url)
 python3 -m pytest -q                              # 테스트 (엔진·브라우저 불필요)
 ```
 

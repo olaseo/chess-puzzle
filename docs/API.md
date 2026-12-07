@@ -1,4 +1,4 @@
-# API 형식 (POST /api/grade 구현됨 — backend/, 웹 UI는 같은 서버의 / 에서 사용. POST /recognize 구현됨 — recognizer/)
+# API 형식 (POST /api/grade, POST /api/recognize(중계) — backend/, 웹 UI는 같은 서버의 / 에서 사용. POST /recognize — recognizer/)
 
 ## 공통 표기
 - 포지션: FEN
@@ -60,26 +60,34 @@
 - 503 `ENGINE_UNAVAILABLE`: 풀이 3초 안에 비지 않음, Stockfish 실행 실패/응답 없음
 
 ## 인식 서버 — POST /recognize (recognizer/, 기본 포트 8001)
-화면 캡쳐 이미지 → FEN **배치**만. 차례·캐슬링·앙파상은 이미지로 알 수 없으므로 돌려주지 않음 (사용자 입력).
+화면 캡쳐·책 페이지 이미지 → 판마다 FEN **배치**만. 차례·캐슬링·앙파상은 이미지로 알 수 없으므로 돌려주지 않음 (사용자 입력).
+브라우저는 이 서버를 직접 부르지 않고 backend의 `POST /api/recognize`를 부른다 (아래).
 
 요청: `multipart/form-data`
-- `image` (필수): PNG·JPEG·WebP, 10MB · 4096×4096 픽셀까지. 판만 잘라도, 판이 들어 있는 화면 전체여도 됨
-- `orientation` (선택): `auto`(기본) | `white`(흰 쪽이 아래) | `black`(검은 쪽이 아래)
+- `image` (필수): PNG·JPEG·WebP, 10MB · 4096×4096 픽셀까지. 판만 잘라도, 판이 들어 있는 화면·페이지 전체여도 됨
+- `orientation` (선택): `auto`(기본) | `white`(흰 쪽이 아래) | `black`(검은 쪽이 아래) — 모든 판에 같이 적용
 
-응답 200:
+응답 200 (2026-12-07 변경: 판이 하나여도 `boards` 배열. 이전의 최상위 `placement` 등은 없앰 — DECISIONS "다중 판 응답"):
 ```json
 {
-  "placement": "r1b2rk1/pp1nqppp/2p1p3/3pP3/1bPP4/2NB1N2/PP1Q1PPP/R3K2R",
-  "flipped": true,
-  "board": {"x": 104, "y": 104, "size": 560},
-  "uncertain": [],
-  "warnings": []
+  "image": {"width": 1280, "height": 860},
+  "boards": [
+    {
+      "placement": "r1b2rk1/pp1nqppp/2p1p3/3pP3/1bPP4/2NB1N2/PP1Q1PPP/R3K2R",
+      "flipped": true,
+      "board": {"x": 104, "y": 104, "size": 560},
+      "uncertain": [],
+      "warnings": []
+    }
+  ]
 }
 ```
+- `image`: 서버가 읽은 이미지 크기 (픽셀). `board` 좌표의 기준 — 화면에서 잘라 보여 줄 때 브라우저 크기와 비율을 맞춤
+- `boards`: 찾은 판 전부 (최대 16개). 순서는 위→아래, 같은 줄이면 왼쪽→오른쪽 (책의 문제 번호 순). 최소 1개 (없으면 422)
 - `placement`: FEN 첫 필드 (항상 8랭크부터, 흰 쪽 기준). 화면 방향과 무관
 - `flipped`: 화면이 흑 시점이었는지 (auto면 추정 — 폰 위치 기준, 틀릴 수 있음 → 화면에서 뒤집기 제공)
 - `board`: 이미지에서 찾은 판 영역 (픽셀). 확인 화면에서 잘라 보여줄 때 사용
-- `uncertain`: 판정이 애매한 칸 (1등·2등 후보 오차 차이 25% 미만). 확인 화면에서 강조할 칸
+- `uncertain`: 판정이 애매한 칸 (1등·2등 후보 오차 차이 25% 미만, 책 경로는 점유·색 판정이 경계값 근처). 확인 화면에서 강조할 칸
 - `warnings`: 킹 개수, 1·8랭크 폰 등 (FEN 검증은 채점 API가 최종적으로 함)
 
 에러 (형식은 위와 같음 `{"error", "message"}`):
@@ -89,6 +97,15 @@
 - 422 `BOARD_NOT_FOUND`: 체크무늬 판을 찾지 못함 (판 일부만 보임 등)
 
 `GET /health` → `{"status": "ok"}`
+
+## POST /api/recognize — 인식 중계 (backend/)
+브라우저용. 요청·응답·에러 형식은 위 인식 서버 `POST /recognize`와 **같음** (Spring이 multipart를 그대로 넘기고, 인식 서버의 200·4xx 응답을 상태 코드·본문 그대로 돌려줌).
+- 인식 서버 주소: 설정 `recognizer.url` (기본 `http://localhost:8001`, 환경 변수 `RECOGNIZER_URL`). 응답 대기 최대 30초
+- 중계 쪽에서 먼저 답하는 에러:
+  - 400 `BAD_REQUEST`: multipart 아님, image 없음/빈 파일
+  - 413 `IMAGE_TOO_LARGE`: 10MB 초과 (인식 서버로 보내지 않음)
+  - 503 `RECOGNIZER_UNAVAILABLE`: 인식 서버에 연결 못 함·시간 초과
+  - 502 `RECOGNIZER_ERROR`: 인식 서버가 5xx로 답함
 
 ## 미정
 - 분석 시간: 현재 모든 분석 1초(설정 `engine.analysis-time-ms`). 긴 메이트에서 흔들림 여부는 실제 퍼즐로 검증 필요

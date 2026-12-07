@@ -1,9 +1,9 @@
-"""인식 서버: POST /recognize (화면 캡쳐 → FEN 배치). 형식은 docs/API.md "인식 서버"."""
+"""인식 서버: POST /recognize (화면 캡쳐·책 페이지 → 판마다 FEN 배치). 형식은 docs/API.md "인식 서버"."""
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from .recognize import BoardNotFound, decode, recognize
+from .recognize import BoardNotFound, Result, decode, recognize_all
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 4096 * 4096  # 압축 폭탄 방지: 해독 뒤 크기도 제한
@@ -40,9 +40,17 @@ async def recognize_endpoint(image: UploadFile = File(...), orientation: str = F
     if img.shape[0] * img.shape[1] > MAX_PIXELS:
         return error(413, "IMAGE_TOO_LARGE", "이미지는 4096×4096 픽셀까지입니다")
     try:
-        r = recognize(img, orientation)
+        results = recognize_all(img, orientation)
     except BoardNotFound as e:
         return error(422, "BOARD_NOT_FOUND", f"이미지에서 체스판을 찾지 못했습니다: {e}")
+    # 판이 하나여도 boards 배열 (형식 하나로 통일 — docs/DECISIONS.md "다중 판 응답")
+    return {
+        "image": {"width": int(img.shape[1]), "height": int(img.shape[0])},
+        "boards": [board_json(r) for r in results],
+    }
+
+
+def board_json(r: Result) -> dict:
     x, y, size = r.board
     return {
         "placement": r.placement,

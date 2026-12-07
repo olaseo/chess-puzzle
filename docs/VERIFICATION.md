@@ -149,3 +149,33 @@ Lichess 퍼즐 DB 앞부분(약 60만 행 중 인기 80 이상·플레이 300 �
   - 흑백 테마 화면 78장의 맞춤 오차 최대 18.8, 책 23판 최소 23.4 (경계 20)
 - 테스트: recognizer 39개 통과 (책 모양 합성 판·킹 규칙 9개 추가)
 - 속도: 12판 페이지 약 6.7초 (전 약 3초), 판 하나 약 0.6초
+
+## 2026-12-07 — 인식 결과 확인/수정 화면 (업로드 → 수정 → 풀이)
+
+준비: recognizer `python3 -m uvicorn app.main:app --port 8001`, backend `./gradlew bootRun` (8080). 재현: `node frontend/e2e/recognize_flow.cjs [URL] [스크린샷 폴더]`
+
+시작 전: 환경 chess-puzzle, Stockfish 16 동작, backend 76개 통과·건너뜀 0, recognizer 39개 통과.
+끝난 뒤: backend **82개** 통과·건너뜀 0 (중계 테스트 6개 추가: 가짜 인식 서버로 실제 HTTP 전달·4xx 통과·5xx→502·꺼짐→503·image 없음/JSON→400·10MB 초과→413),
+recognizer **40개** 통과 (픽스처 2장을 붙인 페이지 → 판 2개·순서 확인 1개 추가, 기존 API 테스트는 `boards` 형식으로 수정).
+
+브라우저 자동 테스트 (Playwright, 실제 서버·Stockfish, 입력은 recognizer/tests/fixtures/만) — **14/14 통과**
+| 시나리오 | 확인한 것 |
+|---|---|
+| 파일 업로드 ui_page_black.png | 배치 일치, 흑이 아래로 표시, 판 1개면 목록 없음, 원본 잘라 보기 표시 |
+| 차례 미선택 | 라디오 둘 다 해제, 확인 목록에 오류, "풀이 시작" 막힘 |
+| 캐슬링 | 백 O-O/O-O-O만 활성 (흑 킹 g8) |
+| 기물 수정 | 놓기 → 같은 기물 다시 누르면 지움 → 색 바꾸기 2번 → 지우개 → 원래 배치로 복귀 (FEN 동기화) |
+| 판 뒤집기 | 배치 180° 회전, 아래쪽 백, 오른쪽 아래 칸 기물 그대로 → 다시 뒤집어 원래대로 |
+| 풀이 시작 → c4xd5 | 풀이 모드(편집 도구 숨김·입력 잠금), /api/grade 채점 결과 표시 |
+| 판 수정으로 | 시작 FEN 복원, 편집 다시 가능 |
+| uncertain (gen_007, f5) | f5에 주황 칠+테두리, 확인 목록에 f5 → 색 바꾸기 2번으로 손대면 강조 해제 |
+| 붙여넣기(paste 이벤트) 판 2개 | 목록 2개, 첫 판 자동 선택, 2번째 고르면 그 배치·방향 |
+| 인식 경고 | ui_page_mobile의 g8 킹 칸을 빈 칸으로 덮음 → "인식 결과: 검은 킹이 0개입니다", 풀이 막힘 → 흑 킹 놓으면 해제 → Rd8# 1수 메이트 CORRECT |
+| FEN 검사 | 차례 아닌 쪽 체크·잘못된 앙파상 칸 오류, 올바른 앙파상(d6)은 통과 |
+| partial_board.png | BOARD_NOT_FOUND 안내, 기존 판 유지 |
+| 콘솔 | 오류·경고 0건 (일부러 낸 422 응답 로그 제외) |
+
+- curl: `/api/recognize` 정상·422 통과, 11MB·30MB 업로드 모두 413 `IMAGE_TOO_LARGE` JSON (연결 끊김 없음)
+- 책 페이지 (recognizer/local/, 커밋 안 함): 12판 페이지 업로드 → 약 10초, 목록 12개, 5번째 판 선택 시 uncertain 3칸 강조, 콘솔 오류 0. 스크린샷은 저장소에 넣지 않음
+- 스크린샷 (사이트 화면 픽스처): docs/screenshots/recognize-1-loaded.png, recognize-2-solving.png, recognize-3-uncertain.png, recognize-4-multi.png, recognize-5-warning.png
+- 확인 못 한 것: 실제 모바일 기기의 붙여넣기·파일 선택(카메라), Firefox/Safari, 동시 업로드 부하
