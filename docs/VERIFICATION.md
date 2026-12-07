@@ -437,3 +437,8 @@ curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/js
 - 3회 중 한 번이라도 다른 수: **goal 5, verdict 0, acceptedMoves(집합) 9, 셋 중 하나라도 14 / 282**. bestMove는 0 (최선수는 안 흔들림), 최선 득실(bestMaterialGain) 28
   - goal: 5AVeW#2, 5xf1F#1, 1T4MF#2, 2m6ow#1, 5g684#3 — 모두 BEST ↔ WIN_MATERIAL (MATE는 안 흔들림)
   - acceptedMoves: 1jSGA#2, 2GWTk#2, 5Sg0O#1, 12vq2#1, 2qK80#1, 38tWS#2, 38tWS#3, 3WYbj#2, 5gAQl#2 — 후보 2~5순위 수가 들고 남
+
+### ① 기준선 — 메이트·경계 (변경 전 코드, 1회)
+- 메이트 `lichess_mate_check.py`: 정답 흐름 **44/44 매 수 CORRECT** → 메이트 (내 수 161, 갈라짐 2: 0Gayy 3수째·0Ngid 1수째), 정답 아닌 첫 수 **44/44 기대 일치**(전부 WRONG), 응답 최대 2.02s
+- 경계 `lichess_boundary_check.py`: "느리지만 메이트" 후보 **0개** (지난번과 같음 → 이 표본으로는 경계를 실제로 시험하지 못함).
+  그래서 4~6수 메이트 9포지션의 경계 검사 `experiments/long_mate_boundary.py`를 새로 만들어 함께 잼 (아래)
