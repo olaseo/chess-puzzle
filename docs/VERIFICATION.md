@@ -486,3 +486,9 @@ curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/js
 - 경계 `lichess_boundary_check.py`: "느리지만 메이트" 후보 0개 (기준선과 같음)
 - 4~6수 메이트 경계 `long_mate_boundary.py`: **72/72 기대 일치** (기대 OK 13, WRONG 59), 기준선과 판정·평가값(M 값) 다른 수 0.
   같은 수 3회 채점의 평가값이 모두 같은 수 **72/72** (기준선 65/72 — T5·T6의 비메이트 수 평가값이 흔들렸음). 응답 최대 1015 ms
+
+### ② 서버 측정: N = 300,000 (비교용 — 느린 기기 여유를 더 둔 값)
+- PIN 표본 282수 × 3회: verdict 3회 모두 CORRECT 55·ACCEPTED 227, goal BEST 29 / MATE 70 / WIN_MATERIAL 183, 응답 평균 549~568 ms·최대 933~972 ms
+- 짝별 불일치 **0/0/0** (세 짝 모두), 한 번이라도 다른 수 **0 / 282**
+- 기준선 대비: verdict 바뀐 수 **0**, goal 17수 다름 (3RMNr#2 MATE→WIN_MATERIAL 포함, 500k와 겹치는 것 12수), acceptedMoves 19수 다름 (500k는 15·14)
+- `experiments/node_limit_check.sh` (사용자 기기 확인용, sh·Stockfish만 필요): 이 컨테이너에서 500k·300k 모두 8/8 N 먼저 (500k 분석 시간 181~794 ms)
