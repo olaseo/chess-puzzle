@@ -301,7 +301,7 @@
   1. 라이선스 원문 유지: 릴리스 tar의 `Copying.txt`(GPLv3 전문)·`AUTHORS`를 `/opt/stockfish/sf_19/stockfish/`에 풀어 둔 채로 둔다 (지우지 않음). 이미지 LABEL `org.opencontainers.image.licenses`에도 경로 표기.
   2. 배포 안내문(README 또는 레지스트리 설명)에 "Stockfish 19 (GPLv3) 포함, 공식 릴리스 `sf_19` universal 빌드, tar sha256 = Dockerfile 값" 명시.
      버전은 이미지 안 `stockfish compiler` 첫 줄로도 확인.
-  3. 대응 소스 제공: 공식 릴리스 tar 안에 **같은 태그의 소스(`src/`, Makefile 포함 83개 파일)가 들어 있어** 이미지 안 같은 폴더에 함께 남는다
+  3. 대응 소스 제공: 공식 릴리스 tar 안에 **같은 태그의 소스(`src/`, Makefile 포함 파일 76개)가 들어 있어** 이미지 안 같은 폴더에 함께 남는다
      → 이미지 자체가 바이너리와 소스를 같이 담음. sf_19 태그 원본과 대조함: src/*.cpp·*.h·Makefile·nnue/*.h 53개 파일 바이트 일치 (VERIFICATION).
      이미지 밖에서도 주려면 배포 위치에 같은 tar(`stockfish-linux-x86-64-universal.tar.gz`, sha256 고정값)를 함께 올린다. GitHub 링크만 거는 것은 계속 제공된다는 보장이 없어 쓰지 않는다.
   4. 남은 확인 (공개 배포 전): NNUE 네트워크 파일 `nn-1a298aa575a0.nnue`는 바이너리에 내장되어 있고 tar에는 없다. 소스로 다시 빌드하려면

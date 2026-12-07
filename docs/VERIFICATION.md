@@ -282,3 +282,56 @@ recognizer **40개** 통과, 두 서버에서 `node frontend/e2e/recognize_flow.
 - 사이트 화면 렌더 (experiments/recognizer_check.py, 200장 × 시드 20261206·20261207·777·42): 모두 **200/200**, 칸 오류 0, 방향 자동 197/200, 틀렸는데 불확실 표시 안 된 칸 0 (전과 같음)
 - e2e (`node frontend/e2e/recognize_flow.cjs`, 인식 서버 재시작 후): **14/14**
 - 속도 (책 페이지 recognize_all, 3회 평균): 9판 6.56s → 6.40s, 12판 6.59s → 6.50s, 판 1개 0.55·0.73s → 0.51·0.70s (차이 없음)
+
+## 2026-12-07 — Stockfish 16(apt) → 19 공식 릴리스 바이너리
+
+시작 전: 환경 chess-puzzle, Stockfish 16 (`/usr/games/stockfish`, apt 16-1build1), backend 82개 통과·건너뜀 0, recognizer 42개 통과, e2e 14/14.
+
+### 최신 안정판·파일 확인
+- 최신 numbered release = **19** (`sf_19`, 2026-09-05, stockfishchess.org 블로그). 이후는 dev 빌드뿐.
+- github.com 릴리스 페이지·API는 프록시 403 → 파일 이름은 `raw.githubusercontent.com/official-stockfish/Stockfish/sf_19/.github/ci/universal_matrix.json`과
+  `upload_binaries.yml`(`stockfish-$NAME-$BINARY.$archive_ext`)에서 찾음. sf_18식 이름(`stockfish-ubuntu-x86-64-avx2.tar` 등)은 sf_19에서 404.
+- 받은 파일: `releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz` (81,388,977 B, sha256 9defc0d4…3611f), arm64-universal (sha256 fe26cfd1…2bac01). 전체 값은 DECISIONS.
+- 실행: `id name Stockfish 19`, `compiler` → 이 컨테이너에서 `x86-64-avx512icl` 선택 (universal의 실행 시 선택). 필요한 glibc 최대 2.35. 권한 거부 없이 실행됨.
+- 대응 소스: tar 안 `src/` 파일 76개. sf_19 태그 원본(raw)과 src/*.cpp·*.h·Makefile·nnue/*.h **53개 바이트 일치, 불일치 0**.
+  NNUE 파일 `nn-1a298aa575a0.nnue`는 tar에 없음(바이너리 내장), github networks 저장소 주소는 403이라 받지 못함.
+
+### 설치 세 곳
+- 클라우드 환경 `chess-puzzle` setup script: apt 설치 → sf_19 다운로드·sha256 확인·`/opt/stockfish/sf_19` 풀기·`/usr/games/stockfish` 링크 (**사용자 승인 후 변경**).
+  이 컨테이너에서 같은 스크립트 2회 실행 → 체크섬 OK, 2회째는 다운로드 건너뜀, 둘 다 Stockfish 19. **새 컨테이너에서 자동 실행은 아직 미확인** (다음 새 세션에서 확인).
+- backend/Dockerfile: apt stockfish 제거, `TARGETARCH`별 공식 tar + sha256 확인. Docker는 클라우드에서 못 돌려 RUN 블록만 sh(dash)로 경로를 바꿔 실행:
+  amd64 → 체크섬 OK·Stockfish 19 출력, arm64 → 체크섬 OK(x86에서 실행 불가 Exec format error는 예상대로), 그 외 → "지원하지 않는 아키텍처"로 실패.
+- 테스트: `EngineVersionTest` 추가 (엔진 id name이 "Stockfish 19"인지). 16 바이너리(`STOCKFISH_PATH`)로 돌리면 실패 확인.
+
+### backend 테스트 (19, `--rerun-tasks` 5회)
+- 5회 모두 **83개 통과 (82 + EngineVersionTest), 실패 0, 건너뜀 0**. 기존 테스트 기대값 변경 없음.
+- e2e (`node frontend/e2e/recognize_flow.cjs`, 19 서버): **14/14**
+
+### 채점 기준 재측정: 16 vs 19 (Lichess 퍼즐, 같은 표본·같은 스크립트, 각 버전 서버에서 순서대로 실행)
+| 항목 | 16 | 19 |
+|---|---|---|
+| PIN 퍼즐 첫 수 CORRECT (theme=PIN) | 22/60 (ACCEPTED 38) | 22/60 (ACCEPTED 38) — 재실행도 같음 |
+| 대조군 첫 수 CORRECT (오탐) | 6/60 (ACCEPTED 54) | 6/60 (ACCEPTED 54) — 재실행도 같음 |
+| PIN 표본 모든 내 수 282수의 verdict | — | 16과 **282수 모두 같음** (CORRECT 55, ACCEPTED 227, WRONG 0) |
+| 메이트 정답 흐름 | 44/44 매 수 CORRECT, 갈라짐 2 | 44/44 매 수 CORRECT, 갈라짐 2 (수순 동일) |
+| 정답 아닌 첫 수 (기대 = 10초 분석) | 44/44 기대와 일치 (전부 WRONG) | 44/44 일치 (전부 WRONG) |
+| 경계: 상위 6후보 중 "느리지만 메이트" | 0개 | 0개 |
+| 응답 최대 | 2.0s | 2.0s |
+- **결론: ACCEPTED/WRONG 경계는 움직이지 않음** (이 표본 범위에서). 판정 허용 범위 상수 변경 없음 → API.md 판정 규칙 표 수정 없음.
+- 바뀐 것 ① 서버가 추정한 goal(요청에 goal 없을 때): 16↔19에서 282수 중 16수 (BEST→WIN_MATERIAL 8, WIN_MATERIAL→BEST 7, WIN_MATERIAL→MATE 1: 3RMNr 2수).
+  그러나 **19끼리 두 번 실행해도 6수가 다름**(그중 4포지션 5FNLk·0mwSQ·40UGs·5AVeW는 16↔19 목록에도 있음) → 추정 규칙(최선 수순 12수 안 기물 득실 ≥ 2)이
+  경계 포지션에서 실행마다 흔들리는 것이 주원인으로 보임(추론). 16끼리 반복은 이번에 재지 않아 버전 효과만 따로 분리하지는 못함. goal이 바뀌어도 verdict는 모두 같았음.
+- 바뀐 것 ② 메이트 검사의 "정답 아닌 첫 수"는 스크립트가 엔진 2순위 후보를 고르는 방식이라 버전에 따라 다른 수가 뽑힘(9퍼즐). 고른 수는 양쪽 모두 기대(WRONG)와 서버가 일치.
+- 결과 파일은 저장소에 넣지 않음 (재현: 위 스크립트 + `experiments/data/` 표본).
+
+### 로컬 Docker 확인 절차 (클라우드에서 빌드 불가 → 사용자 PC에서)
+```bash
+docker compose build --no-cache backend
+docker compose up -d
+docker compose exec -T backend sh -c 'stockfish compiler | head -3'   # 1줄: Stockfish 19, 3줄: CPU에 맞게 고른 경로
+docker compose exec -T backend sh -c 'ls /opt/stockfish/sf_19/stockfish/ && find /opt/stockfish/sf_19/stockfish/src -type f | wc -l'   # Copying.txt·AUTHORS·src 파일 76
+curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/json' \
+  -d '{"fen":"7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1","move":"a1a8","goal":"MATE","mateIn":1}'   # verdict CORRECT, acceptedMoves a1a8·b1b8
+```
+- 빌드 로그에 `sf.tar.gz: OK`(sha256)와 `Stockfish 19 by ...`가 찍혀야 함. 체크섬이 다르면 빌드가 멈춤.
+- 결과: **미실행** (사용자 확인 필요)
