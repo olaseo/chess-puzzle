@@ -467,3 +467,19 @@ curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/js
 - N에 먼저 닿으면 반복 결과가 완전히 같음(단일 스레드라 탐색이 결정적). 1초에 먼저 닿으면 다시 흔들림 (700k에서 실제로 봄)
 - 1초 탐색 대비 depth 감소 (표본 29): 500k 대개 0~3 (최대 6), 300k 대개 1~3 (최대 7, 끝내기처럼 nps가 높은 포지션)
 - 표본 29포지션 goal(1초 5회 다수결 vs N): 500k 1포지션 다름(4pSv6#3 BEST → WIN_MATERIAL), 300k 0
+
+### ② 서버 측정: N = 500,000 (`engine.analysis-nodes: 500000`, `go nodes 500000 movetime 1000`)
+- backend 테스트 84개(+ goCommand 단위 테스트) 통과·건너뜀 0 (1회, 5회 반복은 아래)
+- PIN 표본 282수 × 3회:
+
+| 회차 | verdict | goal (BEST / MATE / WIN_MATERIAL) | 응답 평균 / 최대 |
+|---|---|---|---|
+| 1 | CORRECT 55, ACCEPTED 227 | 27 / 70 / 185 | 977 / 1648 ms |
+| 2 | CORRECT 55, ACCEPTED 227 | 27 / 70 / 185 | 955 / 1789 ms |
+| 3 | CORRECT 55, ACCEPTED 227 | 27 / 70 / 185 | 946 / 1644 ms |
+- 짝별 불일치 (goal / verdict / acceptedMoves): 1↔2 **0/0/0**, 1↔3 **0/0/0**, 2↔3 **0/0/0**. 3회 중 한 번이라도 다른 수 **0 / 282** (기준선 14). bestMaterialGain도 0 (기준선 28)
+- 기준선(1초 3회 다수결) 대비: **verdict 바뀐 수 0**. goal 15수 다름 (BEST→WIN_MATERIAL 6, WIN_MATERIAL→BEST 8, MATE→WIN_MATERIAL 1),
+  acceptedMoves 14수 다름 (후보 2~5순위 수가 들고 남). goal이 바뀐 15수 중 5수(5xf1F#1·1T4MF#2·2m6ow#1, 40UGs·5AVeW 퍼즐)는 기준선에서도 회차마다 흔들리거나 16↔19 비교에서 바뀐 포지션
+  - MATE→WIN_MATERIAL: 3RMNr#2 f6g6 (Rxg6, 퀸을 얻음). 1초는 최선 M14, 500k는 +11.18 (둔 뒤는 M15) → 긴 메이트를 못 봄. verdict는 ACCEPTED 그대로. 16↔19 비교에서도 바뀌었던 포지션
+- 메이트 `lichess_mate_check.py`: 정답 흐름 **44/44 매 수 CORRECT**, 정답 아닌 첫 수 **44/44 기대 일치**(전부 WRONG), 응답 최대 **1.07s** (기준선 2.02s).
+  갈라짐 3 (기준선 2 + 0TDcA 1수째: 상대 응수 Kh8 / Lichess Kf8 — 같은 길이 메이트, 이후 매 수 CORRECT)
