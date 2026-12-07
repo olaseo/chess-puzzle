@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from app import book
-from app.recognize import _RGBA, _cell_pitch, _reading_order, _same_size_candidates, recognize, recognize_all
+from app.recognize import _RGBA, _beyond_refine, _cell_pitch, _reading_order, _same_size_candidates, recognize, recognize_all
 
 FENS = ["r1bqkb1r/pp3ppp/2n1pn2/3p4/2PP4/2N2N2/PP3PPP/R1BQKB1R",
         "6k1/5ppp/8/8/8/8/5PPP/3R2K1",
@@ -123,3 +123,12 @@ def test_small_boards_on_a_page_are_found():
     found = find_boards(small)
     assert len(found) == 3
     assert all(74 <= s <= 80 for _, _, s in found)
+
+
+def test_pitch_candidates_only_when_refine_cannot_reach():
+    """간격 칸 크기 후보는 +3 후보와의 판 크기 차가 경계선 맞추기 한 번의 범위를 넘을 때만 만든다 (화면 캡쳐 속도).
+    2배 확대 064901: 구멍 48.5 → +3 = 51.5, 간격 49 → 판 412 vs 392 (차 20 > 16) → 만든다.
+    화면 캡쳐 칸 50px: 간격이 2px 작음 → 차 16 ≤ 16 → 만들지 않는다. 작은 칸(25px)은 차 16 > 8 → 만든다."""
+    assert _beyond_refine(49.0, 51.5)
+    assert not _beyond_refine(48.0, 50.0)
+    assert _beyond_refine(23.0, 25.0)

@@ -192,12 +192,20 @@ def _lattice_candidates(img: np.ndarray, m: int) -> set[tuple[int, int, int]]:
         group = [c for c in cells if abs(c[2] - size) <= max(1.5, 0.06 * size)]
         if len(group) < 6:
             continue
-        out |= _lattice_windows(group, float(np.median([g[2] for g in group])) + 3)  # 팽창한 경계 안쪽 구멍이라 칸보다 약 3px 작음
-        # 책 점무늬 칸은 구멍이 칸과 거의 같아 +3이면 크다 → 이웃 칸 간격으로 잰 칸 크기로도 맞춘다 (같은 후보는 아래에서 합쳐짐)
+        cs = float(np.median([g[2] for g in group])) + 3  # 팽창한 경계 안쪽 구멍이라 칸보다 약 3px 작음
+        out |= _lattice_windows(group, cs)
+        # 책 점무늬 칸은 구멍이 칸과 거의 같아 +3이면 크다 → 이웃 칸 간격으로 잰 칸 크기로도 맞춘다.
+        # 두 판 크기 차가 경계선 맞추기 한 번의 탐색 범위(_refine의 d) 안이면 다듬기로 닿으므로 만들지 않는다
+        # (화면 캡쳐는 간격이 +3보다 대개 2px 작을 뿐이라 후보만 늘고 느려짐: 사이트 렌더 평균 약 +150ms)
         pitch = _cell_pitch(group)
-        if pitch is not None:
+        if pitch is not None and _beyond_refine(pitch, cs):
             out |= _lattice_windows(group, pitch)
     return out
+
+
+def _beyond_refine(cs_a: float, cs_b: float) -> bool:
+    """칸 크기 a·b로 만든 판 크기 차가 _refine 한 번의 크기 탐색 범위 d = max(3, 판 크기 // 25)를 넘는가."""
+    return 8 * abs(cs_a - cs_b) > max(3, round(8 * cs_b) // 25)
 
 
 def _cell_pitch(group: list[tuple[int, int, float]]) -> float | None:
