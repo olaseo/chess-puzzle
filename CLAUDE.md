@@ -13,11 +13,12 @@
 - recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)
   - app/recognize.py: 판 찾기·칸 분류·방향 추정, app/main.py: `POST /recognize`
   - tests/fixtures/: 렌더·UI 캡쳐 이미지 + expected.json
-- docker-compose로 전체 실행 — 미구현
+- docker-compose로 전체 실행 — **작성됨, Docker 실행 미검증** (docker-compose.yml, backend/Dockerfile, recognizer/Dockerfile). 외부 공개는 backend 8080만, recognizer는 내부망
 
 ## 명령
 - 테스트: `cd backend && ./gradlew test`
-- 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`
+- 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`, `POST /api/recognize`(multipart image → 인식 서버 중계, 꺼져 있으면 503 RECOGNIZER_UNAVAILABLE)
+- 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
 - 인식 서버: `cd recognizer && pip install -r requirements-dev.txt && python3 -m uvicorn app.main:app --port 8001`, 테스트 `python3 -m pytest -q`
 - 인식 정확도 검증: experiments/recognizer_check.py (저장소 루트 정적 서버 8765 + node playwright 필요)

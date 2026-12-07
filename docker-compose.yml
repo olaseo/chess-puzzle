@@ -1,0 +1,32 @@
+# 전체 실행: docker compose up --build  → http://localhost:8080/
+# 외부 공개는 backend(8080)만. recognizer는 내부망(internal)에만 있고 backend가 /api/recognize로 중계한다.
+# 이유: docs/DECISIONS.md "Docker 이미지·compose"
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: chess-puzzle-backend
+    ports:
+      - "8080:8080"
+    environment:
+      RECOGNIZER_URL: http://recognizer:8001
+    networks: [public, internal]
+    depends_on:
+      recognizer:
+        condition: service_healthy
+        required: false   # 인식 서버가 없어도 채점·FEN 입력은 동작 (업로드는 503 RECOGNIZER_UNAVAILABLE)
+    restart: unless-stopped
+
+  recognizer:
+    build:
+      context: .
+      dockerfile: recognizer/Dockerfile
+    image: chess-puzzle-recognizer
+    networks: [internal]   # ports 없음 → 호스트에서 접근 불가
+    restart: unless-stopped
+
+networks:
+  public: {}
+  internal:
+    internal: true   # 외부로 나가는 연결도 막음 (인식 서버는 밖과 통신할 일이 없음)

@@ -179,3 +179,39 @@ recognizer **40개** 통과 (픽스처 2장을 붙인 페이지 → 판 2개·�
 - 책 페이지 (recognizer/local/, 커밋 안 함): 12판 페이지 업로드 → 약 10초, 목록 12개, 5번째 판 선택 시 uncertain 3칸 강조, 콘솔 오류 0. 스크린샷은 저장소에 넣지 않음
 - 스크린샷 (사이트 화면 픽스처): docs/screenshots/recognize-1-loaded.png, recognize-2-solving.png, recognize-3-uncertain.png, recognize-4-multi.png, recognize-5-warning.png
 - 확인 못 한 것: 실제 모바일 기기의 붙여넣기·파일 선택(카메라), Firefox/Safari, 동시 업로드 부하
+
+## 2026-12-07 — backend Dockerfile + docker-compose
+
+시작 전 (Docker 없이, 클라우드 컨테이너): 작업 브랜치에 claude/cool-volta-13hqg7(PR #2) 병합 후 backend **82개** 통과·건너뜀 0, recognizer **40개** 통과,
+두 서버(uvicorn 8001 + bootRun 8080)에서 `node frontend/e2e/recognize_flow.cjs` **14/14**.
+
+### 클라우드에서 Docker 검증: **못 함 (사용자 결정: 로컬에서 검증)**
+- dockerd는 띄울 수 있었고 이미지 pull도 됨. 그러나 기본 bridge 네트워크의 컨테이너는 밖으로 못 나감(DNS·ping 실패),
+  이 환경의 외부 접속은 HTTPS 프록시 전용이고 apt 미러(deb.debian.org 403, Ubuntu 미러 HTTPS 403/404)가 막혀 있어 이미지 빌드(apt stockfish) 불가.
+  host 네트워크 우회는 하지 않음.
+- 그래서 아래 항목은 **미측정**: 이미지 크기, 빌드 시간, compose 상태에서 e2e, 컨테이너 안 첫 인식 요청 시간, healthcheck 동작.
+- 확인한 것: `docker compose config -q` 통과 (문법·네트워크·depends_on).
+
+### Docker 없이 확인한 것 (이미지 안 동작의 대리 확인)
+| 항목 | 결과 |
+|---|---|
+| `./gradlew bootJar -x test` (의존성 캐시 있음) | 약 7초, jar 22.8MB 1개(`*-plain.jar` 없음), `BOOT-INF/classes/static/index.html`·`app.js` 포함, e2e 미포함 |
+| jar 직접 실행 + `STOCKFISH_PATH=/usr/games/stockfish` | `GET /` 200, `/api/grade` Rd8# → CORRECT |
+| `STOCKFISH_PATH=/nonexistent` | `/api/grade` 503 `ENGINE_UNAVAILABLE` "…/nonexistent" → 환경 변수가 실제로 반영됨 |
+| 인식 서버 없이 `/api/recognize` 업로드 | 503 `{"error":"RECOGNIZER_UNAVAILABLE", …}` |
+| 인식 서버 첫 요청 (uvicorn, gen_006 픽스처) | 1번째 0.31초, 2·3번째 0.28·0.34초 → 템플릿 로딩으로 첫 요청이 눈에 띄게 느리지 않음 (컨테이너 안은 미측정) |
+| application.yml 변경 후 backend 테스트 | 82개 통과·건너뜀 0 |
+
+### 로컬 확인 절차 (사용자가 할 것)
+```
+docker compose build                       # 시간 기록 (처음/캐시 있을 때)
+docker image ls chess-puzzle-backend chess-puzzle-recognizer   # 크기 기록
+docker compose up -d && docker compose ps  # 두 서비스 healthy 확인
+docker compose exec -T backend sh -c 'echo quit | stockfish'   # 첫 줄에 Stockfish 16 확인
+curl -s localhost:8001/health              # 실패해야 정상 (인식 서버는 외부 비공개)
+node frontend/e2e/recognize_flow.cjs       # 14/14 (NODE_PATH에 playwright 필요할 수 있음)
+docker compose stop recognizer             # 화면에서 이미지 업로드 → "인식 서버…" 503 RECOGNIZER_UNAVAILABLE 안내 확인
+docker compose start recognizer
+docker compose down
+```
+첫 인식 요청 시간: `docker compose restart recognizer` 뒤 화면에서 첫 업로드와 두 번째 업로드 응답 시간(브라우저 개발자 도구 Network) 비교.

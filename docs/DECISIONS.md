@@ -254,3 +254,39 @@
 - 캐슬링: 킹·룩이 처음 자리에 없으면 그 체크박스를 비활성 (FEN 오류를 미리 막음). 자동 체크는 안 함.
 - 풀이 전 검사(화면): 킹 개수, 1·8랭크 폰, chess.js FEN 검사, 차례 아닌 쪽 체크, 앙파상 칸, 둘 수 있는 수 없음. 최종 검증은 채점 API.
   인식 서버 `warnings`는 사용자가 배치를 바꾸기 전까지 그대로 보여 주고(“인식 결과: …”), 바꾼 뒤에는 화면이 현재 배치로 다시 검사.
+
+## 2026-12-07 — Docker 이미지·compose (backend/Dockerfile, recognizer/Dockerfile, docker-compose.yml)
+
+### backend 이미지: 멀티스테이지, Ubuntu noble 기반 Temurin
+- 1단계 `eclipse-temurin:21-jdk-noble`에서 `gradlew bootJar`, 2단계 `eclipse-temurin:21-jre-noble`에 jar + `apt stockfish`.
+- 멀티스테이지 이유: 실행에 JDK·Gradle·의존성 캐시가 필요 없음 → 실행 이미지에서 빼서 크기·공격면 축소. 소스 변경 시 의존성 층(`gradlew dependencies`)은 재사용.
+- 빌드 컨텍스트는 **저장소 루트**: build.gradle의 processResources가 `../frontend`를 static/으로 복사하므로, 이미지 안에도 `/src/backend`, `/src/frontend`를 같은 높이로 둔다.
+  `.dockerignore`로 .git, build 산출물, recognizer/local(책 이미지), 테스트·e2e·docs는 컨텍스트에서 제외.
+- noble(Ubuntu 24.04)을 고른 이유: apt의 stockfish가 **16** → 지금까지 테스트·검증한 엔진(개발 환경 /usr/games/stockfish 16)과 같은 버전.
+  Debian bookworm은 15.1이라 엔진 결과가 흔들릴 수 있음. alpine은 Temurin JRE·stockfish 패키지 조합이 불편해 제외.
+- 대안: 호스트에서 jar를 빌드해 COPY만 — 빌드 환경(Java 21)이 사람마다 달라져 기각. Stockfish 공식 바이너리 다운로드 — CPU 최적화 빌드 선택이 필요하고 버전 고정이 apt보다 번거로워 기각.
+- Stockfish 경로: 이미지에 `STOCKFISH_PATH=/usr/games/stockfish`. application.yml `engine.path: ${STOCKFISH_PATH:/usr/games/stockfish}` → 테스트(STOCKFISH_PATH)와 앱이 같은 변수를 씀. `ENGINE_PATH`도 Spring 규칙으로 동작.
+- 비root 사용자(app)로 실행.
+
+### Stockfish GPLv3 고지 (이미지 배포 시)
+- 지금은 이미지를 레지스트리에 올리지 않음(로컬 빌드만) → 배포 의무가 생기지 않음. 우리 코드는 Stockfish를 별도 프로세스(UCI)로 실행만 하므로 결합 저작물이 아니라고 이해 (추론, 공개 운영 전 재확인).
+- 이미지를 배포(레지스트리 push, 파일 전달)할 때 할 일:
+  1. 라이선스 원문 유지: apt 패키지가 `/usr/share/doc/stockfish/copyright`를 넣음 (지우지 않음). 이미지 LABEL `org.opencontainers.image.licenses`에도 표기.
+  2. 배포 안내문(README 또는 레지스트리 설명)에 "Stockfish (GPLv3) 포함, 버전 = 이미지 안 `dpkg -s stockfish`" 명시.
+  3. 대응 소스 제공: 이미지와 **같은 곳에** 그 버전의 소스 패키지(`apt-get source stockfish` 결과)를 함께 올린다. 남의 서버(Launchpad) 링크만 거는 것은 계속 제공된다는 보장이 없어 쓰지 않는다.
+
+### recognizer 이미지: `python:3.13-slim-bookworm`, 단일 스테이지
+- 3.13 = 테스트를 돌린 개발 환경 Python과 같음. requirements.txt(실행용)만 설치, requirements-dev(pytest 등)는 넣지 않음.
+- opencv-python-headless 휠은 GUI 라이브러리(libGL 등)가 필요 없어 apt 설치 없음 → 컴파일 단계가 없으니 멀티스테이지 이득이 없음.
+- 템플릿(app/templates/)은 app/ 안에 있어 같이 복사. 비root 사용자.
+
+### compose: 외부엔 backend 8080만
+- 네트워크 2개: `public`(backend만, 8080 공개)과 `internal`(`internal: true`, backend·recognizer). recognizer는 `ports` 없음 → 호스트·외부에서 접근 불가,
+  `internal: true`라 recognizer에서 밖으로 나가는 연결도 막힘(인식 서버는 외부 통신이 필요 없음).
+- backend `RECOGNIZER_URL=http://recognizer:8001` (compose 서비스 이름).
+- 포트: 개발 때와 같은 8080/8001 유지 → e2e·문서를 그대로 씀.
+- healthcheck: recognizer는 `GET /health`(이미지에 curl이 없어 python urllib). backend는 `GET /`(정적 index.html, 이미지에 curl 설치).
+  actuator를 추가하지 않은 이유: 의존성을 늘리지 않고, Stockfish 이상은 채점 요청에서 503 `ENGINE_UNAVAILABLE`로 드러남.
+- `depends_on: recognizer (service_healthy, required: false)`: 정상일 땐 인식 서버가 준비된 뒤 backend 시작, 인식 서버가 없어도 backend는 뜬다
+  (채점·FEN 직접 입력은 동작, 업로드만 503 `RECOGNIZER_UNAVAILABLE`).
+- `restart: unless-stopped`.
