@@ -2,6 +2,8 @@
 
 ## 진행 중 (세션 작업 일지 — 2026-12-07, 목표: 채점 흔들림 없애기, 브랜치 claude/gracious-clarke-sijioy)
 - [0 시작] 브랜치: origin/claude/inspiring-keller-7r9mfc + origin/main 병합에서 시작. 다음: 시작 전 확인(테스트·환경)
+- [1 시작 전 확인] Stockfish 19(x86-64-avx512icl), nproc 4 (Xeon 2.1GHz, 다른 무거운 프로세스 없음), backend 83 통과·건너뜀 0(첫 실행 Maven 실패→재실행), recognizer 45 통과(cv2 없어 requirements-dev 설치 후). 서버는 bootJar 후 `java -jar`로 띄움(gradle 데몬 CPU 배제)
+- [① 기준선] PIN 1회차 끝(498s, verdict 첫 수 22/60·6/60 그대로). 결과 스크래치 res/pin_before_N.json. 다음: 2·3회차 → 비교
 
 ## 사용자 판단 필요
 - 없음
