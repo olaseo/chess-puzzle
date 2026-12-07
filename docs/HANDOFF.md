@@ -1,5 +1,8 @@
 # HANDOFF — 마지막 갱신: 2026-12-07
 
+## 진행 중 (세션 작업 일지 — 2026-12-07, 목표: 채점 흔들림 없애기, 브랜치 claude/gracious-clarke-sijioy)
+- [0 시작] 브랜치: origin/claude/inspiring-keller-7r9mfc + origin/main 병합에서 시작. 다음: 시작 전 확인(테스트·환경)
+
 ## 사용자 판단 필요
 - 없음
 
