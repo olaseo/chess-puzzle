@@ -107,3 +107,19 @@ def test_cell_pitch_from_neighbour_spacing():
     assert _cell_pitch(cells) == 30.0
     # 이웃이 없으면(흩어진 후보) 재지 않음 (구멍 + 3 후보만 쓴다)
     assert _cell_pitch([(0, 0, 20.0), (200, 0, 20.0), (0, 300, 20.0)]) is None
+
+
+def test_small_boards_on_a_page_are_found():
+    """축소한 책 페이지(칸 9~10px, 판 약 75px): 윤곽선 판 후보의 최소 변이 96px이면 후보가 없어 판을 놓쳤다
+    (0.5배 12판 페이지 4/12). 64px(체크무늬 점수가 재는 최소 크기)까지 후보로 쓴다."""
+    from app.recognize import find_boards
+    boards = [synth_board(f, cell=24) for f in FENS]
+    page = np.full((boards[0].shape[0] + 40, sum(b.shape[1] for b in boards) + 80, 3), 255, np.uint8)
+    x = 20
+    for b in boards:
+        page[20:20 + b.shape[0], x:x + b.shape[1]] = b
+        x += b.shape[1] + 20
+    small = cv2.resize(page, None, fx=0.4, fy=0.4, interpolation=cv2.INTER_AREA)  # 판 약 77px
+    found = find_boards(small)
+    assert len(found) == 3
+    assert all(74 <= s <= 80 for _, _, s in found)
