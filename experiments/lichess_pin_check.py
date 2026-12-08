@@ -61,10 +61,13 @@ def grade(fen, move):
     body = {"fen": fen, "move": move, "theme": "PIN"}
     req = urllib.request.Request("http://localhost:8080/api/grade", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
+    t = time.time()
     try:
-        return json.load(urllib.request.urlopen(req, timeout=30))
+        r = json.load(urllib.request.urlopen(req, timeout=30))
     except urllib.error.HTTPError as e:
-        return {"error": e.code, "body": e.read().decode()}
+        r = {"error": e.code, "body": e.read().decode()}
+    r["_ms"] = round((time.time() - t) * 1000)
+    return r
 
 def check(p):
     moves = p["Moves"].split()
@@ -80,6 +83,10 @@ def check(p):
             "fen": fen, "move": moves[k],
             "verdict": r.get("verdict"), "goal": r.get("goal"), "themesFound": r.get("themesFound"),
             "error": r.get("error"),
+            # 흔들림 비교용 (experiments/grading_stability_check.py)
+            "acceptedMoves": r.get("acceptedMoves"), "bestMove": r.get("bestMove"),
+            "materialGain": r.get("materialGain"), "bestMaterialGain": r.get("bestMaterialGain"),
+            "playedEval": r.get("playedEval"), "bestEval": r.get("bestEval"), "ms": r["_ms"],
             "py_new_pin": sorted(t for _, _, t in new),           # 이 수가 새로 만든 핀 종류
             "py_abs_after": any(t == "abs" for _, _, t in after_pins),  # 둔 뒤 절대 핀 존재(이미 있던 것 포함)
         })

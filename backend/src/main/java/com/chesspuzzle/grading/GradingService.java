@@ -55,6 +55,7 @@ public class GradingService {
         }
         EngineProperties props = pool.properties();
         long time = props.analysisTimeMs();
+        long nodes = props.analysisNodes();
 
         return pool.withEngine(engine -> {
             List<String> legal = engine.legalMoves(fen, List.of());
@@ -64,11 +65,11 @@ public class GradingService {
             if (!legal.contains(move)) {
                 throw new InvalidMoveException("불법 수입니다: " + move);
             }
-            Analysis rootAnalysis = engine.analyse(fen, List.of(), props.multiPv(), time);
+            Analysis rootAnalysis = engine.analyse(fen, List.of(), props.multiPv(), time, nodes);
             if (rootAnalysis.best() == null) throw new EngineUnavailableException("엔진 분석 결과가 없습니다");
 
             boolean noReply = engine.legalMoves(fen, List.of(move)).isEmpty();
-            Analysis afterAnalysis = noReply ? null : engine.analyse(fen, List.of(move), 1, time);
+            Analysis afterAnalysis = noReply ? null : engine.analyse(fen, List.of(move), 1, time, nodes);
             if (!noReply && afterAnalysis.best() == null) throw new EngineUnavailableException("엔진 분석 결과가 없습니다");
 
             // feedback 문장의 수 표기(SAN): 구분 표기는 루트 합법수, 메이트(#)는 둔 뒤 응수 합법수 유무로 판단

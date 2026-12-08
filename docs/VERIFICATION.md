@@ -416,3 +416,169 @@ curl -s -X POST http://localhost:8080/api/grade -H 'content-type: application/js
 | image.png (1판) | 0.83 / 0.89 s | 1.11 / 1.06 s | 0.94 / 1.00 s |
 | 사이트 렌더 60장 평균 | 724 / 653 ms | 956 / 864 ms | 842 / 789 ms |
 - 사이트 캡쳐: 변경 전 평균 689ms 대비 속도 조건 전 +32% → 최종 **+18%**. 남은 차이는 ③ 최소 변 64(약 +65ms로 앞서 측정)와 작은 칸 판의 간격 후보
+
+## 2026-12-07 — 채점 흔들림 (같은 포지션·같은 수 → 같은 채점 결과?)
+
+### 시작 전 확인 (새 컨테이너, 환경 chess-puzzle)
+- Stockfish 19 (`/usr/games/stockfish compiler` → x86-64-avx512icl), `nproc` 4 (Intel Xeon 2.1GHz), 메모리 15GB, 다른 무거운 프로세스 없음
+- backend 83개 통과·건너뜀 0 (첫 실행은 Maven 내려받기 실패 → 재실행), recognizer 45개 통과 (cv2가 없어 `pip install -r requirements-dev.txt` 후)
+- 측정용 서버는 `./gradlew bootJar` 후 `java -jar`로 실행 (bootRun과 같은 앱, gradle 데몬 CPU를 측정에서 뺌). 측정은 한 번에 하나만
+
+### ① 기준선 (변경 전 코드 `go movetime 1000`) — PIN 표본 282수 × 3회
+`python3 experiments/lichess_pin_check.py ...` 3회 → `python3 experiments/grading_stability_check.py r1.json r2.json r3.json`
+
+| 회차 | verdict | goal (BEST / MATE / WIN_MATERIAL) | 응답 평균 / 최대 |
+|---|---|---|---|
+| 1 | CORRECT 55, ACCEPTED 227 | 27 / 71 / 184 | 1766 / 2022 ms |
+| 2 | CORRECT 55, ACCEPTED 227 | 22 / 71 / 189 | 1766 / 2021 ms |
+| 3 | CORRECT 55, ACCEPTED 227 | 25 / 71 / 186 | 1766 / 2044 ms |
+
+- 짝별 불일치 (goal / verdict / acceptedMoves): 1↔2 5/0/6, 1↔3 2/0/5, 2↔3 3/0/8
+- 3회 중 한 번이라도 다른 수: **goal 5, verdict 0, acceptedMoves(집합) 9, 셋 중 하나라도 14 / 282**. bestMove는 0 (최선수는 안 흔들림), 최선 득실(bestMaterialGain) 28
+  - goal: 5AVeW#2, 5xf1F#1, 1T4MF#2, 2m6ow#1, 5g684#3 — 모두 BEST ↔ WIN_MATERIAL (MATE는 안 흔들림)
+  - acceptedMoves: 1jSGA#2, 2GWTk#2, 5Sg0O#1, 12vq2#1, 2qK80#1, 38tWS#2, 38tWS#3, 3WYbj#2, 5gAQl#2 — 후보 2~5순위 수가 들고 남
+
+### ① 기준선 — 메이트·경계 (변경 전 코드, 1회)
+- 메이트 `lichess_mate_check.py`: 정답 흐름 **44/44 매 수 CORRECT** → 메이트 (내 수 161, 갈라짐 2: 0Gayy 3수째·0Ngid 1수째), 정답 아닌 첫 수 **44/44 기대 일치**(전부 WRONG), 응답 최대 2.02s
+- 경계 `lichess_boundary_check.py`: "느리지만 메이트" 후보 **0개** (지난번과 같음 → 이 표본으로는 경계를 실제로 시험하지 못함).
+  그래서 4~6수 메이트 9포지션의 경계 검사 `experiments/long_mate_boundary.py`를 새로 만들어 함께 잼 (아래)
+- 4~6수 메이트 경계 `long_mate_boundary.py` (9포지션 × MultiPV 8 후보 72수, 기대 = 둔 뒤 10초 분석 메이트 길이, 수마다 3회 채점):
+  **72/72 기대 일치** (기대 OK 13, 기대 WRONG 59 — 그중 N+1수 메이트가 다수라 경계에 민감). 응답 최대 2.02s
+
+### ① 직접 측정: 흔들림 원인 (서버 없이 `experiments/engine_determinism_probe.py`, 서버와 같은 설정 Threads 1·Hash 16·MultiPV 5·매번 ucinewgame)
+| 조건 | 포지션 × 반복 | nodes 최소 / 중앙 / 최대 | goal 흔들린 포지션 | 최선 득실 흔들림 | 최선수 흔들림 | 후보 5개 집합 흔들림 | 최선 PV 흔들림 |
+|---|---|---|---|---|---|---|---|
+| `go movetime 1000`, 흔들린 14포지션 | 14 × 10 | 706,864 / 937,562 / 1,482,140 | 4 | 6 | 0 | 10 | 8 |
+| `go movetime 1000`, 표본 29포지션(10개마다 하나) | 29 × 5 | 585,607 / 941,370 / 1,986,476 | 0 | 2 | 0 | 13 | — |
+- 같은 포지션도 1초에 탐색하는 노드 수가 실행마다 ±30% 다르고 depth가 1~3 차이 → 최선 PV가 달라짐 → PV를 12반수 따라가 세는 득실이 크게 바뀜
+  (2m6ow#1: 0 ↔ +4, 1T4MF#2: +1 ↔ +5, 5xf1F#1·5AVeW#2: −1 ↔ +2) → goal BEST ↔ WIN_MATERIAL. 후보 2~5순위가 바뀌어 acceptedMoves가 바뀜
+- **결론(확인): 흔들림의 원인은 시간 기준 탐색.** 득실 계산 규칙(짝수 맞추기·12반수 자르기)은 PV가 같으면 같은 값을 내므로 원인이 아니라 증폭기
+  (PV 끝 몇 수의 차이가 득실 2 경계를 넘김). 최선수(bestMove)는 두 측정 모두 흔들리지 않음
+- 이 컨테이너 1초 nodes 분포(29포지션 × 5 = 145회): 최소 585,607, 5% 700,748, 10% 728,709, 25% 838,537, 중앙 941,370, 75% 1,060,866, 최대 1,986,476
+
+### ② 노드 한도 시험 (직접 측정, `go nodes N movetime 1000`)
+| N | 포지션 × 반복 | N에 먼저 닿음 | 반복 사이 흔들림 (goal·득실·최선수·후보 집합·PV) | 분석 1회 걸린 시간 중앙 / 최대 |
+|---|---|---|---|---|
+| 700,000 | 흔들린 14 × 5 | 68/70 | 후보 집합 1포지션(2GWTk#2 — 1초에 먼저 닿은 회차) | 781 / 1000 ms |
+| 500,000 | 흔들린 14 × 5 | 70/70 | **0** | 511 / 792 ms |
+| 500,000 | 표본 29 × 3 | 87/87 | **0** | 560 / 810 ms |
+| 300,000 | 흔들린 14 × 5 | 70/70 | **0** | 322 / 436 ms |
+| 300,000 | 표본 29 × 3 | 87/87 | **0** | 335 / 492 ms |
+- N에 먼저 닿으면 반복 결과가 완전히 같음(단일 스레드라 탐색이 결정적). 1초에 먼저 닿으면 다시 흔들림 (700k에서 실제로 봄)
+- 1초 탐색 대비 depth 감소 (표본 29): 500k 대개 0~3 (최대 6), 300k 대개 1~3 (최대 7, 끝내기처럼 nps가 높은 포지션)
+- 표본 29포지션 goal(1초 5회 다수결 vs N): 500k 1포지션 다름(4pSv6#3 BEST → WIN_MATERIAL), 300k 0
+
+### ② 서버 측정: N = 500,000 (`engine.analysis-nodes: 500000`, `go nodes 500000 movetime 1000`)
+- backend 테스트 84개(+ goCommand 단위 테스트) 통과·건너뜀 0 (1회, 5회 반복은 아래)
+- PIN 표본 282수 × 3회:
+
+| 회차 | verdict | goal (BEST / MATE / WIN_MATERIAL) | 응답 평균 / 최대 |
+|---|---|---|---|
+| 1 | CORRECT 55, ACCEPTED 227 | 27 / 70 / 185 | 977 / 1648 ms |
+| 2 | CORRECT 55, ACCEPTED 227 | 27 / 70 / 185 | 955 / 1789 ms |
+| 3 | CORRECT 55, ACCEPTED 227 | 27 / 70 / 185 | 946 / 1644 ms |
+- 짝별 불일치 (goal / verdict / acceptedMoves): 1↔2 **0/0/0**, 1↔3 **0/0/0**, 2↔3 **0/0/0**. 3회 중 한 번이라도 다른 수 **0 / 282** (기준선 14). bestMaterialGain도 0 (기준선 28)
+- 기준선(1초 3회 다수결) 대비: **verdict 바뀐 수 0**. goal 15수 다름 (BEST→WIN_MATERIAL 6, WIN_MATERIAL→BEST 8, MATE→WIN_MATERIAL 1),
+  acceptedMoves 14수 다름 (후보 2~5순위 수가 들고 남). goal이 바뀐 15수 중 5수(5xf1F#1·1T4MF#2·2m6ow#1, 40UGs·5AVeW 퍼즐)는 기준선에서도 회차마다 흔들리거나 16↔19 비교에서 바뀐 포지션
+  - MATE→WIN_MATERIAL: 3RMNr#2 f6g6 (Rxg6, 퀸을 얻음). 1초는 최선 M14, 500k는 +11.18 (둔 뒤는 M15) → 긴 메이트를 못 봄. verdict는 ACCEPTED 그대로. 16↔19 비교에서도 바뀌었던 포지션
+- 메이트 `lichess_mate_check.py`: 정답 흐름 **44/44 매 수 CORRECT**, 정답 아닌 첫 수 **44/44 기대 일치**(전부 WRONG), 응답 최대 **1.07s** (기준선 2.02s).
+  갈라짐 3 (기준선 2 + 0TDcA 1수째: 상대 응수 Kh8 / Lichess Kf8 — 같은 길이 메이트, 이후 매 수 CORRECT)
+- 경계 `lichess_boundary_check.py`: "느리지만 메이트" 후보 0개 (기준선과 같음)
+- 4~6수 메이트 경계 `long_mate_boundary.py`: **72/72 기대 일치** (기대 OK 13, WRONG 59), 기준선과 판정·평가값(M 값) 다른 수 0.
+  같은 수 3회 채점의 평가값이 모두 같은 수 **72/72** (기준선 65/72 — T5·T6의 비메이트 수 평가값이 흔들렸음). 응답 최대 1015 ms
+
+### ② 서버 측정: N = 300,000 (비교용 — 느린 기기 여유를 더 둔 값)
+- PIN 표본 282수 × 3회: verdict 3회 모두 CORRECT 55·ACCEPTED 227, goal BEST 29 / MATE 70 / WIN_MATERIAL 183, 응답 평균 549~568 ms·최대 933~972 ms
+- 짝별 불일치 **0/0/0** (세 짝 모두), 한 번이라도 다른 수 **0 / 282**
+- 기준선 대비: verdict 바뀐 수 **0**, goal 17수 다름 (3RMNr#2 MATE→WIN_MATERIAL 포함, 500k와 겹치는 것 12수), acceptedMoves 19수 다름 (500k는 15·14)
+- `experiments/node_limit_check.sh` (사용자 기기 확인용, sh·Stockfish만 필요): 이 컨테이너에서 500k·300k 모두 8/8 N 먼저 (500k 분석 시간 181~794 ms)
+- 메이트 `lichess_mate_check.py`: 44/44 매 수 CORRECT, 정답 아닌 첫 수 44/44 기대 일치, 응답 최대 0.66s (갈라짐 3, 500k와 같음)
+- 4~6수 메이트 경계 `long_mate_boundary.py`: **71/72 — 기대와 다른 판정 1개 → 300k 기각**
+  - Q5 `8/8/8/8/7k/8/7K/3Q4 w` Qg1 (실제 M5, 최선수, mateIn 5): 기대 OK인데 서버 **WRONG** (+8.61, 3회 모두). 둔 뒤 분석이 300k 노드로 M5를 못 찾음
+- 원인 확인 (직접 측정, 기대 OK 13수의 둔 뒤 포지션을 노드 수별로 분석해 "mateIn 이내 메이트"를 찾는지):
+  - 서버는 요청 처음에만 `ucinewgame`하고 루트 분석(MultiPV 5) 해시를 둔 뒤 분석(MultiPV 1)에 그대로 쓴다 → 이 순서를 그대로 재현해야 서버와 같은 결과가 나옴
+    (둔 뒤 포지션만 따로 분석하면 Q5 Qg1은 10만 노드에서도 찾음)
+  - 서버 순서로: Q5 Qg1은 **35만 노드 이상**에서만 찾음(10만~30만 못 찾음), Q6 Kf4는 20만 이상, 나머지 11수는 10만부터 찾음
+  - → 이 표본에서 가장 빠듯한 수의 필요 노드 35만, **500k 여유 약 1.4배**. 300k는 이 경계 아래
+
+### 채택 N = 500,000 추가 확인
+- 서버 재시작 후 application.yml 기본값(설정 덮어쓰기 없이)으로 PIN 4회차: 1~3회차와 **짝별 불일치 0** (goal·verdict·acceptedMoves), 응답 평균 892 ms·최대 1437 ms
+- 동시 실행 (PIN 검사 2개를 한꺼번에 → 풀의 엔진 2개가 같이 분석): 두 결과 모두 1회차와 **불일치 0**, 응답 평균 912·898 ms, 최대 1581·1460 ms
+- backend `./gradlew test --rerun-tasks` **5회 모두 84개 통과·실패 0·건너뜀 0** (83 + goCommand 단위 테스트. StockfishGradingTest도 500k로)
+
+### 변경 전 → 후 요약 (이 컨테이너, 4코어)
+| 항목 | 변경 전 `go movetime 1000` | 변경 후 `go nodes 500000 movetime 1000` |
+|---|---|---|
+| PIN 282수 3회: 한 번이라도 다른 수 (goal / verdict / acceptedMoves) | 5 / 0 / 9 (합 14) | **0 / 0 / 0** (재시작·동시 실행 포함 6회) |
+| PIN verdict 분포 | CORRECT 55, ACCEPTED 227 | 같음 (수마다 비교해 바뀐 수 0) |
+| PIN goal (BEST / MATE / WIN_MATERIAL) | 22~27 / 71 / 184~189 | 27 / 70 / 185 (1초 다수결과 다른 수 15) |
+| 메이트 정답 흐름 / 정답 아닌 첫 수 | 44/44 / 44/44 | 44/44 / 44/44 |
+| 경계 (Lichess, 느린 메이트 후보) | 0개 | 0개 |
+| 4~6수 메이트 경계 72수 | 72/72 (3회 평가값 같은 수 65) | 72/72 (72) |
+| 응답 시간 PIN 평균 / 최대 | 1766 / 2044 ms | 892~977 / 1437~1789 ms |
+| 응답 최대 (메이트 / 긴 메이트 경계) | 2.02 / 2.02 s | 1.07 / 1.02 s |
+| 분석 1회 최대 (직접 측정) | 1000 ms (항상 1초를 다 씀) | 810 ms |
+| backend 테스트 | 83 통과 | 84 통과 × 5회, 건너뜀 0 |
+
+### 사용자 PC(Windows Docker)에서 확인할 것 — 이 기기에서도 50만 노드가 1초보다 먼저 닿는지
+```bash
+docker compose up -d --build
+docker compose cp experiments/node_limit_check.sh backend:/tmp/node_limit_check.sh
+docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell에는 < 입력 돌리기가 없어 파일을 컨테이너에 복사해 실행
+```
+- 마지막 줄이 `N=500000: N에 먼저 닿음 8/8`이면 이 기기에서도 채점이 실행마다 같음. `1초 먼저 (!)` 줄이 있으면 그 포지션류는 이 기기에서 여전히 흔들릴 수 있음
+  (time 값이 1000 근처) → 결과와 함께 알려 주면 N을 다시 정함 (HANDOFF 질문)
+- 이 컨테이너 결과: 8/8, time 181~794 ms
+- **사용자 PC 결과 (2026-12-08, 새 Windows PC, Docker Desktop, 작업 브랜치 claude/gracious-clarke-sijioy 빌드, 사용자 보고)**: **8/8 N 먼저**, time **140~513 ms**
+  (같은 포지션 클라우드 181~794 ms → 이 PC가 약 1.4~1.6배 빠름, 1초까지 여유 약 2배).
+  포지션별 최종 nodes가 클라우드와 **8개 모두 정확히 같음** (500483, 500469, 500464, 500351, 500154, 500280, 500203, 500811)
+  → 두 기기의 탐색이 같은 경로를 밟았다는 근거 (추론: 같은 바이너리·같은 설정이면 기기와 무관하게 같은 채점 결과. 채점 응답 자체를 두 기기에서 비교하지는 않음).
+  CPU 모델·`stockfish compiler`가 고른 경로는 보고에 없음(미확인)
+
+## 2026-12-08 — Docker 이미지 상대 e2e (사용자 Windows PC)
+- 새 Windows PC, Docker Desktop, 작업 브랜치 claude/gracious-clarke-sijioy를 `docker compose up -d --build`로 빌드·실행 (빌드 약 49초, recognizer healthy)
+- `node frontend/e2e/recognize_flow.cjs http://localhost:18080/` → **14/14 PASS** (사용자 보고). 배포용 이미지에서 메인 흐름(업로드 → 인식 → 확인/수정 → 채점) 자동 확인은 처음
+- 방법 (PowerShell): Playwright는 저장소 밖 `~\e2e-tools`에 설치 (`npm.cmd install playwright`, `npx.cmd playwright install chromium` — 실행 정책이 npm.ps1을 막아서 .cmd 사용),
+  `$env:NODE_PATH="$HOME\e2e-tools\node_modules"` 후 `node "$HOME\chess-puzzle\frontend\e2e\recognize_flow.cjs" http://localhost:18080/` (PowerShell은 node 인자의 `~`를 바꾸지 않음 → `$HOME`)
+
+## 2026-12-08 — Stockfish 19 파일 sha256: GitHub 릴리스 asset digest와 대조 (사용자 브라우저)
+- sf_19 릴리스 페이지 `stockfish-linux-x86-64-universal.tar.gz` digest `sha256:9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f`
+  = 고정값(DECISIONS "Stockfish 버전 고정", Dockerfile·setup script) **일치** (문자열 비교로 확인)
+- arm64-universal: 사용자가 처음 페이지에서 읽은 값(`47c34963…`)은 고정값과 달랐으나, 사용자 PC에서 같은 다운로드 주소로 받아 `Get-FileHash` → **`fe26cfd1…` = 고정값 일치** (사용자 보고, 2026-12-08)
+  → 페이지에서 다른 asset 줄의 값을 읽은 것으로 판단. 클라우드 재다운로드도 `fe26cfd1…2bac01`(같은 날). 사용자 PC 직접 다운로드는 프록시를 거치지 않으므로 클라우드 다운로드와 독립적인 확인
+
+## 2026-12-08 — 실제 브라우저 확인 (사용자 Windows PC, Docker 이미지)
+- Edge: http://localhost:18080/ 에서 동작 (사용자 보고 "됐어" — 파일 업로드·붙여넣기 각각의 세부는 보고에 없음)
+- 아이폰 + Safari (같은 Wi-Fi, http://PC주소:18080/): **접속·화면 캡쳐 이미지 인식 양호** (사용자 보고)
+  - **카메라로 찍은 사진은 인식이 잘 안 됨** (사용자 보고, 사진 표본은 아직 받지 못함)
+    → 코드상 원인(확인): 판 찾기가 판을 "축에 맞춘 정사각형(x, y, 크기)"으로만 찾고 `_warp_board`도 확대·이동만 함(회전·원근 보정 없음).
+    화면 캡쳐·스캔은 판이 정사각형으로 찍히지만, 사진은 기울기·원근으로 사다리꼴이 되어 칸 격자가 어긋남. 조명·그림자·흐림도 추가 요인일 것(추정, 미측정)
+  - EXIF 회전: OpenCV 5.1 `imdecode(IMREAD_COLOR)`는 EXIF 방향을 적용함(기본 동작) → 세로·가로 회전 자체는 원인 아닐 것(추정, 아이폰 사진으로 미확인)
+  - **"분석 퀄리티가 이상함"** → 사례 받음: 실제로는 **인식 문제**. 아래 "체스 앱 스크린샷 인식 실패"
+
+## 2026-12-08 — 체스 앱 스크린샷 인식 실패 (사용자 아이폰 사례 1장, 저장소 미포함)
+- 입력: 아이폰 체스 앱 Game Review 화면 스크린샷 (924×2000 webp, 흑 시점, 초록 판, cburnett이 아닌 기물 세트, 코치 말풍선·평가 막대·칸 강조·"!!" 표시 포함)
+- 정답 배치 (사용자 원본 화면에서 읽음): `4r3/2p2kpp/p4n2/3P4/2Pq1B2/3b4/1P4PP/3R1Q1K` (기물 18개)
+- 결과 (사용자 화면 = 클라우드 재현 동일): `4r3/5k1p/p7/8/8/3b4/1P5P/8`, flipped=true, 판 (0, 646, 924) — **기물 18개 중 7개만**, 흰 킹·퀸·룩·비숍 등 11개 놓침 ("흰 킹 0개" 경고는 정상 표시)
+- 원인 (확인):
+  - 판 찾기·방향 추정·칸 격자는 정확 (펼친 판 이미지를 눈으로 확인: 격자선이 칸 경계와 일치)
+  - 기물 분류가 cburnett 템플릿 비교뿐이라 다른 기물 세트에서 실패: 놓친 칸 대부분이 "빈 칸 오차"(11~31)가 "가장 가까운 cburnett 기물 오차"(21~33)보다 작아 빈 칸으로 판정.
+    정답 기물의 템플릿 오차가 가장 작은 경우도 드묾 (h1 K 43.4인데 P 30.7이 최소 등 → 종류도 틀림)
+  - 빈 칸 vs 기물 있는 칸은 분리됨: 빈 칸의 "빈 칸 오차"는 모두 8 미만(강조 칸 포함), 기물 칸은 11 이상 → 점유 판정만은 문턱값으로 가능해 보임 (표본 1장, 추정)
+- 결론: 1차 설계 범위("cburnett 기물만")의 한계. 화면 캡쳐 경로가 Lichess 기본(cburnett) 외 앱·기물 세트에서 동작하지 않음
+
+## 2026-12-08 — 메이트 퍼즐 길이 분포 (Lichess 퍼즐 DB 전체, CC0, 2026-12-01판)
+`database.lichess.org/lichess_db_puzzle.csv.zst` 전체 6,217,718개 중 `mate` 테마 1,976,781개. N = 정답 수순의 내 수 개수 (Lichess `mateIn5` 태그는 5수 이상 전부라 수순 길이로 다시 셈)
+
+| N | 퍼즐 수 | 레이팅 25% / 중앙 / 75% |
+|---|---|---|
+| 1 | 917,786 | 696 / 905 / 1119 |
+| 2 | 823,002 | 855 / 1081 / 1346 |
+| 3 | 200,356 | 1076 / 1324 / 1645 |
+| 4 | 29,342 | 1435 / 1702 / 2003 |
+| 5 | 4,769 | 1697 / 1992 / 2264 |
+| 6 | 1,087 | 1898 / 2170 / 2394 |
+| 7~11 | 439 | 중앙 2317~2556 |
+- 누적: 3수 이하 98.20% (플레이 수 기준 93.75%), **4수 이하 99.68% (플레이 98.60%)**, 5수 이하 99.92%
+- 레이팅 구간별 4수 이하 비율: ~1200 100.0%, 1200~1500 99.8%, 1500~1800 99.4%, 1800~2100 97.7%, 2100~ 87.2%
+- 재현: 위 파일을 받아 Themes에 `mate`가 있는 행의 `len(Moves)//2`별로 집계 (스크립트는 일회성이라 저장소에 넣지 않음, 이 절의 정의로 다시 만들 수 있음)

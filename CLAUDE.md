@@ -22,7 +22,7 @@
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
 - 인식 서버: `cd recognizer && pip install -r requirements-dev.txt && python3 -m uvicorn app.main:app --port 8001`, 테스트 `python3 -m pytest -q`
 - 인식 정확도 검증: experiments/recognizer_check.py (저장소 루트 정적 서버 8765 + node playwright 필요)
-- 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간)
+- 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간 상한·노드 한도)
 - Stockfish: **19 고정** (공식 릴리스 sf_19 universal, sha256 고정) → /usr/games/stockfish 링크, 다른 경로는 STOCKFISH_PATH.
   설치는 클라우드 환경 setup script·backend/Dockerfile과 같은 절차 (docs/DECISIONS.md "Stockfish 버전 고정"). apt 판은 16이라 EngineVersionTest 실패
 
@@ -31,7 +31,7 @@
 - 판정은 두 축: 결과(Stockfish: 메이트 유지·기물 득실) + 패턴(규칙 기반 전술 감지: 포크·핀 등)
 - 결과는 정답(CORRECT) / 인정(ACCEPTED) / 오답(WRONG) 3단계
 - 인식 결과는 항상 사용자가 확인/수정한 뒤 시작 (차례·캐슬링·앙파상은 사용자 입력)
-- Stockfish 분석 시간에 상한을 둔다 (기본 1초)
+- Stockfish 분석 시간에 상한을 둔다 (기본 1초). 분석량은 노드 한도(기본 50만)로 고정해 같은 요청은 같은 결과 — 노드 한도를 바꾸면 experiments/node_limit_check.sh·long_mate_boundary.py로 확인
 - 합법수·메이트 판정은 Stockfish(`go perft 1`)에 맡긴다. 체스 규칙을 Java로 다시 구현하지 않는다
 - 엔진 결과는 실행마다 흔들린다: 엔진 관련 변경 후에는 Stockfish 테스트를 여러 번 돌려 확인한다
 - Stockfish 버전을 바꿀 때는 세 곳(클라우드 setup script·backend/Dockerfile·EngineVersionTest)을 함께, setup script 변경은 사용자 승인 후
