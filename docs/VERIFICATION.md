@@ -843,3 +843,15 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 | HANGING_PIECE | **200/200** | 17 (CORRECT 17) | 1 | 144 · 14 · 42 | 42/42 |
 - 이후 수 WRONG **0**. 서버 응수가 Lichess와 갈라진 것 1개: 5DdGr(mateIn 3) — Lichess Kf7 대신 서버 Qf8(막기) → 엔진 수 exf8=Q# CORRECT
 - 2회차: 5개 theme 모두 1회차와 **수별 차이 0**(수·verdict·goal·mateIn·응수·감지 전술 비교, 1,000퍼즐)
+
+### ⑥ 걸러진 퍼즐 유형 (experiments/build_theme_puzzles.py rejects, theme마다 탈락 퍼즐 40개 seed 고정, Lichess 수순의 내 수마다 theme으로 채점)
+| theme | 탈락 | 표본 40개: 그 전술이 처음 감지된 내 수 | 첫 수에 대신 감지된 전술 |
+|---|---|---|---|
+| FORK | 149 | 2번째 30 · 3번째 6 · 4번째 3 · 7번째 1 · 끝까지 없음 0 | PIN 9, HANGING_PIECE 3, DISCOVERED_ATTACK 2 |
+| PIN | 374 | 2번째 14 · 3번째 1 · 4번째 1 · **없음 24** | FORK 6, SKEWER 3, DISCOVERED_ATTACK 1 |
+| SKEWER | 348 | 2번째 22 · 3번째 10 · 4번째 2 · 5번째 2 · 없음 4 | FORK 4, PIN 2, HANGING_PIECE 2, DISCOVERED_ATTACK 1 |
+| DISCOVERED_ATTACK | 203 | 2번째 13 · 3번째 6 · 4번째 1 · 5번째 1 · **없음 19** | PIN 8, FORK 4 |
+- 직접 본 예(끝까지 감지 없음): PIN 4QTJe(Bc4 — Qb3가 이미 걸던 퀸 f7→킹 g8 핀을 비숍이 이어받음: **이미 있던 핀 이용**), PIN 11HiX(Ne5 — Bb5가 이미 묶은 Nd7을 공격: 이미 있던 핀 이용),
+  SKEWER 5v5Op(Bf3 — 비숍 g4 뒤가 **폰** h5, 앞뒤 비숍 대 비숍), DISCOVERED_ATTACK 27nnF(Nd7+로 열린 룩 e1의 목표가 **보호받는 같은 값 룩** e8 → 가치 있는 목표 아님, 디플렉션으로 이김)
+- 해석: 탈락의 대부분은 전술이 **준비 수(희생·체크·교환) 뒤**에 나오는 퍼즐(FORK 40/40, SKEWER 36/40). PIN·DISCOVERED_ATTACK은 절반가량이 **우리 정의 밖**(이미 있는 핀 이용, 폰·보호받는 같은 값 목표) — 지난 세션 정의 결정과 같은 경계
+- 결과: 넣은 퍼즐은 "첫 수에 전술이 바로 보이는" 쪽으로 치우침 — 특히 고레이팅 구간(통과율 21~42%). 짧은 퍼즐 비율(FORK 통과 short 128/200 vs 탈락 short 1/149)
