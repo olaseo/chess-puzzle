@@ -3,6 +3,7 @@
 ## 진행 중 (세션 작업 일지, 2026-12-08 전술 감지 확장)
 - [0 시작] 브랜치 claude/pensive-euler-1nt0ii (main 10238f6 위, sleepy-tesla는 main과 같음). 다음: 시작 전 확인
 - [1 시작 전 확인] Stockfish 19, backend 84개 통과·건너뜀 0. 기준선 lichess_pin_check: pin 첫 수 22/60, 대조군 6/60, 서버≠Python 0 (지난 기록과 같음, /home/user/results/pin_baseline.json). 표본 추출 스크립트 experiments/lichess_theme_check.py가 lichess_pin_sample.json을 똑같이 재추출함 → skewer·discoveredAttack·hangingPiece 표본 experiments/data/. 다음: SKEWER 검증
+- [2 SKEWER 끝] 정의 DECISIONS, SUPPORTED에 추가. Lichess skewer 첫 수 36/60(놓침 24 = 이후 수 23 + 뒤 폰 1), 대조군 첫 수 3/60, 서버≠Python 0, 2회 같음, PIN 기준선 변화 0. 테스트 93개. 결과 /home/user/results/skewer_v1*.json. 다음: DISCOVERED_ATTACK
 
 ## 사용자 판단 필요
 4. (선택) ●를 판 위·왼쪽·1랭크 옆에 찍는 다른 책이 있으면 이미지 한 장 — 지금은 오른쪽 8랭크 옆만 읽음

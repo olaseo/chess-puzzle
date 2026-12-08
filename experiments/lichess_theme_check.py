@@ -13,6 +13,10 @@
    - FEN은 상대 첫 수(Moves[0]) 전 포지션. 내 수 = Moves[1], Moves[3], ... 각 수를 theme=THEME로 채점
    - 서버 themesFound와 아래 Python 독립 계산(같은 정의, 진단 전용)을 비교하고, 놓침 분류용 보조 정보를 남긴다
    - 표본 JSON은 {"theme"|"pin": [...], "control": [...]} (lichess_pin_sample.json도 그대로 읽음)
+3) 놓침·오탐 목록 (분류용, Stockfish만 필요)
+   python3 experiments/lichess_theme_check.py misses <결과.json> <표본.json>
+   - 태그 그룹에서 첫 수에 감지 안 된 퍼즐과 대조군에서 감지된 퍼즐을 수별 진단과 함께 출력
+   - SKEWER는 Lichess cook.py `skewer`의 기하 부분(상대가 줄에서 비킨 뒤 내가 뒤 기물을 잡는 수)도 함께 출력
 
 Python 독립 계산은 TacticDetector.java를 옮긴 것이 아니라 docs/DECISIONS.md 정의를 따로 구현한 것.
 python-chess(GPL)는 쓰지 않는다: 보드 상태는 Stockfish `d`로 FEN을 받아오고, 공격 칸만 여기서 계산.
@@ -197,6 +201,51 @@ def summarize(out):
         print(f"[{group}] n={len(res)} 수 {nsteps} 첫 수 {theme} {first}, 이후 수에서 처음 {later}, 서버 오류 {errs}, "
               f"서버≠Python {len(mism)} {mism[:5]}, 첫 수 verdict {v}")
 
+# ---------------------------------------------------------------- 놓침 분류
+
+KV = {"p": 1, "n": 3, "b": 3, "r": 5, "q": 9, "k": 99}
+
+def between(a, b):
+    if not (a[0] == b[0] or a[1] == b[1] or abs(a[0] - b[0]) == abs(a[1] - b[1])): return set()
+    df = (b[0] > a[0]) - (b[0] < a[0]); dr = (b[1] > a[1]) - (b[1] < a[1])
+    out, x, y = set(), a[0] + df, a[1] + dr
+    while (x, y) != b: out.add((x, y)); x += df; y += dr
+    return out
+
+def lichess_skewer_events(p):
+    """cook.py skewer의 기하 조건(나쁜 자리·메이트 검사 제외): [(내 몇 번째 수, 비킨 앞 칸, 잡힌 뒤 칸)]."""
+    mv, out = p["Moves"].split(), []
+    for k in range(3, len(mv), 2):
+        sq = placement(fen_after(p["FEN"], mv[:k]))
+        f, t = parse(mv[k]); cap = sq.get(t)
+        if not cap or sq[f].lower() not in "brq": continue
+        of, ot = parse(mv[k - 1])
+        if ot == t or of not in between(f, t): continue
+        if KV[sq[ot].lower()] > KV[cap.lower()]: out.append(((k + 1) // 2, sqname(of), sqname(t)))
+    return out
+
+def misses(res_path, sample_path):
+    global SF
+    SF = subprocess.Popen([os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    send("uci")
+    res, sample = json.load(open(res_path)), json.load(open(sample_path))
+    theme = res["_theme"]
+    tag_group = "theme" if "theme" in res else "pin"
+    byid = {p["PuzzleId"]: p for g in sample if not g.startswith("_") for p in sample[g]}
+    skip = {"fen", "verdict", "goal", "error", "ms", "move", "themesFound"}
+    for group, want in ((tag_group, False), ("control", True)):
+        print(f"== {group}: " + ("대조군 감지" if want else "첫 수 놓침"))
+        for r in res[group]:
+            hit = [theme in (s["themesFound"] or []) for s in r["steps"]]
+            if (hit[0] if not want else not any(hit)): continue
+            p = byid[r["PuzzleId"]]
+            ev = lichess_skewer_events(p) if theme == "SKEWER" else ""
+            print(r["PuzzleId"], r["Rating"], p["Themes"], ev)
+            for s, h in zip(r["steps"], hit):
+                print("   ", s["fen"], s["move"], s["themesFound"], s["verdict"],
+                      {k: v for k, v in s.items() if k not in skip})
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "extract":
@@ -205,5 +254,7 @@ if __name__ == "__main__":
         extract(a[0], a[1], a[2], **opts)
     elif cmd == "check":
         check(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
+    elif cmd == "misses":
+        misses(sys.argv[2], sys.argv[3])
     elif cmd == "summary":
         summarize(json.load(open(sys.argv[2])))

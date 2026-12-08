@@ -683,3 +683,42 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - **e2e 17/17** (http://localhost:8080/, 업로드 → 인식 서버 중계 → 채점 전부 컨테이너)
 - `docker compose stop recognizer` → `/api/recognize` 503 RECOGNIZER_UNAVAILABLE, 채점(`/api/grade` d1d8 MATE 1) CORRECT 그대로
 - recognizer 컨테이너는 바깥으로 못 나감(이름 풀이 실패) — internal 망 확인
+
+## 2026-12-08 — SKEWER 감지: Lichess 실제 퍼즐 (CC0)
+
+### 시작 전 확인 (새 컨테이너, 환경 chess-puzzle)
+- `/usr/games/stockfish compiler` = Stockfish 19. backend `./gradlew test` **84개 통과, 건너뜀 0**
+- PIN 기준선 `lichess_pin_check.py`: pin 첫 수 22/60, 대조군 첫 수 6/60, 서버≠Python 0 — 지난 기록과 같음
+- 표본 추출 experiments/lichess_theme_check.py `extract` (DB 앞 60만 행, 인기 ≥ 80·플레이 ≥ 300, seed 20261206)로 `pin`을 다시 뽑으면
+  lichess_pin_sample.json과 **120개 모두 같은 순서로 일치** → 같은 방법으로 skewer·discoveredAttack·hangingPiece 표본 (DB 2026-12-08 받음, 앞부분만 사용)
+
+### 단위 테스트 (TacticDetectorTest +8, GradingJudgeTest +1)
+| 사례 | FEN / 수 | 기대 |
+|---|---|---|
+| 절대 스큐어 (킹→퀸) | q7/8/8/3k4/6B1/8/8/4K3 w, Bf3+ | SKEWER |
+| 상대 스큐어 (퀸→보호 없는 룩) | 3r2k1/8/8/3q4/8/8/8/R5K1 w, Rd1 | SKEWER |
+| 흑 차례 | 3bk3/8/8/8/8/4K3/8/6Q1 b, Bb6+ | SKEWER |
+| 뒤가 보호되고 더 쌈 / 뒤가 폰 | 3rk3/…/Q5K1 w Qd1, 6k1/3p4/3n4/…/R5K1 w Rd1 | 없음 |
+| 앞뒤 같은 값 (룩·룩) | 3r2k1/8/8/3r4/…/R5K1 w, Rd1 | 없음 |
+| 이미 있던 스큐어 (다른 수 / 같은 줄 전진) | 3r2k1/8/8/3q4/8/8/8/3R2K1 w, Kh1, Rd2 | 없음 |
+| 디스커버드 스큐어 | 3r2k1/8/8/3q4/8/3N4/8/3R2K1 w, Nf2 | SKEWER |
+| PIN과 동시 | 3n4/6k1/3q4/4n3/7Q/8/8/K7 w, Qd4 | PIN, SKEWER |
+- 기존 GradingJudgeTest `sameResultWithoutThemeIsAccepted`(r3k3/8/8/3N4/8/8/8/4K2R w, Rh8+, theme=FORK): 판정 ACCEPTED 그대로, themesFound가 [] → **[SKEWER]** (Rh8+는 킹 e8 → 룩 a8 스큐어가 맞음, 기대값 갱신)
+- 전체 **93개 통과, 건너뜀 0** (2회)
+
+### Lichess skewer 60 + 대조군 60 (theme=SKEWER, 내 수 전부)
+- 재현: 서버 실행 후 `python3 experiments/lichess_theme_check.py check experiments/data/lichess_skewer_sample.json SKEWER 결과.json`, 분류 `... misses 결과.json experiments/data/lichess_skewer_sample.json`
+| 항목 | 결과 |
+|---|---|
+| 서버 감지 vs Python 독립 계산 | 320수(165+155) 모두 일치 |
+| skewer 60: 첫 수 SKEWER | **36** (첫 수 verdict CORRECT 36 ⇔ 감지 36, WRONG 0) |
+| skewer 60: 이후 수에서 처음 SKEWER | 23 |
+| skewer 60: 끝까지 감지 안 됨 | 1 (5cZtd: 앞 나이트 → 뒤 **폰** — 정의상 폰 제외) |
+| 첫 수 놓침 24 분류 | 23 = 스큐어를 거는 수가 **두 번째 이후 수**(첫 수는 준비: 프로모션·체크로 킹 몰기·교환 등) — 그 수에서는 모두 감지. 1 = 뒤가 폰. 정의로 설명 안 되는 놓침 0 |
+| 대조군 60: SKEWER | 5 (첫 수 3, 이후 2) — 모두 기하상 실제 스큐어. 2BpOC Rf8+(킹 g8→룩 h8)·10YI6 Rh6+(킹 h4→룩 h2): 킹이 비키며 뒤 룩을 지켜 교환으로 끝남(Lichess는 비킨 뒤 보호를 봐서 태그 안 함). 0BShW Rd8(퀸 d2→룩 d1), 0UQCT Qxh8+(킹 c8→룩 a8), 37LBG Qxg2+(킹 f2→비숍 d2): 풀이 중 생기는 부수 스큐어 |
+| 반복 | 같은 표본 2회: 수별 verdict·themesFound 차이 0 |
+| FORK·PIN 영향 | PIN 표본 282수 재채점: SKEWER를 뺀 themesFound·verdict가 기준선과 **차이 0** (SKEWER가 함께 나온 수 9) |
+- 변형 비교(같은 표본, Python): 앞 기물을 보호자로 셈 → skewer 첫 수 35·어느 수든 56, 대조군 첫 수 1·어느 수든 3 / 뒤 폰 허용 → 첫 수 37, 대조군 3 / "잡을 만함" 조건 없음 → 40, 대조군 6. 정의는 그대로(DECISIONS)
+- 화면(Playwright, experiments/theme_ui_check.cjs): r3k3/8/8/3N4/8/8/8/4K2R w, 목표 기물 이득, 연습 전술 "스큐어 (SKEWER)"(미지원 표기 없음, 라벨 "현재 감지는 포크·핀·스큐어")
+  → Rh8+ "퍼즐 정답 · CORRECT"·감지 SKEWER, Nc7+ "퍼즐 인정 · ACCEPTED"·"목표 전술(SKEWER)을 쓰지 않았습니다". 콘솔 오류 0. 스크린샷 docs/screenshots/skewer-correct.png
+- 한계: 60+60 표본. Lichess 태그는 결과(뒤 기물을 실제로 잡음) 기준이라 일치율이 곧 정확도는 아님

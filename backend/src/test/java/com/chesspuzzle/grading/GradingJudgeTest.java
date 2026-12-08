@@ -48,8 +48,19 @@ class GradingJudgeTest {
         GradeResponse r = judge(FORK_FEN, "h1h8", Goal.WIN_MATERIAL, null, Theme.FORK, forkRoot(),
                 analysis(Score.centipawns(-880), "e8d7", "h8a8", "d7c6"));
         assertThat(r.verdict()).isEqualTo(Verdict.ACCEPTED);
-        assertThat(r.themesFound()).isEmpty();
+        assertThat(r.themesFound()).containsExactly(Theme.SKEWER); // Rh8+: 킹 e8 뒤 룩 a8 (포크는 아님)
         assertThat(r.feedback()).contains("FORK");
+    }
+
+    @Test
+    void skewerThemeJudgedToo() {
+        GradeResponse skewer = judge(FORK_FEN, "h1h8", Goal.WIN_MATERIAL, null, Theme.SKEWER, forkRoot(),
+                analysis(Score.centipawns(-880), "e8d7", "h8a8", "d7c6"));
+        assertThat(skewer.verdict()).isEqualTo(Verdict.CORRECT);
+        GradeResponse fork = judge(FORK_FEN, "d5c7", Goal.WIN_MATERIAL, null, Theme.SKEWER, forkRoot(),
+                analysis(Score.centipawns(-900), "e8d7", "c7a8", "d7c8"));
+        assertThat(fork.verdict()).isEqualTo(Verdict.ACCEPTED);
+        assertThat(fork.feedback()).contains("SKEWER");
     }
 
     @Test
