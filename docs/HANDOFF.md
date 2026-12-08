@@ -1,42 +1,33 @@
-# HANDOFF — 마지막 갱신: 2026-12-08 (세션 종료: 책 판 옆 ● → 흑 차례)
-
-## 진행 중 (세션 작업 일지 — 2026-12-08 이어서, 목표: ● 없음 → 백 차례)
-- [사용자 결정] ● 정답(turn_truth.json) 맞음, **● 없음 = 백 차례**. 다음: recognizer에서 "확실히 ● 없음"일 때만 turn "w"
-- [인식] turn.py 3값(b/w/null) 완료 · pytest 86 통과 · eval_turn 틀린 차례 0 (흑 59/60, 백 auto 181/285·white 192/285) · stress_turn.py로 가짜 ● 그려 점검 → 다음: 프론트 "w" 표시·e2e
+# HANDOFF — 마지막 갱신: 2026-12-08 (세션 종료: ● 없음 → 백 차례)
 
 ## 사용자 판단 필요
-1. (답함 2026-12-08: ● 없음 = 백, ● 정답 맞음 → 구현 중)
-3. **"판 뒤집기"를 누르면 자동으로 고른 흑 차례를 비우는 동작** 괜찮은지 (●는 백이 아래인 판 기준이라 방향을 바꾸면 뜻이 불확실하다고 봄). 아니면 유지로 바꿀 수 있음
+3. **"판 뒤집기"를 누르면 자동으로 고른 차례(흑·백 모두)를 비우는 동작** 괜찮은지 (●는 백이 아래인 판 기준이라 방향을 바꾸면 뜻이 불확실하다고 봄). 아니면 유지로 바꿀 수 있음
 4. (선택) ●를 판 위·왼쪽·1랭크 옆에 찍는 다른 책이 있으면 이미지 한 장 — 지금은 오른쪽 8랭크 옆만 읽음
+5. 백 채움 비율(변형 포함 181/285 = 64%)이 낮은 대신 틀린 차례 0을 택함. 더 자주 채우길 원하면(틀릴 위험 조금 늘어남) 알려 주세요
 
 ## 사용자 결정 (2026-12-08)
-- **● 없음 = 백 차례**, turn_truth.json(● 판 4개) 사용자 확인 완료
-- 책 판 옆 **● = 흑 차례** → 이번 세션 구현
+- **● 없음 = 백 차례**, turn_truth.json(● 판 4개) 사용자 확인 완료 → 이번 세션 구현
+- 책 판 옆 **● = 흑 차례** (구현됨)
 - 메이트 퍼즐 보장 범위 **4수**, 노드 한도 **50만 확정**, PR #7 main 병합
 - 앱 스크린샷(다른 기물 세트) 인식은 우선순위 낮춤(FEN 입력으로 대신). 카메라 사진은 실물 책 생기면. 배포 방식은 나중에
-- 이전(12-07) 책 인식 결정: 퀸 색 띠 ±0.06, 윤곽 최소 변 64px, 간격 후보, 속도 +18% 그대로
 
 ## 현재 상태
-- 메인 흐름 완성 + 책 ● → 흑 차례 미리 채움. backend 테스트 **84개**(건너뜀 0), recognizer **81개**, e2e **16/16**. Stockfish 19 고정
+- 메인 흐름 완성 + 책 판 차례 미리 채움(● → 흑, ● 확실히 없음 → 백, 애매 → 비움). backend **84개**(이번 변경 없음), recognizer **86개**, e2e **16/16**. Stockfish 19 고정
 - 작업 브랜치 **claude/sleepy-tesla-mjzuly** (origin/claude/gracious-clarke-sijioy 위, main 미병합, PR 없음)
 
-## 이번 세션에서 한 일 (2026-12-08, 목표: 책 판 옆 ● → 흑 차례)
-- 시작 전 확인: Stockfish 19, recognizer 45·backend 84 통과, eval_book·eval_perturb 기준선 지난 기록과 같음
-- ① 조사: ● 4판/23 — 모두 판 오른쪽 8랭크 옆, 지름 0.45~0.49칸, 틈 0.16~0.20칸. B형은 같은 자리에 랭크 숫자 "8" (VERIFICATION "● 조사")
-- ② recognizer/app/turn.py: 책 경로·안 뒤집힌 판에서만, 오른쪽 띠의 원 모양 덩어리가 정확히 하나면 `boards[].turn = "b"`, 아니면 null ("w"는 안 냄)
-- ③ 화면: 흑 라디오 미리 선택 + "● 이미지에서 읽음 — 확인하세요"·확인 목록 안내·판 목록 "●흑". 차례를 바꾸면 표시 사라짐, 판 뒤집기면 비움, 되돌리기로 복원
-- ④ 측정 (VERIFICATION "책 판 옆 ● → 흑 차례 인식"):
-  - 책 4장 원본 4/4·오탐 0/19, 변형 15종 **찾음 59/60·오탐 0/285** (놓친 1 = 어둡게 γ1.6 판이 책 경로에서 빠짐). 표본 작음(● 4판)
-  - 사이트 렌더 4시드 800장 **차례 오탐 0**·판 800/800·칸 오류 0, fixtures 캡쳐 9장 null. 책 기물 결과 eval_book·eval_perturb **변화 0**
-  - 속도: ● 판정 판당 0.3~0.7ms, 전후 비교 흔들림 안 (experiments/recognizer_speed.py)
-- 새 파일: recognizer/app/turn.py, tests/test_turn.py, tests/fixtures/book_synth_turn.png(합성), tools/make_book_turn_fixture.py,
-  experiments/book_check/{turn_truth.json, eval_turn.py}, experiments/recognizer_speed.py, docs/screenshots/recognize-6-turn-marker.png
+## 이번 세션에서 한 일 (2026-12-08 이어서, 목표: ● 없음 → 백 차례)
+- recognizer/app/turn.py `read_turn` → "b"/"w"/null + 이유. "w"는 ● 자리 전체가 보이고, ●와 비슷한 덩어리·작은 점·판 오른쪽 옆 속이 찬 잉크·둘레 다른 자리 원이 모두 없을 때만 (DECISIONS)
+- 화면: "w"면 백 라디오 미리 선택 + "이미지에서 읽음 — 확인하세요"·확인 목록 "●가 없어 백으로 골라 두었습니다"·판 목록 "백". null이면 비움(기존)
+- 측정 (VERIFICATION "● 없음 → 백 차례"): eval_turn **틀린 차례 0** (흑 59/60, 백 auto 181/285·white 192/285), 원본 백 17/19.
+  가짜 ● 스트레스(experiments/book_check/stress_turn.py) 남은 구멍: 숫자 위에 겹친 아주 작은 점, 1.6칸 넘게 떨어진 ●. 사이트 렌더 200장 차례 오탐 0. read_turn 판당 1.3~4.3ms
+- 표본 작음(책 1종 4장 23판, ● 4판) → 과적합 위험. 자동 차례는 항상 표시·변경 가능
+- 새/바뀐 파일: experiments/book_check/stress_turn.py, docs/screenshots/recognize-7-turn-white.png
 
 ## 커밋 안 된 변경 / 미완성
 - 없음. 서버·백그라운드 프로세스 모두 끔
 
 ## 바로 다음 할 일
-1. 위 "사용자 판단 필요" 1~3 답 반영 (● 없음 = 백이면 recognizer `turn: "w"` 조건 설계 + 오탐 재측정)
+1. 위 "사용자 판단 필요" 3~5 답 반영
 2. 브랜치 main 병합 여부 결정 (사용자)
 
 ## 남은 할 일
@@ -57,5 +48,5 @@
 
 ## 관련 파일
 - recognizer/app/{turn,recognize,main}.py, recognizer/tests/test_turn.py, frontend/{app.js,index.html,style.css}, frontend/e2e/recognize_flow.cjs
-- experiments/book_check/ (turn_truth.json, eval_turn.py), experiments/recognizer_speed.py, experiments/recognizer_check.py
+- experiments/book_check/ (turn_truth.json, eval_turn.py, stress_turn.py), experiments/recognizer_speed.py, experiments/recognizer_check.py
 - docs/DECISIONS.md "책 판 옆 ● → 흑 차례 미리 채움", docs/VERIFICATION.md "책 판 옆 ● → 흑 차례 인식", docs/API.md `turn`

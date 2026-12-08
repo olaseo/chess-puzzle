@@ -227,17 +227,21 @@ async function step(name, fn) {
         assert.match(await page.textContent("#orientationLabel"), /아래쪽: 흑/)
     })
 
-    await step("책 페이지(합성): 판 옆 ● → 흑 차례 미리 고름 + '이미지에서 읽음' 표시, 없는 판은 비움", async () => {
+    await step("책 페이지(합성): 판 옆 ● → 흑, ● 없는 판은 백으로 미리 고름 + '이미지에서 읽음' 표시", async () => {
         // book_synth_turn.png: 합성 책 판 3개, 가운데 판만 오른쪽 8랭크 옆에 ● (recognizer/tools/make_book_turn_fixture.py)
         await upload("book_synth_turn.png")
         assert.equal(await page.locator("#boardList button").count(), 3)
         const labels = await page.$$eval("#boardList button span", s => s.map(x => x.textContent))
         assert.deepEqual(labels.map(l => l.includes("●흑")), [false, true, false], labels.join(" | "))
-        // 1번째 판(● 없음): 차례 비움 — 백으로 추정하지 않음
-        assert.equal(await page.isChecked("input[name=turn][value=w]"), false)
+        assert.deepEqual(labels.map(l => / 백/.test(l)), [true, false, true], labels.join(" | "))
+        // 1번째 판(● 확실히 없음): 백 차례로 미리 고르고 자동임을 보여 줌 (사용자 결정: ● 없음 = 백)
+        assert.equal(await page.isChecked("input[name=turn][value=w]"), true)
         assert.equal(await page.isChecked("input[name=turn][value=b]"), false)
-        assert.equal(await page.isVisible("#turnAuto"), false)
-        assert.ok((await checks()).some(c => c.startsWith("error") && c.includes("차례")))
+        assert.equal(await page.isVisible("#turnAuto"), true)
+        const c1 = await checks()
+        assert.ok(c1.some(x => x.startsWith("auto") && x.includes("백으로")), c1.join(" | "))
+        assert.equal(c1.filter(x => x.startsWith("error")).length, 0, c1.join(" | "))
+        assert.match(await page.textContent("#recogStatus"), /● 표시가 없어 백 차례/)
         // 2번째 판(●): 흑 차례로 미리 고르고 자동임을 보여 줌
         await page.click("#boardList button[data-index='1']")
         await page.waitForFunction(() => /판 3개 중 2번째/.test(document.querySelector("#recogStatus").textContent))
@@ -251,11 +255,13 @@ async function step(name, fn) {
         assert.equal(c.filter(x => x.startsWith("error")).length, 0, c.join(" | "))
         assert.match(await page.textContent("#recogStatus"), /● 표시로 흑 차례/)
         if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-6-turn-marker.png"), fullPage: true})
-        // 3번째 판(● 없음): 다시 비움
+        // 3번째 판(● 없음): 다시 백
         await page.click("#boardList button[data-index='2']")
         await page.waitForFunction(() => /판 3개 중 3번째/.test(document.querySelector("#recogStatus").textContent))
         assert.equal(await page.isChecked("input[name=turn][value=b]"), false)
-        assert.equal(await page.isVisible("#turnAuto"), false)
+        assert.equal(await page.isChecked("input[name=turn][value=w]"), true)
+        assert.equal(await page.isVisible("#turnAuto"), true)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-7-turn-white.png"), fullPage: true})
     })
 
     await step("자동으로 고른 차례: 바꾸면 표시 사라짐, 판 뒤집기면 비움, 되돌리기로 복원, 흑 차례로 풀이", async () => {
