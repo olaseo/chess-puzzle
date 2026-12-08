@@ -171,3 +171,12 @@ body.solving .edit-only { display: none; }
 .checks li.auto::marker { color: #2563eb; }
 /* 이미지의 ● 표시로 미리 고른 차례: 자동으로 채웠음을 라디오 옆에 보여 줌 (사용자가 바꾸면 사라짐) */
 .turn-auto { font-size: .85rem; color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; padding: 1px 6px; align-self: center; }
+
+/* ---------- 테마 연습 (Lichess 퍼즐) ---------- */
+/* 연습 중에는 캡쳐·FEN 입력 폼을 숨긴다 (편집 중이던 내용은 그대로 남음 — "판 수정으로"로 돌아감) */
+body.practice #setup { display: none; }
+body:not(.practice) .practice-only { display: none; }
+#practiceDetails { margin-top: 12px; }
+.solution { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.solution p { margin: 4px 0; }
+.san-line { font-family: ui-monospace, Menlo, Consolas, monospace; }

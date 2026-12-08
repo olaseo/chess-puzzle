@@ -15,6 +15,8 @@ python-chess(GPL)는 쓰지 않는다: 상대 첫 수 뒤 FEN은 Stockfish `d`�
    → backend/src/main/resources/puzzles/<theme 소문자>.json (재실행하면 같은 파일)
    로그에는 채점한 후보 전부(통과·탈락 이유)를 남긴다 → stats로 요약
 4) python3 experiments/build_theme_puzzles.py stats <로그.json>   (build·probe 로그 모두)
+5) 걸러진 유형: python3 experiments/build_theme_puzzles.py rejects <build 로그.json> <결과.json> [--n 40]
+   탈락 퍼즐 n개의 Lichess 수순 내 수마다 theme으로 채점 → 전술이 몇 번째 내 수에서 처음 감지되는지 (후보 파일: 환경 변수 CANDIDATES)
 
 THEME: FORK | PIN | SKEWER | DISCOVERED_ATTACK | HANGING_PIECE
 """
@@ -232,6 +234,35 @@ def stats_build(log, theme):
     print("  탈락 이유:", dict(why))
 
 
+# ---------------------------------------------------------------- 5) 걸러진 퍼즐 유형
+
+def rejects(log_path, out, n=40):
+    """build 로그에서 탈락(첫 수 CORRECT 아님) 퍼즐 n개(seed 고정)를 골라, Lichess 수순의 내 수마다 theme으로 채점해
+    그 전술이 몇 번째 내 수에서 처음 감지되는지 센다 (첫 수에 없는 이유 분류용)."""
+    d = json.load(open(log_path))
+    theme = d["_theme"]
+    rej = [e for e in d["entries"] if not e["pass"]]
+    pick = random.Random(SEED).sample(rej, min(n, len(rej)))
+    byid = {}
+    for p in json.load(open(os.environ.get("CANDIDATES", "/home/user/lichess/cand.json")))["pools"][theme]:
+        for q in p: byid[q["PuzzleId"]] = q
+    rows = []
+    for e in pick:
+        p = byid[e["PuzzleId"]]
+        mv = p["Moves"].split()
+        found = []
+        for k in range(1, len(mv), 2):
+            r = grade(fen_after(p["FEN"], mv[:k]), mv[k], None, None, theme)
+            found.append(r.get("themesFound") or [])
+        first = next((i + 1 for i, f in enumerate(found) if theme in f), None)
+        rows.append({"PuzzleId": e["PuzzleId"], "Rating": e["Rating"], "Themes": e["Themes"], "firstMoveVerdict": e["verdict"],
+                     "found": found, "firstDetectedAt": first})
+    json.dump({"_theme": theme, "rows": rows}, open(out, "w"), indent=1)
+    print(f"== {theme} 탈락 {len(rej)} 중 {len(rows)}개: 처음 감지된 내 수 번호",
+          dict(Counter(r["firstDetectedAt"] for r in rows)),
+          "| 첫 수에 감지된 다른 전술", dict(Counter(t for r in rows for t in r["found"][0])))
+
+
 def stats(path):
     d = json.load(open(path))
     (stats_probe if d["_mode"] == "probe" else stats_build)(d["entries"], d["_theme"])
@@ -249,3 +280,5 @@ if __name__ == "__main__":
         build(pos[0], pos[1], pos[2], per_bin=int(opt.get("per_bin", 50)), goal_mode=opt.get("goal", "win"))
     elif cmd == "stats":
         stats(pos[0])
+    elif cmd == "rejects":
+        rejects(pos[0], pos[1], n=int(opt.get("n", 40)))

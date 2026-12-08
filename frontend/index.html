@@ -23,6 +23,46 @@
     </section>
 
     <section class="side-col">
+        <section id="practice" class="panel" aria-labelledby="practiceTitle">
+            <h2 id="practiceTitle">테마 연습 <span class="hint">(Lichess 퍼즐 — 전술을 골라 풀기)</span></h2>
+            <div class="grid2">
+                <div>
+                    <label for="practiceTheme">전술</label>
+                    <select id="practiceTheme">
+                        <option value="FORK">포크 (FORK)</option>
+                        <option value="PIN">핀 (PIN)</option>
+                        <option value="SKEWER">스큐어 (SKEWER)</option>
+                        <option value="DISCOVERED_ATTACK">디스커버드 어택 (DISCOVERED_ATTACK)</option>
+                        <option value="HANGING_PIECE">공짜 기물 (HANGING_PIECE)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="practiceLevel">난이도 <span class="hint">(Lichess 레이팅)</span></label>
+                    <select id="practiceLevel">
+                        <option value="">전체</option>
+                        <option value="0-1199">입문 (~1199)</option>
+                        <option value="1200-1599">중급 (1200–1599)</option>
+                        <option value="1600-1999">상급 (1600–1999)</option>
+                        <option value="2000-">고급 (2000~)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="buttons tight">
+                <button type="button" id="practiceNew">새 퍼즐</button>
+                <button type="button" id="practiceRetry" class="secondary practice-only">다시 풀기</button>
+                <button type="button" id="practiceReveal" class="secondary practice-only">정답 보기</button>
+                <button type="button" id="practiceExit" class="secondary practice-only" title="연습을 끝내고 연습 전 판 편집 화면으로 돌아갑니다">판 수정으로</button>
+            </div>
+            <p id="practiceStatus" class="recog-status" role="status" hidden></p>
+            <dl id="practiceDetails" class="practice-only"></dl>
+            <div id="practiceSolution" class="solution" hidden>
+                <p><strong>Lichess 정답 수순</strong> <span id="practiceSolutionMoves" class="san-line"></span></p>
+                <p class="hint">채점은 Stockfish 기준이라 다른 정답도 인정됩니다. 원본:
+                    <a id="practicePuzzleLink" target="_blank" rel="noopener">Lichess 퍼즐</a> ·
+                    <a id="practiceGameLink" target="_blank" rel="noopener">원본 게임</a></p>
+            </div>
+        </section>
+
         <section id="moves" class="panel" hidden>
             <h2>수순</h2>
             <ol id="moveList" class="move-list"></ol>
@@ -126,7 +166,7 @@
 
 <footer>
     판 UI: cm-chessboard (MIT) · 규칙: chess.js (BSD-2-Clause) · 기물 그림: Cburnett / Wikimedia Commons,
-    <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a> · 채점 엔진: Stockfish (서버 실행) · 판 인식: 서버 템플릿 매칭 (이미지는 저장하지 않음)
+    <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a> · 채점 엔진: Stockfish (서버 실행) · 판 인식: 서버 템플릿 매칭 (이미지는 저장하지 않음) · 테마 연습 퍼즐: <a href="https://database.lichess.org/#puzzles">Lichess 퍼즐 DB</a> (CC0)
 </footer>
 
 <script type="module" src="app.js"></script>

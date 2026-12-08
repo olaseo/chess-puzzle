@@ -4,6 +4,7 @@
 - [시작] 브랜치 claude/awesome-thompson-cu24oz = origin/claude/pensive-euler-1nt0ii(97c0f53) 위에서 시작. 다음: 시작 전 확인
 - [시작 전 확인] Stockfish 19, backend 109·건너뜀 0, e2e 17/17, pin 표본 재추출 일치 (VERIFICATION "퍼즐 DB 테마 연습"). DB는 /home/user/lichess/(저장소 밖). 다음: ① 설계 DECISIONS
 - [① 설계·② 측정] DECISIONS "퍼즐 DB 테마 연습" 설계. probe(theme당 100): 첫 수 CORRECT FORK 64·PIN 46·SKEWER 53·DA 57·HP 100, goal 생략=WIN_MATERIAL 판정 차이 0 → WIN_MATERIAL 채택(생략은 13수 메이트 추정 1건). 결과 /home/user/lichess/probe_*.json. 다음: API 구현·테스트, build 생성
+- [② 생성·③ API·④ 화면·⑤ e2e] 리소스 5×200(272KB, 재생성 HP·FORK 바이트 동일). API GET /api/puzzles/random·/{id}, backend 121개·건너뜀 0. 화면 "테마 연습" 영역, e2e 21/21(기존 17 + 연습 4). 다음: ⑥ 흐름 검증 2회, 걸러진 유형
 
 ## 사용자 판단 필요
 4. (선택) ●를 판 위·왼쪽·1랭크 옆에 찍는 다른 책이 있으면 이미지 한 장 — 지금은 오른쪽 8랭크 옆만 읽음
