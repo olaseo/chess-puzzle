@@ -5,6 +5,7 @@
 - [시작 전 확인] Stockfish 19, recognizer 45 통과, backend 84(건너뜀 0), eval_book 22/23·기물 417/418, eval_perturb 15종 지난 기록과 같음 (VERIFICATION "● → 흑 차례"). 다음: ① ● 조사
 - [① 조사] ● 판 4/23 (064901 #1·#8·#9, image.png), 모두 판 오른쪽 8랭크 옆, 지름 0.45~0.49칸, 틈 0.16~0.20칸. B형은 같은 자리에 랭크 숫자 8. 정답 experiments/book_check/turn_truth.json(사용자 확인 전). 다음: ② recognizer 구현
 - [② recognizer] app/turn.py + recognize.py(책 경로·안 뒤집힘일 때만) + main.py `turn`. 테스트 80 통과(+35). eval_turn: 찾음 59/60(변형 15종), 오탐 0/285, 원본 4/4·0/19. 다음: 기물 결과 회귀(eval_book·perturb)·사이트 렌더 오탐·속도, 그다음 ③ frontend
+- [회귀·오탐] 사이트 렌더 4시드 800/800·칸 오류 0·차례 오탐 0, fixtures turn 모두 null, eval_book·perturb diff 없음, pytest 81. frontend 변경·e2e 단계 커밋됨(미실행). 다음: 속도, e2e, 화면 확인
 
 ## 사용자 판단 필요
 - 없음 (다음 세션 확인할 것: 책 판 옆 ● **없을 때** = 백 차례인가? 답 전에는 ● 없음 → 차례 미선택 유지)
