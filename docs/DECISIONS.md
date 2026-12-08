@@ -549,3 +549,47 @@
 - 결정(사용자): BEST도 **둔 수 = 루트 분석 최선수이면 결과 OK**(→ theme 조건 충족 시 CORRECT). WIN_MATERIAL의 `playedIsBest`와 같은 생각
 - 허용 범위 값(50cp)·노드 한도·시간은 그대로. 최선수가 아닌 수는 기존 규칙 그대로
 - 함께 검토한 것: DISCOVERED_ATTACK 목표 범위는 "가치 있는 목표" **그대로**(사용자 결정)
+
+## 2026-12-08 — 퍼즐 DB 테마 연습 (Lichess 퍼즐 DB, CC0) — 설계
+"퍼즐 출처 역할 분리"의 두 번째 출처. 캡쳐·FEN 퍼즐(자유 풀이)은 그대로 두고, 사용자가 전술·난이도를 골라 Lichess 퍼즐을 받아 풀며 같은 채점(결과 축 + theme 패턴 축)을 받는다.
+측정 근거는 docs/VERIFICATION.md "퍼즐 DB 테마 연습".
+
+### 데이터: theme별 소량을 backend 리소스(JSON)로 포함
+- **전체 DB를 넣지 않는다**: Lichess 퍼즐 DB는 수백만 행(압축 약 250MB+). 연습에 필요한 것은 theme·난이도별 수십 개 → theme당 **200개**(레이팅 4구간 × 50)를
+  `backend/src/main/resources/puzzles/<theme>.json`에 넣고 서버 시작 시 메모리로 읽는다. DB 서버·다운로드·인덱스가 필요 없음
+  - 대안: (a) 전체 DB를 SQLite 등으로 → 배포 크기·구동 복잡도 증가, 대부분은 우리 정의와 맞지 않는 퍼즐(아래). (b) 실행 시 Lichess API 호출 → 외부 의존·오프라인 불가, theme 필터가 우리 정의와 다름. → 소량 선별 포함
+- **크기 상한: 리소스 전체 1MB 이하**(jar·이미지 크기, 시작 시 메모리). 커밋 전 확인. 넘으면 theme당 개수를 줄인다
+- **출처 표기**: Lichess 퍼즐 DB는 CC0(저작권 포기)이라 의무는 없지만 표기한다 — 파일마다 `source`(database.lichess.org, 받은 날짜), 퍼즐마다 PuzzleId·GameUrl,
+  화면 하단 출처 줄에 "퍼즐: Lichess 퍼즐 DB (CC0)", 풀이 후 원본 링크(lichess.org/training/<id>, 원본 게임)
+- 후보: DB **앞 60만 행**(지난 표본 추출과 같은 범위 — 30MB쯤만 받아도 재현), Popularity ≥ 80, NbPlays ≥ 300(지난 표본과 같은 필터: 평이 나쁘거나 덜 검증된 퍼즐 제외)
+- 레이팅 구간: **<1200 / 1200–1599 / 1600–1999 / ≥2000**(화면 난이도 선택과 같음). 구간마다 seed 고정으로 섞은 순서대로 채점해 통과한 앞 50개. 재실행하면 같은 파일
+  (Stockfish 분석이 노드 한도로 결정적 — DECISIONS "채점 흔들림")
+- 제외: `equality` 태그(비기기 방어 퍼즐 — 전술 연습 목표와 다름), 메이트가 `mateIn5` 이상이거나 mateIn 태그와 정답 수순의 내 수 개수가 다른 퍼즐(보장 범위 4수 — "메이트 퍼즐 보장 범위")
+
+### theme 대응
+- Lichess `fork`→FORK, `pin`→PIN, `skewer`→SKEWER, `discoveredAttack`→DISCOVERED_ATTACK, `hangingPiece`→HANGING_PIECE (우리 감지 전술 5개 전부)
+- 메이트 연습(mateIn1~4만 고르는 모드)은 이번 범위 밖 — 메이트 태그가 붙은 전술 퍼즐은 목표 MATE로 들어감(아래)
+
+### 퍼즐 고르기 기준: Lichess 정답 첫 수가 우리 채점에서 **theme=그 전술로 CORRECT**인 것만
+- 이유: Lichess 태그와 우리 정의가 다르다(태그는 풀이 수순 전체·결과 기준, 우리는 첫 수의 모양). 그대로 넣으면 **정답을 둬도 ACCEPTED("목표 전술을 쓰지 않았습니다")**
+  가 나오는 퍼즐이 많다(지난 측정 첫 수 감지: PIN 22/60, SKEWER 36/60, DISCOVERED_ATTACK 34/60, HANGING_PIECE 60/60). 연습 모드에서 정답이 인정으로 깎이면 신뢰를 잃음
+- **판정 허용 범위·엔진 설정·TacticDetector 정의는 바꾸지 않는다** — 퍼즐을 고르는 쪽에서 맞춘다. 대가: 우리 정의에 맞는 모양(전술이 첫 수에 걸림)으로 편향. 통과율·걸러진 유형은 VERIFICATION·HANDOFF
+- 채점 요청은 화면과 같게: 루트 = Lichess FEN에 상대 첫 수(Moves[0])를 둔 포지션, 수 = Moves[1], goal·mateIn·theme = 아래 규칙으로 정한 값
+
+### 퍼즐 시작: 상대 첫 수를 화면이 자동으로 둠
+- Lichess FEN은 **상대 첫 수 전** 포지션이고 Moves[0]이 상대 수(실전에서 상대가 방금 둔 수 — 무엇이 바뀌었는지 보여 주는 장치). API는 이 FEN과 `opponentFirstMove`를 주고,
+  화면은 판을 놓은 뒤 그 수를 애니메이션으로 두고 내 차례로 시작한다(지난 lichess_*_check와 같은 처리). 수를 두는 것은 chess.js(규칙 재구현 없음)
+
+### 목표(goal)
+- `mate` 태그: **MATE**, mateIn = 정답 수순의 내 수 개수(= mateInN 태그, 1~4)
+- 그 밖(crushing·advantage): 후보 (a) goal 생략(서버 추정) / (b) **WIN_MATERIAL** — 같은 후보를 두 방식으로 채점해 정한다 (측정 후 이 줄을 결정으로 바꿈)
+
+### 이후 수: 기존 흐름 그대로
+- 서버 응수(opponentReply)로 이어 가고, theme은 첫 수에만(기존 화면 규칙). MATE가 아닌 목표는 기존대로 **첫 수 채점으로 끝남**(서버가 puzzleFinished=true)
+- 끝나면 **Lichess 정답 수순(SAN)·레이팅·Lichess 태그·원본 링크**를 참고로 보여 준다. 서버 응수가 Lichess 수순과 달라도 채점은 서버 기준(메이트 유지 여부)
+
+### API·화면 (형식은 docs/API.md)
+- `GET /api/puzzles/random?theme=&minRating=&maxRating=&exclude=` → 퍼즐 1개, `GET /api/puzzles/{id}` → 같은 형식(다시 풀기·검증용).
+  범위에 퍼즐 없음 → 404 `PUZZLE_NOT_FOUND`, 잘못된 theme·범위 → 400 `BAD_REQUEST`(기존 에러 형식)
+- 화면: "테마 연습" 영역(전술·난이도 → "새 퍼즐"). 연습 중에는 캡쳐·FEN 입력 폼을 숨기고 연습 정보만 보임 — **편집 중이던 FEN·인식 결과를 건드리지 않음**.
+  "판 수정으로"는 연습 전 편집 상태로 돌아감(연습 퍼즐 포지션을 편집기로 가져오지 않음: 두 흐름을 섞지 않기 위해)
