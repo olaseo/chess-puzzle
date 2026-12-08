@@ -16,12 +16,12 @@ import java.util.Set;
 
 /**
  * 규칙 기반 전술 감지. 둔 수 직후의 포지션만 보고 판단한다 (상대 응수는 보지 않음).
- * 지원: FORK, PIN, SKEWER. 정의와 근거는 docs/DECISIONS.md.
+ * 지원: FORK, PIN, SKEWER, DISCOVERED_ATTACK. 정의와 근거는 docs/DECISIONS.md.
  */
 @Component
 public class TacticDetector {
     /** 현재 감지할 수 있는 전술. 여기 없는 theme은 채점에서 판정하지 않는다. */
-    public static final Set<Theme> SUPPORTED = EnumSet.of(Theme.FORK, Theme.PIN, Theme.SKEWER);
+    public static final Set<Theme> SUPPORTED = EnumSet.of(Theme.FORK, Theme.PIN, Theme.SKEWER, Theme.DISCOVERED_ATTACK);
 
     public List<Theme> detect(Board before, Move move) {
         Board after = before.apply(move);
@@ -30,6 +30,7 @@ public class TacticDetector {
         Color me = before.pieceAt(move.from()).color();
         if (createsPin(before, after, me)) found.add(Theme.PIN);
         if (createsSkewer(before, after, me)) found.add(Theme.SKEWER);
+        if (isDiscoveredAttack(before, after, me)) found.add(Theme.DISCOVERED_ATTACK);
         return found;
     }
 
@@ -130,6 +131,30 @@ public class TacticDetector {
             }
         }
         return out;
+    }
+
+    /**
+     * DISCOVERED_ATTACK: 둔 수로 길이 열려, 제자리에 있던 내 장거리 기물(B/R/Q)이 상대의 가치 있는 목표를
+     * 새로 공격한다 (docs/DECISIONS.md). 가치 있는 목표 = 폰이 아닌 기물 중 킹(디스커버드 체크 포함) /
+     * 그 장거리 기물보다 비쌈 / 상대가 보호하지 않음 (FORK와 같은 기준). 움직인 기물 자신의 공격은 보지 않는다.
+     */
+    boolean isDiscoveredAttack(Board before, Board after, Color me) {
+        Color enemy = me.opposite();
+        for (int from = 0; from < 64; from++) {
+            Piece slider = after.pieceAt(from);
+            if (slider == null || slider.color() != me || !isSlider(slider.type())) continue;
+            if (!slider.equals(before.pieceAt(from))) continue; // 움직인 기물(캐슬링 룩 포함)은 제외
+            List<Integer> old = before.attacksFrom(from);
+            for (int sq : after.attacksFrom(from)) {
+                Piece target = after.pieceAt(sq);
+                if (target == null || target.color() != enemy || target.type() == PieceType.PAWN) continue;
+                if (old.contains(sq)) continue;
+                if (target.type() == PieceType.KING
+                        || target.type().value() > slider.type().value()
+                        || !after.isAttacked(sq, enemy)) return true;
+            }
+        }
+        return false;
     }
 
     /** by 편이 target을 보호하는가 (except 칸의 기물은 빼고 — 스큐어 앞 기물은 비켜야 하므로). */

@@ -91,6 +91,19 @@ class StockfishGradingTest {
     }
 
     @Test
+    void discoveredCheckWinsQueen() {
+        // Ng3+: 나이트가 비켜 룩 e1의 디스커버드 체크 + 퀸 h5 공격 (+9). Bxh5도 같은 +9지만 디스커버드 어택이 아님.
+        String fen = "4k3/8/8/7q/4N3/8/8/K2BR3 w - - 0 1";
+        GradeResponse disc = service.grade(new GradeRequest(fen, "e4g3", Goal.WIN_MATERIAL, null, Theme.DISCOVERED_ATTACK));
+        assertThat(disc.verdict()).as(disc.feedback()).isEqualTo(Verdict.CORRECT);
+        assertThat(disc.themesFound()).containsExactly(Theme.DISCOVERED_ATTACK);
+
+        GradeResponse direct = service.grade(new GradeRequest(fen, "d1h5", Goal.WIN_MATERIAL, null, Theme.DISCOVERED_ATTACK));
+        assertThat(direct.verdict()).as(direct.feedback()).isEqualTo(Verdict.ACCEPTED);
+        assertThat(direct.themesFound()).doesNotContain(Theme.DISCOVERED_ATTACK);
+    }
+
+    @Test
     void blackToMoveEvalIsWhitePerspective() {
         // 흑 차례 1수 메이트 (위 포지션의 색 반전)
         GradeResponse r = service.grade(new GradeRequest("rr4k1/8/8/8/8/8/6PP/7K b - - 0 1", "a8a1", null, null, null));

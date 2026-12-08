@@ -69,7 +69,8 @@ class TacticDetectorTest {
     void discoveredPinCounts() {
         // Nb5가 비키면 Ba4가 Nc6을 킹 e8에 묶음
         Board b = Board.fromFen("4k3/8/2n5/1N6/B7/8/8/4K3 w - - 0 1");
-        assertThat(detector.detect(b, Move.fromUci("b5a3"))).containsExactly(Theme.PIN);
+        // 비숍이 보호 없는 나이트를 새로 공격하므로 디스커버드 어택이기도 함
+        assertThat(detector.detect(b, Move.fromUci("b5a3"))).containsExactlyInAnyOrder(Theme.PIN, Theme.DISCOVERED_ATTACK);
     }
 
     @Test
@@ -130,7 +131,8 @@ class TacticDetectorTest {
     void discoveredSkewerCounts() {
         // Nd3이 비키면 Rd1이 퀸 d5 → 룩 d8 스큐어
         Board b = Board.fromFen("3r2k1/8/8/3q4/8/3N4/8/3R2K1 w - - 0 1");
-        assertThat(detector.detect(b, Move.fromUci("d3f2"))).containsExactly(Theme.SKEWER);
+        // 룩이 더 비싼 퀸을 새로 공격하므로 디스커버드 어택이기도 함
+        assertThat(detector.detect(b, Move.fromUci("d3f2"))).containsExactlyInAnyOrder(Theme.SKEWER, Theme.DISCOVERED_ATTACK);
     }
 
     @Test
@@ -138,5 +140,62 @@ class TacticDetectorTest {
         // Qd4: 대각선으로 나이트 e5를 킹 g7에 묶고(PIN), d파일로 퀸 d6 → 보호 없는 나이트 d8 스큐어
         Board b = Board.fromFen("3n4/6k1/3q4/4n3/7Q/8/8/K7 w - - 0 1");
         assertThat(detector.detect(b, Move.fromUci("h4d4"))).containsExactlyInAnyOrder(Theme.PIN, Theme.SKEWER);
+    }
+
+    // ---------- DISCOVERED_ATTACK ----------
+
+    @Test
+    void discoveredCheck() {
+        // Nc5: 나이트가 비켜 룩 e1이 킹 e8에 체크
+        Board b = Board.fromFen("4k3/8/8/8/4N3/8/8/K3R3 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("e4c5"))).containsExactly(Theme.DISCOVERED_ATTACK);
+    }
+
+    @Test
+    void discoveredAttackOnMoreValuablePiece() {
+        // Nb5: 비숍 b2가 퀸 g7을 새로 공격 (퀸은 킹이 보호하지만 비숍보다 비쌈)
+        Board b = Board.fromFen("6k1/6q1/8/8/3N4/8/1B6/K7 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("d4b5"))).containsExactly(Theme.DISCOVERED_ATTACK);
+    }
+
+    @Test
+    void uncoveredTargetNotValuableIsNotDiscoveredAttack() {
+        // 보호받는 같은 값 나이트
+        Board defended = Board.fromFen("6k1/6n1/8/8/3N4/8/1B6/K7 w - - 0 1");
+        assertThat(detector.detect(defended, Move.fromUci("d4b5"))).isEmpty();
+        // 폰은 목표로 치지 않음 (보호 없어도)
+        Board pawn = Board.fromFen("k7/6p1/8/8/3N4/8/1B6/K7 w - - 0 1");
+        assertThat(detector.detect(pawn, Move.fromUci("d4b5"))).isEmpty();
+    }
+
+    @Test
+    void movedPieceOwnAttackIsNotDiscovered() {
+        // 움직인 룩 자신의 체크
+        Board direct = Board.fromFen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1");
+        assertThat(detector.detect(direct, Move.fromUci("a1a8"))).isEmpty();
+        // 캐슬링으로 옮겨진 룩 f1이 나이트 f5를 공격해도 디스커버드 아님
+        Board castle = Board.fromFen("4k3/8/8/5n2/8/8/8/4K2R w K - 0 1");
+        assertThat(detector.detect(castle, Move.fromUci("e1g1"))).isEmpty();
+    }
+
+    @Test
+    void alreadyAttackedTargetIsNotDiscovered() {
+        // 비숍 b2는 이미 퀸 g7을 공격 중
+        Board b = Board.fromFen("6k1/6q1/8/8/8/8/1B6/K6N w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("h1g3"))).isEmpty();
+    }
+
+    @Test
+    void discoveredCheckWithFork() {
+        // Nd6+: 나이트가 킹 e8·룩 b7 포크 + 룩 e1의 디스커버드 체크 (더블 체크)
+        Board b = Board.fromFen("4k3/1r6/8/8/4N3/8/8/K3R3 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("e4d6"))).containsExactlyInAnyOrder(Theme.FORK, Theme.DISCOVERED_ATTACK);
+    }
+
+    @Test
+    void blackDiscoversToo() {
+        // 흑 Nc3: 나이트 d5가 비켜 퀸 d8이 보호 없는 백 비숍 d2를 공격
+        Board b = Board.fromFen("3qk3/8/8/3n4/8/8/3B4/6K1 b - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("d5c3"))).containsExactly(Theme.DISCOVERED_ATTACK);
     }
 }

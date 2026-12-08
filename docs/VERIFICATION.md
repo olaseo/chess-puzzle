@@ -722,3 +722,28 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - 화면(Playwright, experiments/theme_ui_check.cjs): r3k3/8/8/3N4/8/8/8/4K2R w, 목표 기물 이득, 연습 전술 "스큐어 (SKEWER)"(미지원 표기 없음, 라벨 "현재 감지는 포크·핀·스큐어")
   → Rh8+ "퍼즐 정답 · CORRECT"·감지 SKEWER, Nc7+ "퍼즐 인정 · ACCEPTED"·"목표 전술(SKEWER)을 쓰지 않았습니다". 콘솔 오류 0. 스크린샷 docs/screenshots/skewer-correct.png
 - 한계: 60+60 표본. Lichess 태그는 결과(뒤 기물을 실제로 잡음) 기준이라 일치율이 곧 정확도는 아님
+
+## 2026-12-08 — DISCOVERED_ATTACK 감지: Lichess 실제 퍼즐 (CC0)
+### 테스트
+- TacticDetectorTest +7: 디스커버드 체크(4k3/8/8/8/4N3/8/8/K3R3 w, Nc5), 더 비싼 기물(6k1/6q1/8/8/3N4/8/1B6/K7 w, Nb5), 가치 없는 목표(보호받는 같은 값 나이트 / 폰) 없음,
+  움직인 기물 자신의 공격(Ra8+ / 캐슬링 룩 f1) 없음, 이미 공격 중인 목표 없음, FORK와 동시(4k3/1r6/8/8/4N3/8/8/K3R3 w, Nd6+), 흑 차례(3qk3/8/8/3n4/8/8/3B4/6K1 b, Nc3)
+- 기존 사례 두 개의 감지 목록이 늘어남(PIN·SKEWER 판정은 그대로): `discoveredPinCounts` Nb5→a3 = PIN + **DISCOVERED_ATTACK**(비숍이 보호 없는 나이트 c6을 새로 공격),
+  `discoveredSkewerCounts` Nf2 = SKEWER + **DISCOVERED_ATTACK**(룩이 퀸을 새로 공격)
+- StockfishGradingTest +1 `discoveredCheckWinsQueen` (4k3/8/8/7q/4N3/8/8/K2BR3 w, 목표 기물 이득, theme=DISCOVERED_ATTACK): Ng3+ CORRECT, Bxh5 ACCEPTED
+- 전체 **101개 통과, 건너뜀 0** (3회)
+
+### Lichess discoveredAttack 60 + 대조군 60 (theme=DISCOVERED_ATTACK)
+- 재현: `python3 experiments/lichess_theme_check.py check experiments/data/lichess_discoveredAttack_sample.json DISCOVERED_ATTACK 결과.json` → `misses`로 분류
+| 항목 | 결과 |
+|---|---|
+| 서버 감지 vs Python 독립 계산 | 288수(152+136) 모두 일치 |
+| discoveredAttack 60: 첫 수 감지 | **34** (첫 수 verdict CORRECT 34 ⇔ 감지 34, WRONG 0) |
+| 이후 수에서 처음 감지 | 16 → 끝까지 감지 안 됨 10 |
+| 첫 수 놓침 26 분류 (Lichess cook.py 조건으로 사건 위치 계산) | 16 = Lichess 사건이 두 번째 이후 수(디스커버드 체크 10, 직전 내 수가 연 길로 3번째 수에 잡음 6). 10 = 첫 수가 길을 열었지만 정의 밖: 열린 목표가 **폰** 3(2oOr9·3Hmuj·40jxk), 목표가 **보호받는 같은/더 싼 기물**인데 이중 공격·과부하·메이트로 이김 5(0EmrY·2m79E·1Pziv·3dpqg·15Fh6), 줄이 **상대 응수로** 마저 열림 1(01G4i), **비킨 기물 자신이 지나간 칸**으로 잡는 클리어런스형 1(1iliw, 다음 수에서 감지) — 정의로 설명 안 되는 놓침 0 |
+| 대조군 60 | 첫 수 **0**, 이후 수 2 — 3nFiq Ke2(룩 e1이 퀸 h1을 새로 공격), 02uKZ Nxf2(룩 e8이 보호 없는 나이트 e3을 새로 공격): 기하상 실제 디스커버드 어택, Lichess는 그 줄로 잡지 않아 미태그 |
+| 반복 | 2회 수별 verdict·themesFound 차이 0 |
+| FORK·PIN 영향 | PIN 표본 282수: SKEWER·DISCOVERED_ATTACK을 뺀 themesFound·verdict가 기준선과 차이 0 (DISCOVERED_ATTACK이 나온 수 7) |
+- 목표 범위 변형(Python, 같은 표본): 폰 포함 35/대조군 0 · 폰 아닌 아무 목표 40/1 · 아무 목표 44/3 · 체크만 13/0 (첫 수 기준; 어느 수든 51/2 · 57/4 · 60/5 · 23/0, 현재 50/2)
+- 덤으로 발견(이번 변경과 무관한 기존 결과 축): 대조군 4dUNY(8/5p2/3kp1pp/pp3P2/3PK1P1/P7/1P5P/8 b, exf5)는 **엔진 최선수와 같은 수인데 WRONG**(BEST 목표).
+  루트 분석 −3.78 vs 둔 뒤 재분석 −3.18 → 60cp 차이로 허용 50cp 초과. acceptedMoves에는 같은 수가 들어 있어 응답이 모순. 3회 같은 결과 → HANDOFF 질문
+- 화면(Playwright, experiments/theme_ui_check.cjs): 위 Stockfish 테스트 포지션, 연습 전술 "디스커버드 어택 (DISCOVERED_ATTACK)" → Ng3+ CORRECT·감지 DISCOVERED_ATTACK, Bxh5 ACCEPTED·"목표 전술(DISCOVERED_ATTACK)을 쓰지 않았습니다". 콘솔 오류 0. docs/screenshots/discovered-correct.png

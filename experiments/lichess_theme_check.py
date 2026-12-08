@@ -140,7 +140,29 @@ def diag_skewer(before, after, me_white, move):
             "new_with_pawn": bool(new_pawn), "new_unworthy": bool(new_any),
             "exists_before": sorted(f"{sqname(x)}>{sqname(y)}" for x, y in skewers(b, me_white, True, False))}
 
-DIAG = {"SKEWER": diag_skewer}
+def discovered(b, a, me_white, pawns=False, need_value=True):
+    """둔 수로 길이 열려 제자리 내 B/R/Q가 새로 공격하는 상대 기물 [(장거리 칸, 목표 칸)] — 가치 있는 목표만(기본)."""
+    out = []
+    for s, p in a.items():
+        if white(p) != me_white or p.lower() not in SLIDE or b.get(s) != p: continue
+        old = attacks(b, s)
+        for t in attacks(a, s) - old:
+            q = a.get(t)
+            if q is None or white(q) == me_white: continue
+            if q.lower() == "p" and not pawns: continue
+            valuable = q.lower() == "k" or VALUE[q.lower()] > VALUE[p.lower()] or not attackers(a, t, not me_white)
+            if valuable or not need_value: out.append((s, t))
+    return out
+
+def diag_discovered(before, after, me_white, move):
+    b, a = placement(before), placement(after)
+    hits = discovered(b, a, me_white)
+    return {"py": bool(hits), "targets": [f"{sqname(s)}>{sqname(t)}:{a[t]}" for s, t in hits],
+            "check": any(a[t].lower() == "k" for _, t in hits),
+            "with_pawn": bool(discovered(b, a, me_white, pawns=True)),
+            "any_target": bool(discovered(b, a, me_white, pawns=True, need_value=False))}
+
+DIAG = {"SKEWER": diag_skewer, "DISCOVERED_ATTACK": diag_discovered}
 
 # ---------------------------------------------------------------- 채점
 
@@ -224,6 +246,24 @@ def lichess_skewer_events(p):
         if KV[sq[ot].lower()] > KV[cap.lower()]: out.append(((k + 1) // 2, sqname(of), sqname(t)))
     return out
 
+def lichess_discovered_events(p):
+    """cook.py discovered_attack의 조건: 내 수 중 디스커버드 체크(움직인 기물이 아닌 기물이 체크) [("check", 몇 번째 수)],
+    또는 내 두 번째 이후 수가 잡는 수이고 그 길 사이에 내 직전 수의 출발 칸이 있음 [("capture", 몇 번째 수)]."""
+    mv, out = p["Moves"].split(), []
+    for k in range(1, len(mv), 2):
+        after = fen_after(p["FEN"], mv[:k + 1]); a = placement(after)
+        me_white = after.split()[1] == "b"
+        f, t = parse(mv[k])
+        king = next(s for s, q in a.items() if q == ("k" if me_white else "K"))
+        if any(s != t for s in attackers(a, king, me_white)): out.append(("check", (k + 1) // 2))
+        if k >= 3:
+            sq = placement(fen_after(p["FEN"], mv[:k]))
+            if t not in sq: continue
+            if parse(mv[k - 1])[1] == t: break  # cook.py: 상대가 같은 칸에서 잡은 뒤의 되잡기면 False로 끝
+            pf, pt = parse(mv[k - 2])
+            if pf in between(f, t) and t != pt and f != pt: out.append(("capture", (k + 1) // 2))
+    return out
+
 def misses(res_path, sample_path):
     global SF
     SF = subprocess.Popen([os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")],
@@ -240,7 +280,8 @@ def misses(res_path, sample_path):
             hit = [theme in (s["themesFound"] or []) for s in r["steps"]]
             if (hit[0] if not want else not any(hit)): continue
             p = byid[r["PuzzleId"]]
-            ev = lichess_skewer_events(p) if theme == "SKEWER" else ""
+            ev = lichess_skewer_events(p) if theme == "SKEWER" else \
+                lichess_discovered_events(p) if theme == "DISCOVERED_ATTACK" else ""
             print(r["PuzzleId"], r["Rating"], p["Themes"], ev)
             for s, h in zip(r["steps"], hit):
                 print("   ", s["fen"], s["move"], s["themesFound"], s["verdict"],
