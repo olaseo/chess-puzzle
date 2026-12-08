@@ -855,3 +855,22 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
   SKEWER 5v5Op(Bf3 — 비숍 g4 뒤가 **폰** h5, 앞뒤 비숍 대 비숍), DISCOVERED_ATTACK 27nnF(Nd7+로 열린 룩 e1의 목표가 **보호받는 같은 값 룩** e8 → 가치 있는 목표 아님, 디플렉션으로 이김)
 - 해석: 탈락의 대부분은 전술이 **준비 수(희생·체크·교환) 뒤**에 나오는 퍼즐(FORK 40/40, SKEWER 36/40). PIN·DISCOVERED_ATTACK은 절반가량이 **우리 정의 밖**(이미 있는 핀 이용, 폰·보호받는 같은 값 목표) — 지난 세션 정의 결정과 같은 경계
 - 결과: 넣은 퍼즐은 "첫 수에 전술이 바로 보이는" 쪽으로 치우침 — 특히 고레이팅 구간(통과율 21~42%). 짧은 퍼즐 비율(FORK 통과 short 128/200 vs 탈락 short 1/149)
+
+## 2026-12-08 — 테마 연습: 정답 수순 끝까지 (사용자 결정 반영, DECISIONS 같은 날)
+### 테스트
+- backend **125개**(기존 121 + movesLeft 4: 이어감·1/생략이면 끝·WRONG이면 끝·범위 밖 400), 실패 0·건너뜀 0, 3회
+- e2e **21/21** 2회 (연습 단계: 4IENT Ne7+ CORRECT → Lichess 응수 Kf8 자동 → Nxc8 CORRECT → 퍼즐 완료, alt cxd3 ACCEPTED → "남은 내 수 1"로 이어감). 스크린샷 docs/screenshots/practice-*.png 갱신
+### 넣은 1,000개를 새 흐름으로 끝까지 (experiments/theme_puzzle_flow.py run, theme 하나씩, 2회)
+- 흐름: MATE 아닌 퍼즐은 movesLeft = 정답 수순의 내 수 개수(이후 1씩), goal 매 수 퍼즐 goal. 응수는 Lichess 수순 위면 Lichess 응수
+
+| theme | 퍼즐(메이트) | 첫 수 CORRECT | 이후 수 (전부 Lichess 수) | 적용 goal (이후 수) | 끝 | 모든 수 CORRECT로 끝까지 | 2회 차이 |
+|---|---|---|---|---|---|---|---|
+| FORK | 200 (18) | 200 | 296 CORRECT | WIN_MATERIAL 231 · BEST 41 · MATE 24 | 수순 끝 182 · 체크메이트 18 | 200/200 | 0 |
+| PIN | 200 (20) | 200 | 277 CORRECT | WIN_MATERIAL 242 · BEST 18 · MATE 17 | 수순 끝 180 · 체크메이트 20 | 200/200 | 1 (0XP2X: 서버 응수 d4h4/d4f4만 다름, 둔 응수는 Lichess라 판정 같음) |
+| SKEWER | 200 (0) | 200 | 288 CORRECT | WIN_MATERIAL 246 · BEST 42 | 수순 끝 200 | 200/200 | 0 |
+| DISCOVERED_ATTACK | 200 (15) | 200 | 267 CORRECT | WIN_MATERIAL 221 · BEST 24 · MATE 22 | 수순 끝 185 · 체크메이트 15 | 200/200 | 0 |
+| HANGING_PIECE | 200 (42) | 200 | 254 CORRECT | WIN_MATERIAL 125 · BEST 112 · MATE 17 | 수순 끝 158 · 체크메이트 42 | 200/200 | 0 |
+
+- 합계: **1000/1000 모든 수 CORRECT로 끝까지**, 이후 수 1,382개 WRONG·ACCEPTED 0, 엔진으로 이어 둔 수 0
+- 서버 응수 ≠ Lichess 응수: 263/1,382 (19%, FORK 49 · PIN 58 · SKEWER 69 · DA 38 · HP 49) → 화면이 Lichess 응수를 우선하지 않으면 5번에 1번꼴로 Lichess 수순에서 벗어남
+- 측정 JSON은 저장소 밖(/home/user/lichess/full_*.json, r2/)

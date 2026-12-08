@@ -622,3 +622,8 @@
 - 이후 수 채점: theme 없음(기존), goal = 퍼즐 goal(WIN_MATERIAL은 매 수 WIN_MATERIAL — 서버가 그 포지션에서 득실 2 이상을 못 찾으면 기존대로 BEST), MATE는 mateIn − 1(기존)
 - 끝: 내 수 개수 = Lichess 정답 수순의 내 수 개수, 또는 WRONG, 또는 체크메이트
 - 퍼즐 고르기 기준에 추가할지(정답 수순 전체가 CORRECT인지)는 이 흐름으로 넣은 1,000개를 끝까지 풀어 측정한 뒤 정함 (아래 결과)
+
+### 결과 → 고르기 기준·리소스 그대로
+- 넣은 1,000개를 이 흐름으로 끝까지 풀어 보니 **1000/1000이 모든 수 CORRECT** (이후 수 1,382개 WRONG·ACCEPTED 0, 2회 판정 차이 0 — VERIFICATION 같은 날)
+- 그래서 "정답 수순 전체 CORRECT"를 고르기 기준에 넣어도 빠지는 퍼즐이 없음 → build 스크립트·리소스 변경 없음. 판정·감지 정의를 바꾸면 theme_puzzle_flow.py로 다시 확인
+- 서버 응수와 Lichess 응수가 19%에서 달라 "Lichess 수순 위면 Lichess 응수" 규칙이 필요함을 확인
