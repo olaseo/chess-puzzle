@@ -9,11 +9,13 @@
 ## 사용자 확인 결과 (2026-12-08)
 - 새 Windows PC Docker에서 `node_limit_check.sh 500000` → **8/8 N 먼저, 140~513 ms**, 최종 nodes가 클라우드와 8개 모두 같음 → 이 PC에서도 채점 결정적 (VERIFICATION "채점 흔들림" 끝)
 
+- 같은 PC에서 Docker 이미지 상대 e2e **14/14** (VERIFICATION "Docker 이미지 상대 e2e")
+
 ## 사용자 결정 (이전 세션, 2026-12-07)
 - 책 인식: 퀸 색 불확실 띠 ±0.06, 윤곽 후보 최소 변 64px, 간격 후보 칸 크기, 속도 +18% — 모두 그대로
 
 ## 현재 상태
-- 메인 흐름 완성. backend 테스트 **84개**, recognizer 45개, e2e 14/14 (Docker 없이). Stockfish 19 고정
+- 메인 흐름 완성. backend 테스트 **84개**, recognizer 45개, e2e 14/14 (Docker 없이·Docker 이미지 둘 다). Stockfish 19 고정
 - 채점 분석: `go nodes 500000 movetime 1000` (application.yml `engine.analysis-nodes`, 0이면 예전처럼 시간만). 같은 요청 → 같은 결과 (이 컨테이너)
 - 작업 브랜치 claude/gracious-clarke-sijioy (keller 브랜치 + main 병합에서 시작). PR 안 만듦
 

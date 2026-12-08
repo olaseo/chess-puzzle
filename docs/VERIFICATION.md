@@ -534,3 +534,9 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
   포지션별 최종 nodes가 클라우드와 **8개 모두 정확히 같음** (500483, 500469, 500464, 500351, 500154, 500280, 500203, 500811)
   → 두 기기의 탐색이 같은 경로를 밟았다는 근거 (추론: 같은 바이너리·같은 설정이면 기기와 무관하게 같은 채점 결과. 채점 응답 자체를 두 기기에서 비교하지는 않음).
   CPU 모델·`stockfish compiler`가 고른 경로는 보고에 없음(미확인)
+
+## 2026-12-08 — Docker 이미지 상대 e2e (사용자 Windows PC)
+- 새 Windows PC, Docker Desktop, 작업 브랜치 claude/gracious-clarke-sijioy를 `docker compose up -d --build`로 빌드·실행 (빌드 약 49초, recognizer healthy)
+- `node frontend/e2e/recognize_flow.cjs http://localhost:18080/` → **14/14 PASS** (사용자 보고). 배포용 이미지에서 메인 흐름(업로드 → 인식 → 확인/수정 → 채점) 자동 확인은 처음
+- 방법 (PowerShell): Playwright는 저장소 밖 `~\e2e-tools`에 설치 (`npm.cmd install playwright`, `npx.cmd playwright install chromium` — 실행 정책이 npm.ps1을 막아서 .cmd 사용),
+  `$env:NODE_PATH="$HOME\e2e-tools\node_modules"` 후 `node "$HOME\chess-puzzle\frontend\e2e\recognize_flow.cjs" http://localhost:18080/` (PowerShell은 node 인자의 `~`를 바꾸지 않음 → `$HOME`)
