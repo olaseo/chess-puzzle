@@ -582,7 +582,11 @@
 
 ### 목표(goal)
 - `mate` 태그: **MATE**, mateIn = 정답 수순의 내 수 개수(= mateInN 태그, 1~4)
-- 그 밖(crushing·advantage): 후보 (a) goal 생략(서버 추정) / (b) **WIN_MATERIAL** — 같은 후보를 두 방식으로 채점해 정한다 (측정 후 이 줄을 결정으로 바꿈)
+- 그 밖(crushing·advantage): **WIN_MATERIAL**. 비교한 대안: goal 생략(서버 추정)
+  - 측정(theme 5개 × 100, 메이트 아닌 446개): 두 방식의 판정이 다른 퍼즐 **0**. 차이는 SKEWER 5jqpV 하나 — 생략 시 최선이 13수 메이트라 서버가 MATE·mateIn 13으로 추정 →
+    화면이 13수 메이트를 끝까지 두게 함(보장 범위 4수 밖). WIN_MATERIAL은 메이트도 결과 OK(CORRECT)로 첫 수에서 끝남
+  - 화면에 "목표: 기물 이득"을 미리 보여 줄 수 있음(생략이면 채점 전까지 목표를 모름). Lichess crushing·advantage 퍼즐은 대부분 기물을 얻는 전술
+  - 한계: 엔진이 12반수 안에서 득실 2 이상을 못 찾으면 기존 규칙대로 BEST로 채점(메이트 아닌 퍼즐의 5~14%). 이때도 Lichess 정답 첫 수가 CORRECT인 것만 넣음
 
 ### 이후 수: 기존 흐름 그대로
 - 서버 응수(opponentReply)로 이어 가고, theme은 첫 수에만(기존 화면 규칙). MATE가 아닌 목표는 기존대로 **첫 수 채점으로 끝남**(서버가 puzzleFinished=true)

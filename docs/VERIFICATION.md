@@ -793,3 +793,20 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 ### 시작 전 확인 (새 컨테이너, 환경 chess-puzzle, 브랜치 claude/awesome-thompson-cu24oz = pensive-euler 97c0f53 위)
 - `/usr/games/stockfish compiler` → Stockfish 19. backend `./gradlew test` **109개 통과, 건너뜀 0**. e2e `recognize_flow.cjs` **17/17** (인식 서버 포함)
 - Lichess DB 다시 받음(2026-12-08 판, database.lichess.org). `lichess_theme_check.py extract <db> pin` 결과가 experiments/data/lichess_pin_sample.json과 **같음**(theme 60·대조군 60 행 전부 일치) → 같은 DB 앞부분
+
+### ② 목표(goal) 방식 비교 + theme별 첫 수 통과율 (experiments/build_theme_puzzles.py probe, theme마다 레이팅 4구간 × 25 = 100)
+- 후보: DB 앞 60만 행, Popularity ≥ 80, NbPlays ≥ 300, equality 제외(22), mateIn5 이상 제외(137). 구간 <1200 / 1200–1599 / 1600–1999 / ≥2000별 후보 수:
+  FORK 17708/13240/9207/5338, PIN 3905/7173/5997/4963, SKEWER 3383/2205/1525/932, DISCOVERED_ATTACK 5479/5919/4481/2949, HANGING_PIECE 4618/3105/2604/1812
+- 채점: 루트 = Lichess FEN + Moves[0], 수 = Moves[1], theme = 그 전술. mate 태그는 MATE + mateIn(내 수 개수), 그 밖은 goal 생략(auto)과 WIN_MATERIAL(win) 두 번
+| theme | 첫 수 CORRECT | 구간별 (<1200/…/≥2000, 각 25) | 메이트 태그 | 메이트 아님 | ACCEPTED(theme 미감지) | WRONG | 메이트 아님 중 BEST로 채점(엔진 득실 < 2) | auto≠win 판정 | auto가 MATE로 추정 |
+|---|---|---|---|---|---|---|---|---|---|
+| FORK | **64**/100 | 25/13/13/13 | 5/5 | 59/95 | 36 | 0 | 14 | 0 | 0 |
+| PIN | **46**/100 | 14/11/13/8 | 4/19 | 42/81 | 53 | 1 | 10 | 0 | 0 |
+| SKEWER | **53**/100 | 21/17/9/6 | 0/0 | 53/100 | 47 | 0 | 11 | 0 | 1 |
+| DISCOVERED_ATTACK | **57**/100 | 18/19/12/8 | 6/10 | 51/90 | 43 | 0 | 13 | 0 | 0 |
+| HANGING_PIECE | **100**/100 | 25/25/25/25 | 20/20 | 80/80 | 0 | 0 | 5 | 0 | 0 |
+- 탈락(CORRECT 아님) 이유는 거의 전부 **첫 수에 그 전술이 감지되지 않음**(ACCEPTED "목표 전술을 쓰지 않았습니다"). 득실 부족 ACCEPTED 0
+- WRONG 1: PIN 3ymvi(레이팅 2469, veryLong) — 노드 50만에서 엔진이 Lichess 수를 −1.43, 최선 Ng4를 0.00으로 봄(깊은 퍼즐). 고르기에서 빠짐
+- FORK 첫 수 감지(이번 처음 측정): <1200 구간 25/25, 그 위 13/25씩 — 높은 레이팅일수록 포크가 두 번째 이후 수(준비 수 뒤)에 나옴
+- **goal 생략 vs WIN_MATERIAL: 판정이 다른 퍼즐 0/446**. 다른 점은 적용 goal 1건 — SKEWER 5jqpV에서 생략 시 엔진이 **MATE, mateIn 13**으로 추정
+  (최선이 13수 메이트) → 화면 흐름상 퍼즐이 끝나지 않고 13수 메이트를 끝까지 둬야 함(보장 범위 4수 밖). WIN_MATERIAL이면 메이트도 결과 OK라 같은 CORRECT로 첫 수에 끝남 → **WIN_MATERIAL 채택**(DECISIONS)

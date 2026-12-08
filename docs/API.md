@@ -1,4 +1,4 @@
-# API 형식 (POST /api/grade, POST /api/recognize(중계) — backend/, 웹 UI는 같은 서버의 / 에서 사용. POST /recognize — recognizer/)
+# API 형식 (POST /api/grade, GET /api/puzzles(테마 연습), POST /api/recognize(중계) — backend/, 웹 UI는 같은 서버의 / 에서 사용. POST /recognize — recognizer/)
 
 ## 공통 표기
 - 포지션: FEN
@@ -37,6 +37,43 @@
   "feedback": "정답입니다. 다른 정답: Qb8#"   // 사람이 읽는 문장. 문장 속 수는 SAN (수 필드들은 UCI)
 }
 ```
+
+## GET /api/puzzles/random — 테마 연습 퍼즐 (2026-12-08 추가)
+Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하나를 무작위로 준다. 고른 기준·출처는 DECISIONS "퍼즐 DB 테마 연습".
+
+요청 (쿼리)
+- `theme` (필수): `FORK` | `PIN` | `SKEWER` | `DISCOVERED_ATTACK` | `HANGING_PIECE`
+- `minRating`, `maxRating` (선택): Lichess 퍼즐 레이팅 범위(포함). 생략 시 제한 없음. 화면 난이도: ~1199 / 1200–1599 / 1600–1999 / 2000~
+- `exclude` (선택): 빼고 고를 퍼즐 id, 쉼표로 구분(최대 50개 — 넘는 것은 무시). 범위 안 퍼즐이 모두 빠지면 무시하고 고름 (방금 푼 퍼즐 반복 줄이기용)
+
+응답 200
+```json
+{
+  "id": "0009B",
+  "theme": "FORK",
+  "fen": "r2qr1k1/b1p2ppp/pp4n1/P1P1p3/4P1n1/B2P2Pb/3NBP1P/RN1QR1K1 b - - 1 16",
+  "opponentFirstMove": "b6c5",
+  "solution": ["e2g4", "h3g4", "d1g4"],
+  "rating": 1112,
+  "goal": "WIN_MATERIAL",
+  "mateIn": null,
+  "lichessThemes": ["advantage", "fork", "middlegame", "short"],
+  "puzzleUrl": "https://lichess.org/training/0009B",
+  "gameUrl": "https://lichess.org/4MWQCxQ6/black#32"
+}
+```
+- `fen`: Lichess FEN 그대로 = **상대 첫 수 전** 포지션. 화면은 이 판에 `opponentFirstMove`(UCI)를 두고 풀이를 시작한다 (그 뒤 포지션이 첫 채점 요청의 `fen`)
+- `solution`: 상대 첫 수 **뒤** Lichess 정답 수순 (UCI, 내 수부터 내 수·상대 응수 번갈아, 내 수로 끝남). 풀이 뒤 참고용 — 채점은 `POST /api/grade`가 함 (다른 정답도 인정)
+- `goal`·`mateIn`: 첫 채점 요청에 그대로 넣을 값. Lichess `mate` 태그면 `MATE` + 내 수 개수(1~4), 그 밖은 `WIN_MATERIAL`(`mateIn` null)
+- `theme`: 첫 수 채점 요청의 `theme` (이후 수에는 넣지 않음 — 기존 화면 규칙). 이 퍼즐의 Lichess 정답 첫 수는 이 theme으로 CORRECT임이 확인된 것만 들어 있음
+- `lichessThemes`: Lichess 태그 원문, `puzzleUrl`·`gameUrl`: 원본 링크 (출처 표기)
+
+## GET /api/puzzles/{id}?theme= — id로 같은 형식 (다시 풀기·검증용)
+- `theme` 필수 (같은 퍼즐이 여러 theme에 들어 있을 수 있음). 그 theme에 없는 id → 404
+
+에러 (형식은 아래 "에러"와 같음)
+- 400 `BAD_REQUEST`: theme 없음·알 수 없는 값, 레이팅이 숫자가 아님, minRating > maxRating
+- 404 `PUZZLE_NOT_FOUND`: 그 theme·레이팅 범위에 퍼즐이 없음, 없는 id
 
 ## 판정 규칙 (구현값, 이유는 DECISIONS.md)
 | goal | 결과 OK (WRONG 아님) | CORRECT 조건 |
