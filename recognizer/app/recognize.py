@@ -7,8 +7,10 @@
    책·PDF 다이어그램(기물 그림이 cburnett와 안 맞고 판이 무채색)이면 칸은 app/book.py 방식으로 읽는다.
 3. 방향: 흰 기물이 화면 위쪽에 몰려 있으면 뒤집힌 판(흑 시점)으로 본다. 사용자가 지정할 수도 있음.
 
-알려진 한계: 템플릿에 없는 기물 디자인(예: 다른 사이트의 기본 기물)은 인식하지 못한다. 차례·캐슬링·앙파상은
-이미지에서 알 수 없으므로 돌려주지 않는다 (사용자 입력, CLAUDE.md).
+4. 차례: 책 다이어그램 판 오른쪽 8랭크 옆의 ●(흑 차례 표시)만 읽는다 (app/turn.py). 없으면 비워 둔다.
+
+알려진 한계: 템플릿에 없는 기물 디자인(예: 다른 사이트의 기본 기물)은 인식하지 못한다. 캐슬링·앙파상과
+● 없는 판의 차례는 이미지에서 알 수 없으므로 돌려주지 않는다 (사용자 입력, CLAUDE.md).
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import book
+from . import book, turn
 
 N = 64  # 칸을 이 크기(px)로 맞춰 비교
 RING = (2, 6)  # 배경색 추정에 쓰는 테두리 띠 (칸 가장자리에서 안쪽으로 px, N 기준). 맨 바깥 2px는 이웃 칸과
@@ -47,6 +49,7 @@ class Result:
     board: tuple[int, int, int]  # x, y, size (원본 이미지 픽셀)
     uncertain: list[str] = field(default_factory=list)  # 판정이 애매한 칸 (예: "e4")
     warnings: list[str] = field(default_factory=list)
+    turn: str | None = None  # "b": 책 판 옆 ●(흑 차례)를 읽음. None: 표시 없음·애매함·책 아님 (app/turn.py)
 
 
 # ---------- 템플릿 ----------
@@ -441,15 +444,18 @@ def recognize(img: np.ndarray, orientation: str = "auto") -> Result:
 
 def recognize_all(img: np.ndarray, orientation: str = "auto") -> list[Result]:
     """이미지 안의 모든 판 (책·PDF 페이지). 순서는 위→아래, 왼쪽→오른쪽."""
-    return [_read_board(img, b, orientation) for b in find_boards(img)]
+    boards = find_boards(img)
+    return [_read_board(img, b, orientation, [o for o in boards if o is not b]) for b in boards]
 
 
-def _read_board(img: np.ndarray, board: tuple[float, float, float], orientation: str) -> Result:
+def _read_board(img: np.ndarray, board: tuple[float, float, float], orientation: str,
+                others: list[tuple[float, float, float]] = ()) -> Result:
     x, y, s = board
     warped = _warp_board(img, x, y, s, N)
     cells = [[warped[r * N:(r + 1) * N, c * N:(c + 1) * N] for c in range(8)] for r in range(8)]
     full = [[_classify(c, round(s / 8)) for c in row] for row in cells]  # 화면 기준 (행 0 = 위)
-    if _is_book(warped, cells, full):
+    is_book = _is_book(warped, cells, full)
+    if is_book:
         grid = [[(p, 0.0 if unsure else 1.0) for p, unsure, _ in row]
                 for row in book.read_board(_book_reader(), warped)]
     else:
@@ -477,7 +483,9 @@ def _read_board(img: np.ndarray, board: tuple[float, float, float], orientation:
                 empty = 0
         rows.append(fen_row + (str(empty) if empty else ""))
     placement = "/".join(rows)
-    return Result(placement, flipped, (round(x), round(y), round(s)), uncertain, _warnings(placement))
+    # 차례 표시 ●는 책에서만 찾고(화면 캡쳐의 다른 표시를 오인하지 않게), 판이 뒤집혔으면 위쪽 옆이 백 진영이라 애매 → 안 찾음
+    side = "b" if is_book and not flipped and turn.find_marker(img, board, others) else None
+    return Result(placement, flipped, (round(x), round(y), round(s)), uncertain, _warnings(placement), side)
 
 
 def _is_book(warped: np.ndarray, cells, full) -> bool:
