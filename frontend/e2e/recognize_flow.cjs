@@ -379,7 +379,8 @@ async function step(name, fn) {
 
     // ---------- 테마 연습 (Lichess 퍼즐) ----------
     // 무작위 API를 고정 퍼즐로 바꿔(같은 서버의 GET /api/puzzles/{id}) 결과를 정해 둔다. 마지막 단계는 실제 무작위.
-    // PRACTICE: puzzles/fork.json의 4IENT(레이팅 862) — Lichess 정답 Ne7+ CORRECT(FORK), alt cxd3은 결과는 좋지만 포크가 아님(ACCEPTED)
+    // PRACTICE: puzzles/fork.json의 4IENT(레이팅 862) — Lichess 정답 Ne7+ Kf8 Nxc8: 내 수 2개(정답 수순 끝까지).
+    //   Ne7+ CORRECT(FORK), alt cxd3은 결과는 좋지만 포크가 아님(ACCEPTED) → 둘 다 다음 수로 이어짐
     const PRACTICE = {theme: "FORK", id: "4IENT", alt: "c2d3"}
     let practiceData = null, randomQuery = null
     const solveSquares = (uci) => [uci.slice(0, 2), uci.slice(2, 4)]
@@ -424,11 +425,23 @@ async function step(name, fn) {
         if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-1-start.png"), fullPage: true})
     })
 
-    await step("테마 연습: Lichess 정답 첫 수 → CORRECT, 끝나면 Lichess 정답 수순·링크", async () => {
+    const waitPieceOn = (sq, want) => page.waitForFunction(([sq, want]) =>
+        document.querySelector(`#board g[data-piece][data-square=${sq}]`)?.getAttribute("data-piece") === want, [sq, want], {timeout: 5000})
+
+    await step("테마 연습: Lichess 정답 수순 끝까지(첫 수 CORRECT → Lichess 응수 → 둘째 수) → Lichess 정답 수순·링크", async () => {
+        assert.equal(practiceData.solution.length, 3)
+        assert.match(await page.textContent("#status"), /남은 내 수 2/)
         for (const sq of solveSquares(practiceData.solution[0])) await clickSquare(sq)
         await waitVerdict(1)
         assert.match(await page.textContent("#verdict"), /CORRECT/)
         assert.match(await page.textContent("#details"), /감지된 전술.*FORK/s)
+        assert.equal(await page.isVisible("#practiceSolution"), false, "수순이 남아 있으면 정답 숨김")
+        // 상대 응수(Lichess 수순 Kf8)가 판에 둬지고 다음 내 수 차례
+        await waitPieceOn(practiceData.solution[1].slice(2, 4), "bk")
+        await page.waitForFunction(() => /남은 내 수 1/.test(document.querySelector("#status").textContent))
+        for (const sq of solveSquares(practiceData.solution[2])) await clickSquare(sq)
+        await waitVerdict(2)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
         await page.waitForFunction(() => /퍼즐 완료/.test(document.querySelector("#status").textContent))
         assert.equal(await page.isVisible("#practiceSolution"), true)
         assert.ok((await page.textContent("#practiceSolutionMoves")).trim().length > 0)
@@ -447,7 +460,9 @@ async function step(name, fn) {
         await waitVerdict(1)
         assert.match(await page.textContent("#verdict"), /ACCEPTED/)
         assert.match(await page.textContent("#feedback"), /목표 전술\(FORK\)을 쓰지 않았습니다/)
-        assert.equal(await page.isVisible("#practiceSolution"), true)
+        // WRONG이 아니면 이어감: 서버 응수 뒤 남은 내 수 1
+        await page.waitForFunction(() => /남은 내 수 1/.test(document.querySelector("#status").textContent))
+        assert.equal(await page.isVisible("#practiceSolution"), false)
     })
 
     await step("테마 연습: 정답 보기 → 판 수정으로 → 연습 전 편집 상태 그대로, 출처 표기, 실제 무작위 퍼즐", async () => {

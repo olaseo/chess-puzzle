@@ -194,7 +194,7 @@ async function startPuzzle() {
         board.addMarker(MARKER_TYPE.frame, first.slice(2, 4))
         board.enableMoveInput(onMoveInput, color)
         const goal = puzzle.goal === "MATE" ? `${puzzle.mateIn}수 메이트` : GOAL_TEXT[puzzle.goal]
-        setStatus(`상대 수: ${toSan(puzzle.lichess.fen, first)}. ${side} 차례 — 목표: ${goal}, 연습 전술: ${THEME_TEXT[puzzle.theme]}. 한 수를 두세요.`)
+        setStatus(`상대 수: ${toSan(puzzle.lichess.fen, first)}. ${side} 차례 — 목표: ${goal}, 연습 전술: ${THEME_TEXT[puzzle.theme]}. 한 수를 두세요${movesLeft > 1 ? ` (남은 내 수 ${movesLeft})` : ""}.`)
         return
     }
     await board.setPosition(puzzle.fen, false)
