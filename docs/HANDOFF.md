@@ -3,6 +3,7 @@
 ## 진행 중 (세션 작업 일지 — 2026-12-08, 목표: 책 판 옆 ● → 흑 차례 미리 채움)
 - [시작] 브랜치 claude/sleepy-tesla-mjzuly = origin/claude/gracious-clarke-sijioy(f8ae12d) 위. 다음: 시작 전 확인(환경·테스트·기준선)
 - [시작 전 확인] Stockfish 19, recognizer 45 통과, backend 84(건너뜀 0), eval_book 22/23·기물 417/418, eval_perturb 15종 지난 기록과 같음 (VERIFICATION "● → 흑 차례"). 다음: ① ● 조사
+- [① 조사] ● 판 4/23 (064901 #1·#8·#9, image.png), 모두 판 오른쪽 8랭크 옆, 지름 0.45~0.49칸, 틈 0.16~0.20칸. B형은 같은 자리에 랭크 숫자 8. 정답 experiments/book_check/turn_truth.json(사용자 확인 전). 다음: ② recognizer 구현
 
 ## 사용자 판단 필요
 - 없음 (다음 세션 확인할 것: 책 판 옆 ● **없을 때** = 백 차례인가? 답 전에는 ● 없음 → 차례 미선택 유지)
