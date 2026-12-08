@@ -546,3 +546,7 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
   = 고정값(DECISIONS "Stockfish 버전 고정", Dockerfile·setup script) **일치** (문자열 비교로 확인)
 - arm64-universal: 사용자가 처음 페이지에서 읽은 값(`47c34963…`)은 고정값과 달랐으나, 사용자 PC에서 같은 다운로드 주소로 받아 `Get-FileHash` → **`fe26cfd1…` = 고정값 일치** (사용자 보고, 2026-12-08)
   → 페이지에서 다른 asset 줄의 값을 읽은 것으로 판단. 클라우드 재다운로드도 `fe26cfd1…2bac01`(같은 날). 사용자 PC 직접 다운로드는 프록시를 거치지 않으므로 클라우드 다운로드와 독립적인 확인
+
+## 2026-12-08 — 실제 브라우저 확인 (사용자 Windows PC, Docker 이미지)
+- Edge: http://localhost:18080/ 에서 동작 (사용자 보고 "됐어" — 파일 업로드·붙여넣기 각각의 세부는 보고에 없음)
+- 휴대폰: 진행 중
