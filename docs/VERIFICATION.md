@@ -544,4 +544,5 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 ## 2026-12-08 — Stockfish 19 파일 sha256: GitHub 릴리스 asset digest와 대조 (사용자 브라우저)
 - sf_19 릴리스 페이지 `stockfish-linux-x86-64-universal.tar.gz` digest `sha256:9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f`
   = 고정값(DECISIONS "Stockfish 버전 고정", Dockerfile·setup script) **일치** (문자열 비교로 확인)
-- arm64-universal은 아직 대조 안 함 (x86-64 서버·PC에서는 쓰지 않음, arm64 기기 배포 전에 확인)
+- arm64-universal: 사용자가 처음 페이지에서 읽은 값(`47c34963…`)은 고정값과 달랐으나, 사용자 PC에서 같은 다운로드 주소로 받아 `Get-FileHash` → **`fe26cfd1…` = 고정값 일치** (사용자 보고, 2026-12-08)
+  → 페이지에서 다른 asset 줄의 값을 읽은 것으로 판단. 클라우드 재다운로드도 `fe26cfd1…2bac01`(같은 날). 사용자 PC 직접 다운로드는 프록시를 거치지 않으므로 클라우드 다운로드와 독립적인 확인
