@@ -327,6 +327,48 @@ async function step(name, fn) {
         assert.equal((await checks()).filter(x => x.startsWith("error")).length, 0)
     })
 
+    await step("풀이 중 불법 수 거부: 체크 칸으로 킹, 자기 기물 잡기, 핀 걸린 기물, 폰 뒤로 → 합법수만 받음", async () => {
+        // 백 킹 e1, 흑 룩 d8(d파일)·e7(e2 비숍을 킹에 핀), 백 폰 f2. 백 킹의 합법수는 f1뿐
+        await page.fill("#fen", "3rk3/4r3/8/8/8/8/4BP2/R3K3 w - - 0 1")
+        await page.check("input[name=turn][value=w]")
+        await page.selectOption("#goal", "BEST")
+        const start = await fen()
+        await page.click("#apply")
+        await page.waitForFunction(() => /차례입니다/.test(document.querySelector("#status").textContent))
+        const drag = async (from, to) => {
+            const a = await squareBox(from), b = await squareBox(to)
+            await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+            await page.mouse.down()
+            await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, {steps: 5})
+            await page.mouse.up()
+        }
+        const legalMarks = async (sq) => {
+            const a = await squareBox(sq)
+            await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+            await page.mouse.down()
+            const marks = await page.$$eval("#board .marker-dot, #board .marker-bevel", m => m.length)
+            await page.mouse.up()
+            return marks
+        }
+        assert.equal(await legalMarks("e1"), 1, "킹 e1: f1만 표시")   // d1·d2는 룩 d8이 공격, e2·f2는 자기 기물
+        assert.equal(await legalMarks("e2"), 0, "핀 걸린 비숍 e2: 표시 없음")
+        for (const [from, to, why] of [["e1", "d1", "체크 칸으로 킹"], ["e1", "d2", "체크 칸으로 킹"], ["a1", "e1", "자기 킹 잡기"],
+                                       ["e1", "f2", "자기 폰 잡기"], ["e2", "d3", "핀 걸린 비숍"], ["f2", "f1", "폰 뒤로"]]) {
+            await drag(from, to)
+            await page.waitForTimeout(300)
+            assert.equal(await page.locator("#moveList li").count(), 0, `${why} ${from}-${to}가 받아짐`)
+            await expectPiece(from, from === "e1" ? "wk" : from === "a1" ? "wr" : from === "e2" ? "wb" : "wp")
+        }
+        assert.equal(await pieceAt("d1"), null)
+        assert.equal(await page.inputValue("#fen"), start)
+        // 합법수는 받음
+        await drag("e1", "f1")
+        await page.waitForFunction(() => document.querySelectorAll("#moveList li").length === 1)
+        await page.waitForSelector("#result:not([hidden]) .verdict:not(:empty)", {timeout: 20000})
+        await page.click("#backToEdit")
+        await page.waitForFunction(() => !document.body.classList.contains("solving"))
+    })
+
     await step("판 없는 이미지 → BOARD_NOT_FOUND 안내, 기존 판 유지", async () => {
         const before = await fen()
         await upload("partial_board.png")

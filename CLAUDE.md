@@ -14,7 +14,7 @@
   - app/recognize.py: 판 찾기·칸 분류·방향 추정, app/main.py: `POST /recognize`
   - app/book.py: 책 다이어그램 칸 읽기, app/turn.py: 책 판 옆 ● → 흑, ● 확실히 없음 → 백 차례(`turn`)
   - tests/fixtures/: 렌더·UI 캡쳐 이미지 + expected.json
-- docker-compose로 전체 실행 — **구현됨** (Windows Docker Desktop에서 업로드→채점 수동 확인, e2e 자동 미실행) (docker-compose.yml, backend/Dockerfile, recognizer/Dockerfile). 외부 공개는 backend 8080만, recognizer는 내부망
+- docker-compose로 전체 실행 — **구현됨** (Windows Docker Desktop 수동 확인 + 클라우드 컨테이너에서 e2e 17/17 — 클라우드 빌드는 experiments/docker_cloud_build.sh) (docker-compose.yml, backend/Dockerfile, recognizer/Dockerfile). 외부 공개는 backend 8080만, recognizer는 내부망
 
 ## 명령
 - 테스트: `cd backend && ./gradlew test`

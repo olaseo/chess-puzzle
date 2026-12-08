@@ -1,4 +1,4 @@
-# HANDOFF — 마지막 갱신: 2026-12-08 (세션 종료: ● 없음 → 백 차례)
+# HANDOFF — 마지막 갱신: 2026-12-08 (● 없음 → 백 차례, e2e 불법 수·Docker)
 
 ## 사용자 판단 필요
 4. (선택) ●를 판 위·왼쪽·1랭크 옆에 찍는 다른 책이 있으면 이미지 한 장 — 지금은 오른쪽 8랭크 옆만 읽음
@@ -12,7 +12,7 @@
 - 앱 스크린샷(다른 기물 세트) 인식은 우선순위 낮춤(FEN 입력으로 대신). 카메라 사진은 실물 책 생기면. 배포 방식은 나중에
 
 ## 현재 상태
-- 메인 흐름 완성 + 책 판 차례 미리 채움(● → 흑, ● 확실히 없음 → 백, 애매 → 비움). backend **84개**(이번 변경 없음), recognizer **86개**, e2e **16/16**. Stockfish 19 고정
+- 메인 흐름 완성 + 책 판 차례 미리 채움(● → 흑, ● 확실히 없음 → 백, 애매 → 비움). backend **84개**(이번 변경 없음), recognizer **86개**, e2e **17/17** (직접 실행·Docker 둘 다). Stockfish 19 고정
 - 작업 브랜치 **claude/sleepy-tesla-mjzuly** (main에 fast-forward 병합됨, PR 없음)
 
 ## 이번 세션에서 한 일 (2026-12-08 이어서, 목표: ● 없음 → 백 차례)
@@ -22,6 +22,8 @@
   가짜 ● 스트레스(experiments/book_check/stress_turn.py) 남은 구멍: 숫자 위에 겹친 아주 작은 점, 1.6칸 넘게 떨어진 ●. 사이트 렌더 200장 차례 오탐 0. read_turn 판당 1.3~4.3ms
 - 표본 작음(책 1종 4장 23판, ● 4판) → 과적합 위험. 자동 차례는 항상 표시·변경 가능
 - 새/바뀐 파일: experiments/book_check/stress_turn.py, docs/screenshots/recognize-7-turn-white.png
+- 이어서: e2e에 "풀이 중 불법 수 거부" 단계 추가(체크 칸 킹·자기 기물 잡기·핀·폰 뒤로). 화면은 이미 막고 있었음(chess.js 합법수만 받음)
+- Docker 전체 실행 e2e 17/17 (클라우드 빌드 experiments/docker_cloud_build.sh — 프록시 CA 때문). 인식 서버 끄면 503, 채점은 그대로
 
 ## 커밋 안 된 변경 / 미완성
 - 없음. 서버·백그라운드 프로세스 모두 끔
@@ -43,6 +45,7 @@
 - 서버 끄기 `pkill -f '^java .*-jar'` (jar 이름 든 pkill은 자기 셸을 죽임). 백그라운드 명령에 heredoc 없는 `cat > 파일` 금지
 - recognizer 테스트는 새 컨테이너에서 `pip install -r requirements-dev.txt` 먼저. 책 이미지는 tmp-images 브랜치 → recognizer/local/ (커밋 금지)
 - e2e는 `NODE_PATH=/usr/local/lib/node_modules_global node frontend/e2e/recognize_flow.cjs http://localhost:8080/ [스크린샷 폴더]`
+- 클라우드 Docker: `(dockerd > /tmp/dockerd.log 2>&1 &)` → `bash experiments/docker_cloud_build.sh` → `docker compose up -d --no-build`. 끝나면 `docker compose down`, `pkill dockerd`
 - Windows PowerShell: `npm.cmd`·`npx.cmd`, `~` 대신 `$HOME`, 컨테이너 파일 넣기 `docker compose cp`. 클라우드: github.com 웹·API 403, releases/download는 됨
 
 ## 관련 파일

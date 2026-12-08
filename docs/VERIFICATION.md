@@ -670,3 +670,16 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - 배치·방향 코드(recognize.py 판 찾기·칸 분류)는 이번에 바뀌지 않음 (turn.py만)
 ### ④ 화면·e2e
 - e2e 16/16 (합성 책 페이지: 판 1·3 = 백 미리 고름 + "이미지에서 읽음", 판 2 = 흑). 스크린샷 docs/screenshots/recognize-7-turn-white.png 직접 확인
+
+## 2026-12-08 — e2e: 풀이 중 불법 수 거부 + Docker 전체 실행
+### 불법 수 (frontend/e2e/recognize_flow.cjs 새 단계)
+- 포지션 `3rk3/4r3/8/8/8/8/4BP2/R3K3 w`: 킹 e1을 집으면 표시 1칸(f1)만, 핀 걸린 비숍 e2는 0칸
+- 끌어 놓기 거부 6가지: 킹 → d1·d2(체크 칸), 룩 a1 → e1(자기 킹), 킹 → f2(자기 폰), 비숍 e2 → d3(핀), 폰 f2 → f1(뒤로) — 수 목록 0, 기물 제자리, FEN 그대로
+- 합법수 Kf1은 받아 채점까지 감. 서버도 불법 수는 400 ILLEGAL_MOVE (`e1d1`, curl 확인) — 화면·서버 두 겹
+- 직접 띄운 서버(bootJar + uvicorn)에서 17/17 두 번
+### Docker (docker compose, 이 클라우드 컨테이너)
+- 컨테이너 안은 에이전트 프록시 CA를 몰라 그냥 빌드하면 pip·Gradle이 인증서 오류 → experiments/docker_cloud_build.sh(임시 사본에 CA·프록시만 추가, 저장소 Dockerfile 그대로)
+- 빌드: Stockfish 19 체크섬 OK. `docker compose up -d --no-build` → backend·recognizer healthy
+- **e2e 17/17** (http://localhost:8080/, 업로드 → 인식 서버 중계 → 채점 전부 컨테이너)
+- `docker compose stop recognizer` → `/api/recognize` 503 RECOGNIZER_UNAVAILABLE, 채점(`/api/grade` d1d8 MATE 1) CORRECT 그대로
+- recognizer 컨테이너는 바깥으로 못 나감(이름 풀이 실패) — internal 망 확인
