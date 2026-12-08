@@ -1,5 +1,5 @@
 {
- "_note": "판별 ● 표시(흑 차례) 정답. 판 순서는 truth.json과 같음. \"b\" = 판 오른쪽 위(8랭크 옆)에 ● 있음, null = 표시 없음. 사람이 확대해 읽은 값, 사용자 확인 전 (2026-12-08)",
+ "_note": "판별 ● 표시(흑 차례) 정답. 판 순서는 truth.json과 같음. \"b\" = 판 오른쪽 위(8랭크 옆)에 ● 있음, null = 표시 없음. 사람이 확대해 읽은 값, 2026-12-08 사용자 확인 완료. ● 없음 = 백 차례(사용자 결정)",
  "20261207_064901.jpg": ["b", null, null, null, null, null, null, "b", "b"],
  "20261207_064919.jpg": [null, null, null, null, null, null, null, null, null, null, null, null],
  "20261207_064926.jpg": [null],
