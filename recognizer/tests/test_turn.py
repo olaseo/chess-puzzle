@@ -115,6 +115,13 @@ def test_each_board_on_a_page_separately():
     assert [r.turn for r in rs] == [None, "b", None]
 
 
+def test_book_fixture_for_e2e():
+    """e2e(frontend/e2e/recognize_flow.cjs)가 올리는 합성 책 페이지 (tools/make_book_turn_fixture.py로 만듦)."""
+    rs = recognize_all(cv2.imread(str(FIX / "book_synth_turn.png")))
+    assert [r.placement for r in rs] == FENS
+    assert [r.turn for r in rs] == [None, "b", None]
+
+
 @pytest.mark.parametrize("fx", [0.5, 1.5])
 def test_scaled_page(fx):
     img = cv2.resize(right_of_rank8(BASE), None, fx=fx, fy=fx,

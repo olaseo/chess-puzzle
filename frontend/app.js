@@ -29,7 +29,7 @@ const els = {
     boardPicker: $("boardPicker"), boardPickerLabel: $("boardPickerLabel"), boardList: $("boardList"),
     cropBox: $("cropBox"), cropView: $("cropView"), palette: $("palette"),
     flipBoard: $("flipBoard"), clearBoard: $("clearBoard"), resetRecog: $("resetRecog"),
-    orientationLabel: $("orientationLabel"), backToEdit: $("backToEdit"),
+    orientationLabel: $("orientationLabel"), backToEdit: $("backToEdit"), turnAuto: $("turnAuto"),
 }
 
 const board = new Chessboard($("board"), {
@@ -53,6 +53,7 @@ const editor = {
     uncertain: new Set(),    // 인식이 애매한 칸 — 사용자가 고친 칸은 빠짐
     edited: false,           // 인식 뒤 사용자가 배치를 바꿨는가 (인식 서버 경고는 바꾸기 전 배치 기준)
     turnChosen: true,        // 차례를 사용자가 골랐는가 (이미지를 불러오면 false → 풀이 전 필수)
+    turnFromImage: false,    // 차례를 이미지의 ● 표시(흑 차례)로 미리 골랐는가 — 사용자가 차례를 만지면 false
 }
 let recog = null         // {img, scale, boards, selected} — 마지막 인식 결과
 let recogSeq = 0
@@ -91,6 +92,8 @@ els.fen.addEventListener("input", () => {
     controlsFromFen()
     // 이미지를 불러온 뒤 차례를 아직 안 골랐으면 FEN의 기본값(w)으로 고른 것처럼 보이지 않게
     if (!editor.turnChosen) document.querySelectorAll("input[name=turn]").forEach(r => r.checked = false)
+    // FEN 글자로 차례를 바꾸면 "이미지에서 읽음" 안내는 더 이상 맞지 않음
+    if (editor.turnFromImage && splitFen(els.fen.value).turn !== "b") editor.turnFromImage = false
     // FEN을 직접 고치면 판도 따라감 (배치 필드가 8줄 형식일 때만)
     const placement = splitFen(els.fen.value).placement
     if (mode === "edit" && /^([1-8pnbrqkPNBRQK]+\/){7}[1-8pnbrqkPNBRQK]+$/.test(placement)) {
@@ -102,6 +105,7 @@ els.fen.addEventListener("input", () => {
 })
 document.querySelectorAll("input[name=turn]").forEach(i => i.addEventListener("change", () => {
     editor.turnChosen = true
+    editor.turnFromImage = false
     fenFromControls()
     afterPositionChange()
 }))
@@ -563,6 +567,11 @@ els.flipBoard.addEventListener("click", async () => {
     const placement = rotatePlacement(board.getPosition())
     writePlacement(placement)
     els.ep.value = ""            // 앙파상 칸은 방향이 바뀌면 의미가 없어짐
+    if (editor.turnFromImage) {  // ● 표시는 "백이 아래인 판"에서 읽은 것 → 방향을 바꾸면 뜻이 불확실 → 다시 고르게
+        editor.turnFromImage = false
+        editor.turnChosen = false
+        document.querySelectorAll("input[name=turn]").forEach(r => r.checked = false)
+    }
     fenFromControls()
     await showOnBoard(placement)
     afterPositionChange()
@@ -641,7 +650,8 @@ function positionProblems(fen) {
         const list = [...editor.uncertain].sort().join(", ")
         out.push({level: "uncertain", text: `주황 칸 ${editor.uncertain.size}개는 인식이 애매합니다 — 확인하세요 (${list})`})
     }
-    if (!editor.turnChosen) out.push({level: "error", text: "차례(백/흑)를 고르세요 — 이미지로는 알 수 없습니다"})
+    if (!editor.turnChosen) out.push({level: "error", text: "차례(백/흑)를 고르세요 — 이미지에서 차례 표시를 읽지 못했습니다"})
+    if (editor.turnFromImage) out.push({level: "auto", text: "차례: 이미지의 흑 차례 표시(●)를 읽어 흑으로 골라 두었습니다 — 맞는지 확인하세요"})
     const f = splitFen(fen)
     const cells = expandPlacement(f.placement)
     if (cells.length !== 64) {
@@ -698,6 +708,7 @@ function enPassantProblem(cells, turn, ep) {
 
 function renderChecks() {
     if (mode !== "edit") return
+    els.turnAuto.hidden = !editor.turnFromImage
     const problems = positionProblems(els.fen.value)
     els.checks.hidden = problems.length === 0
     els.checks.replaceChildren(...problems.map(p => {
@@ -824,7 +835,7 @@ function renderBoardList() {
         c.width = c.height = 144
         drawCrop(c, b)
         const label = document.createElement("span")
-        label.textContent = `판 ${i + 1}` + (b.uncertain.length || b.warnings.length ? " ⚠" : "")
+        label.textContent = `판 ${i + 1}` + (b.turn === "b" ? " ●흑" : "") + (b.uncertain.length || b.warnings.length ? " ⚠" : "")
         btn.append(c, label)
         btn.addEventListener("click", () => selectBoard(i))
         return btn
@@ -838,20 +849,24 @@ async function selectBoard(i) {
     els.cropBox.hidden = false
     drawCrop(els.cropView, b)
     els.resetRecog.hidden = false
-    // 배치만 인식 결과로. 차례는 사용자가 꼭 고르게 비워 두고, 캐슬링·앙파상은 없음으로 시작
+    // 배치는 인식 결과로. 차례는 책 판 옆 ●(흑 차례)를 읽었으면 흑으로 미리 고르고 "이미지에서 읽음"을 보여 주며,
+    // 못 읽었으면 사용자가 꼭 고르게 비워 둔다 (● 없음 = 백 차례로 추정하지 않음). 캐슬링·앙파상은 없음으로 시작
+    const fromImage = b.turn === "b"
     editor.bottom = b.flipped ? "b" : "w"
     editor.edited = false
-    editor.turnChosen = false
-    els.fen.value = `${b.placement} w - - 0 1`
+    editor.turnChosen = fromImage
+    editor.turnFromImage = fromImage
+    els.fen.value = `${b.placement} ${fromImage ? "b" : "w"} - - 0 1`
     controlsFromFen()
-    document.querySelectorAll("input[name=turn]").forEach(r => r.checked = false)
+    if (!fromImage) document.querySelectorAll("input[name=turn]").forEach(r => r.checked = false)
     setUncertain(b.uncertain)
     await showOnBoard(b.placement)
     afterPositionChange()
     const n = recog.boards.length
     const where = n > 1 ? `판 ${n}개 중 ${i + 1}번째를 불러왔습니다. ` : "판을 불러왔습니다. "
     const unsure = b.uncertain.length ? `주황 칸 ${b.uncertain.length}개를 확인하고, ` : ""
-    setRecogStatus(where + `원본과 비교해 ${unsure}틀린 기물을 고친 뒤 차례를 고르세요.`)
+    setRecogStatus(where + `원본과 비교해 ${unsure}틀린 기물을 고친 뒤 ` +
+        (fromImage ? "차례를 확인하세요 (이미지의 ● 표시로 흑 차례를 골라 두었습니다)." : "차례를 고르세요."))
 }
 
 // 초기 상태: 편집 모드, 기본 FEN

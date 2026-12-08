@@ -4,7 +4,8 @@
 - 렌더: recognizer/tools/render.html (cm-chessboard + cburnett 기물 — Lichess 기본 기물과 같은 그림)
 - 변형: 판 크기, 방향(흑 시점), 판 색 7종, 좌표 표시, 테두리(none/thin/frame), 마지막 수 하이라이트,
         JPEG 압축, 축소(고해상도 캡쳐를 줄여 올림), 큰 화면 안에 판이 들어 있는 캡쳐(주변에 UI 흉내)
-- 지표: 판 전체 정확(배치 일치), 칸 정확도, 방향 자동 판단, 틀린 칸이 모두 "불확실"로 표시됐는지
+- 지표: 판 전체 정확(배치 일치), 칸 정확도, 방향 자동 판단, 틀린 칸이 모두 "불확실"로 표시됐는지,
+        차례 채움(책 ● 표시 오탐 — 화면 캡쳐에서는 항상 0이어야 함)
 
 사용 (저장소 루트에서, 정적 서버 필요):
   python3 -m http.server 8765 --bind 127.0.0.1 &
@@ -98,7 +99,8 @@ def main():
         wrong = sorted(s for s in truth if truth[s] != got[s])
         r.update(found=True, exact=not wrong, wrong=wrong, wrongDetail=[f"{s}:{truth[s]}->{got[s]}" for s in wrong],
                  unflagged=[s for s in wrong if s not in fixed.uncertain], uncertain=len(fixed.uncertain),
-                 orientOk=auto.flipped == (v["orient"] == "black"))
+                 orientOk=auto.flipped == (v["orient"] == "black"),
+                 turnFilled=auto.turn is not None or fixed.turn is not None)  # 화면 캡쳐는 차례 표시를 읽으면 안 됨 (오탐)
         res.append(r)
     json.dump(res, open(work / "results.json", "w"), indent=1)
     summarize(res)
@@ -113,7 +115,8 @@ def summarize(res):
           f"방향 자동 판단 {sum(r['orientOk'] for r in found)}/{len(found)}, "
           f"틀린 칸 중 불확실 표시 안 된 것 {sum(len(r['unflagged']) for r in found)}, "
           f"불확실 표시 평균 {sum(r['uncertain'] for r in found) / max(1, len(found)):.2f}칸, "
-          f"평균 {sum(r['ms'] for r in found) / max(1, len(found)):.0f}ms")
+          f"평균 {sum(r['ms'] for r in found) / max(1, len(found)):.0f}ms, "
+          f"차례 채움(오탐) {sum(r.get('turnFilled', False) for r in found)}")
     for key in ("css", "size", "border", "embed", "scale", "jpeg"):
         groups = {}
         for r in res:

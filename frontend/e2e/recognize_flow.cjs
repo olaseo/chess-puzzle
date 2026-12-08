@@ -227,6 +227,65 @@ async function step(name, fn) {
         assert.match(await page.textContent("#orientationLabel"), /아래쪽: 흑/)
     })
 
+    await step("책 페이지(합성): 판 옆 ● → 흑 차례 미리 고름 + '이미지에서 읽음' 표시, 없는 판은 비움", async () => {
+        // book_synth_turn.png: 합성 책 판 3개, 가운데 판만 오른쪽 8랭크 옆에 ● (recognizer/tools/make_book_turn_fixture.py)
+        await upload("book_synth_turn.png")
+        assert.equal(await page.locator("#boardList button").count(), 3)
+        const labels = await page.$$eval("#boardList button span", s => s.map(x => x.textContent))
+        assert.deepEqual(labels.map(l => l.includes("●흑")), [false, true, false], labels.join(" | "))
+        // 1번째 판(● 없음): 차례 비움 — 백으로 추정하지 않음
+        assert.equal(await page.isChecked("input[name=turn][value=w]"), false)
+        assert.equal(await page.isChecked("input[name=turn][value=b]"), false)
+        assert.equal(await page.isVisible("#turnAuto"), false)
+        assert.ok((await checks()).some(c => c.startsWith("error") && c.includes("차례")))
+        // 2번째 판(●): 흑 차례로 미리 고르고 자동임을 보여 줌
+        await page.click("#boardList button[data-index='1']")
+        await page.waitForFunction(() => /판 3개 중 2번째/.test(document.querySelector("#recogStatus").textContent))
+        assert.equal(await placement(), "6k1/5ppp/8/8/8/8/5PPP/3R2K1")
+        assert.equal(await page.isChecked("input[name=turn][value=b]"), true)
+        assert.equal(await fen(), "6k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 1")
+        assert.equal(await page.isVisible("#turnAuto"), true)
+        assert.match(await page.textContent("#turnAuto"), /이미지에서 읽음/)
+        const c = await checks()
+        assert.ok(c.some(x => x.startsWith("auto") && x.includes("●")), c.join(" | "))
+        assert.equal(c.filter(x => x.startsWith("error")).length, 0, c.join(" | "))
+        assert.match(await page.textContent("#recogStatus"), /● 표시로 흑 차례/)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-6-turn-marker.png"), fullPage: true})
+        // 3번째 판(● 없음): 다시 비움
+        await page.click("#boardList button[data-index='2']")
+        await page.waitForFunction(() => /판 3개 중 3번째/.test(document.querySelector("#recogStatus").textContent))
+        assert.equal(await page.isChecked("input[name=turn][value=b]"), false)
+        assert.equal(await page.isVisible("#turnAuto"), false)
+    })
+
+    await step("자동으로 고른 차례: 바꾸면 표시 사라짐, 판 뒤집기면 비움, 되돌리기로 복원, 흑 차례로 풀이", async () => {
+        await page.click("#boardList button[data-index='1']")
+        await page.waitForFunction(() => /판 3개 중 2번째/.test(document.querySelector("#recogStatus").textContent))
+        await page.check("input[name=turn][value=w]")
+        assert.equal(await page.isVisible("#turnAuto"), false)
+        assert.ok(!(await checks()).some(x => x.startsWith("auto")))
+        assert.equal(await fen(), "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1")
+        await page.click("#resetRecog")
+        await page.waitForFunction(() => !document.querySelector("#turnAuto").hidden)
+        assert.equal(await page.isChecked("input[name=turn][value=b]"), true)
+        // 방향을 바꾸면 ●의 뜻(위쪽 = 흑 진영)이 불확실 → 차례를 비워 다시 고르게
+        await page.click("#flipBoard")
+        await page.waitForFunction(() => /아래쪽: 흑/.test(document.querySelector("#orientationLabel").textContent))
+        assert.equal(await page.isChecked("input[name=turn][value=b]"), false)
+        assert.equal(await page.isChecked("input[name=turn][value=w]"), false)
+        assert.equal(await page.isVisible("#turnAuto"), false)
+        assert.ok((await checks()).some(c => c.startsWith("error") && c.includes("차례")))
+        await page.click("#resetRecog")
+        await page.waitForFunction(() => !document.querySelector("#turnAuto").hidden)
+        assert.match(await page.textContent("#orientationLabel"), /아래쪽: 백/)
+        await page.selectOption("#goal", "BEST")
+        await page.click("#apply")
+        await page.waitForFunction(() => /흑 차례입니다/.test(document.querySelector("#status").textContent))
+        await page.click("#backToEdit")
+        await page.waitForFunction(() => !document.body.classList.contains("solving"))
+        assert.equal(await page.isChecked("input[name=turn][value=b]"), true)
+    })
+
     await step("인식 경고(킹 개수) 표시 → 풀이 막힘 → 고치면 풀이 가능", async () => {
         // ui_page_mobile(판 x24 y152 크기372)의 g8 흑 킹 칸을 같은 색 빈 칸 e8로 덮음 → 흑 킹 0개
         const cell = 372 / 8, ox = 40 + 24, oy = 20 + 152
