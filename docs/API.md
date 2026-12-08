@@ -46,20 +46,20 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 - `minRating`, `maxRating` (선택): Lichess 퍼즐 레이팅 범위(포함). 생략 시 제한 없음. 화면 난이도: ~1199 / 1200–1599 / 1600–1999 / 2000~
 - `exclude` (선택): 빼고 고를 퍼즐 id, 쉼표로 구분(최대 50개 — 넘는 것은 무시). 범위 안 퍼즐이 모두 빠지면 무시하고 고름 (방금 푼 퍼즐 반복 줄이기용)
 
-응답 200
+응답 200 (puzzles/fork.json의 실제 퍼즐)
 ```json
 {
-  "id": "0009B",
+  "id": "5lUr3",
   "theme": "FORK",
-  "fen": "r2qr1k1/b1p2ppp/pp4n1/P1P1p3/4P1n1/B2P2Pb/3NBP1P/RN1QR1K1 b - - 1 16",
-  "opponentFirstMove": "b6c5",
-  "solution": ["e2g4", "h3g4", "d1g4"],
-  "rating": 1112,
+  "fen": "5r2/5qkp/3N1p2/1Q6/8/5PP1/6K1/8 b - - 2 44",
+  "opponentFirstMove": "f7e7",
+  "solution": ["d6f5", "g7f7", "f5e7"],
+  "rating": 935,
   "goal": "WIN_MATERIAL",
   "mateIn": null,
-  "lichessThemes": ["advantage", "fork", "middlegame", "short"],
-  "puzzleUrl": "https://lichess.org/training/0009B",
-  "gameUrl": "https://lichess.org/4MWQCxQ6/black#32"
+  "lichessThemes": ["crushing", "endgame", "fork", "master", "short"],
+  "puzzleUrl": "https://lichess.org/training/5lUr3",
+  "gameUrl": "https://lichess.org/game/jYQXRBTU/black#88"
 }
 ```
 - `fen`: Lichess FEN 그대로 = **상대 첫 수 전** 포지션. 화면은 이 판에 `opponentFirstMove`(UCI)를 두고 풀이를 시작한다 (그 뒤 포지션이 첫 채점 요청의 `fen`)
