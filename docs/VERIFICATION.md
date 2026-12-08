@@ -631,3 +631,14 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - recognizer/tests/fixtures 화면 캡쳐 9장(gen_* 7, ui_page 2): turn 모두 null. partial_board는 판 없음(그대로)
 - 책 기물 결과: eval_book 22/23·기물 417/418 그대로, eval_perturb 15종 **기준선 출력과 diff 없음** (5분 21초) → 기물 배치 변화 0
 - recognizer 테스트 **81개** 통과 (45 → +36: tests/test_turn.py 35, test_api.py 응답 `turn` 1)
+
+### ④ 속도 (experiments/recognizer_speed.py, 변경 전 f8ae12d ↔ 변경 후 번갈아 2회씩, 같은 컨테이너)
+| 대상 | 변경 전 | 변경 후 |
+|---|---|---|
+| 064901 (9판) recognize_all 3회 평균 | 8.37 / 8.16 s | 8.10 / 9.12 s |
+| 064919 (12판) | 8.27 / 8.51 s | 8.11 / 8.42 s |
+| 064926 (1판) | 0.63 / 0.82 s | 0.68 / 0.77 s |
+| image.png (1판) | 0.92 / 1.00 s | 0.97 / 1.02 s |
+| 사이트 렌더 60장 recognize 평균 (시드 42) | 760 / 811 ms | 791 / 827 ms |
+- 차이는 같은 코드끼리의 흔들림(최대 약 ±10%) 안. `find_marker`만 따로 재면 책 판 하나에 **0.3~0.7ms** (50회 평균) — 판 읽기(판당 수백 ms)에 비해 무시할 수준.
+  사이트 캡쳐는 책 경로가 아니어서 `find_marker`를 부르지 않음
