@@ -69,4 +69,14 @@ class GradeControllerTest {
                 .andExpect(jsonPath("$.playedEval").value("M1"))
                 .andExpect(jsonPath("$.puzzleFinished").value(true));
     }
+
+    @Test
+    void movesLeftOutOfRangeIs400() throws Exception {
+        for (String v : new String[]{"0", "11"}) {
+            grade("""
+                    {"fen": "7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1", "move": "a1a8", "movesLeft": %s}""".formatted(v))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+        }
+    }
 }

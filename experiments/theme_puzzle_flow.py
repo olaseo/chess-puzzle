@@ -5,9 +5,11 @@
 python3 experiments/theme_puzzle_flow.py run <THEME> <결과.json>
   - backend 리소스 puzzles/<theme>.json의 퍼즐 전부를 GET /api/puzzles/{id}?theme=로 받아
     1) Lichess FEN에 opponentFirstMove를 둔 포지션에서 Lichess 정답 첫 수를 goal·mateIn·theme 그대로 채점 (화면과 같음)
-    2) puzzleFinished가 아니면 서버 응수(opponentReply)를 두고 다음 내 수를 채점 (goal = 응답 goal, mateIn - 1, theme 없음 — 화면과 같음)
-       내 수: 서버 응수가 Lichess 수순과 같으면 Lichess 다음 수, 갈라지면(또는 Lichess 수순이 끝났으면) 그때부터 로컬 Stockfish 최선수
-       (go nodes 500000 — 서버와 같은 노드 한도, ucinewgame)
+    2) puzzleFinished가 아니면 상대 응수를 두고 다음 내 수를 채점 (화면과 같음, DECISIONS "정답 수순 끝까지"):
+       - MATE 아닌 퍼즐은 첫 요청에 movesLeft = 정답 수순의 내 수 개수, 이후 1씩 줄임. goal은 매 수 퍼즐 goal. MATE는 응답 goal + mateIn - 1
+       - 상대 응수: 지금까지 Lichess 수순대로 뒀으면 Lichess 응수, 벗어났으면 서버 응수(opponentReply)
+       - 내 수: Lichess 수순 위면 Lichess 다음 수, 벗어났으면(서버 응수를 둔 뒤) 로컬 Stockfish 최선수 (go nodes 500000, ucinewgame)
+       (FLOW=old 환경 변수: 이전 흐름 — movesLeft 없이 MATE 아닌 퍼즐은 첫 수로 끝, 응수는 항상 서버)
   - 기록: 수별 verdict·goal·mateIn·내 수 출처(lichess/engine), 끝난 이유(체크메이트/MATE 아닌 목표 첫 수/WRONG/오류)
 python3 experiments/theme_puzzle_flow.py summary <결과.json> [<비교할 결과.json>]
   - theme 표 한 줄 + 두 결과의 수별 차이 (반복 흔들림 확인)
@@ -72,7 +74,9 @@ def play(theme, pid):
     p = http("GET", f"/api/puzzles/{pid}?theme={theme}")
     sol = p["solution"]
     fen = fen_after(p["fen"], [p["opponentFirstMove"]])
-    step = {"goal": p["goal"], "mateIn": p["mateIn"], "theme": p["theme"]}
+    old = os.environ.get("FLOW") == "old"
+    left = None if old or p["goal"] == "MATE" else (len(sol) + 1) // 2
+    step = {"goal": p["goal"], "mateIn": p["mateIn"], "theme": p["theme"], "movesLeft": left}
     move, src, li = sol[0], "lichess", 0
     steps, end = [], None
     while True:
@@ -80,22 +84,33 @@ def play(theme, pid):
         r = http("POST", "/api/grade", body)
         s = {"fen": fen, "move": move, "src": src, "verdict": r.get("verdict"), "goal": r.get("goal"),
              "mateIn": r.get("mateIn"), "themesFound": r.get("themesFound"), "reply": r.get("opponentReply"),
-             "finished": r.get("puzzleFinished"), "error": r.get("error")}
+             "finished": r.get("puzzleFinished"), "error": r.get("error"), "replySrc": None}
         steps.append(s)
         if s["error"]: end = "오류"; break
         if s["verdict"] == "WRONG": end = "WRONG"; break
         after = fen_after(fen, [move])
         if s["finished"] or not s["reply"]:
-            end = "체크메이트" if legal_count(after) == 0 else ("목표 " + str(s["goal"]) + " 첫 수로 끝" if len(steps) == 1 else "끝(메이트 아님)")
+            if legal_count(after) == 0: end = "체크메이트"
+            elif len(steps) == 1: end = "목표 " + str(s["goal"]) + " 첫 수로 끝"
+            elif p["goal"] != "MATE" and len(steps) == (len(sol) + 1) // 2: end = "수순 끝까지"
+            else: end = "끝(메이트 아님)"
             break
         if len(steps) > 12: end = "너무 김"; break
         reply = s["reply"]
+        if old:
+            on_line = src == "lichess" and li + 2 < len(sol) and sol[li + 1] == reply
+        else:
+            on_line = src == "lichess" and li + 2 < len(sol)
+            if on_line: reply = sol[li + 1]
+        s["replySrc"] = "lichess" if on_line and not old else "server"
+        s["playedReply"] = reply
         fen = fen_after(after, [reply])
-        if src == "lichess" and li + 2 < len(sol) and sol[li + 1] == reply:
+        if on_line:
             li += 2; move = sol[li]
         else:
             src = "engine"; move = engine_best(fen)
-        step = {"goal": r["goal"], "mateIn": r["mateIn"] - 1 if r.get("mateIn") else None, "theme": None}
+        step = {"goal": p["goal"], "mateIn": None, "theme": None, "movesLeft": step["movesLeft"] - 1} if step["movesLeft"] else \
+            {"goal": r["goal"], "mateIn": r["mateIn"] - 1 if r.get("mateIn") else None, "theme": None, "movesLeft": None}
     return {"id": pid, "rating": p["rating"], "goal": p["goal"], "mateIn": p["mateIn"], "solutionLen": len(sol),
             "end": end, "steps": steps}
 
@@ -117,13 +132,18 @@ def summary(path, other=None):
     rows = d["puzzles"]
     first = Counter(r["steps"][0]["verdict"] for r in rows)
     later = [s for r in rows for s in r["steps"][1:]]
+    lich = [s for s in later if s["src"] == "lichess"]
+    full = sum(all(s["verdict"] == "CORRECT" for s in r["steps"]) and r["end"] in ("체크메이트", "수순 끝까지", "목표 WIN_MATERIAL 첫 수로 끝", "목표 BEST 첫 수로 끝") for r in rows)
     mate = [r for r in rows if r["goal"] == "MATE"]
     print(f"{d['theme']}: 퍼즐 {len(rows)} (메이트 {len(mate)}), 첫 수 {dict(first)}, "
           f"이후 수 {len(later)} {dict(Counter(s['verdict'] for s in later))}, "
           f"엔진으로 이어 둔 수 {sum(s['src'] == 'engine' for s in later)}, 끝 {dict(Counter(r['end'] for r in rows))}, "
           f"메이트 퍼즐 체크메이트까지 {sum(r['end'] == '체크메이트' for r in mate)}/{len(mate)}")
+    print(f"  이후 수 중 Lichess 수 {len(lich)} {dict(Counter(s['verdict'] for s in lich))}, 적용 goal {dict(Counter(s['goal'] for s in later))}, "
+          f"응수 출처 {dict(Counter(s.get('replySrc') for r in rows for s in r['steps'] if s.get('replySrc')))}, "
+          f"모든 수 CORRECT로 끝까지 {full}/{len(rows)}")
     for r in rows:
-        if r["steps"][0]["verdict"] != "CORRECT" or r["end"] in ("WRONG", "오류", "너무 김", "끝(메이트 아님)"):
+        if any(s["verdict"] != "CORRECT" for s in r["steps"]) or r["end"] in ("WRONG", "오류", "너무 김", "끝(메이트 아님)"):
             print("   ", r["id"], r["rating"], r["goal"], r["mateIn"], r["end"],
                   [(s["move"], s["src"], s["verdict"]) for s in r["steps"]])
     if other:

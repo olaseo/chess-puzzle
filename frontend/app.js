@@ -167,7 +167,9 @@ async function startPuzzle() {
     const seq = ++requestSeq
     setMode("solve")
     game = new Chess(puzzle.fen)
-    step = {goal: puzzle.goal, mateIn: puzzle.mateIn, theme: puzzle.theme}
+    // 연습 퍼즐(MATE 아님): 정답 수순의 내 수 개수만큼 둔다 — 서버에 남은 수(movesLeft)를 알려 응수를 받음
+    const movesLeft = puzzle.lichess && puzzle.goal !== "MATE" ? (puzzle.lichess.solution.length + 1) / 2 : null
+    step = {goal: puzzle.goal, mateIn: puzzle.mateIn, theme: puzzle.theme, movesLeft}
     history = []
     renderMoveList()
     els.result.hidden = true
@@ -267,6 +269,7 @@ async function grade(rootFen, entry) {
     if (step.goal) body.goal = step.goal
     if (step.mateIn) body.mateIn = step.mateIn
     if (step.theme) body.theme = step.theme
+    if (step.movesLeft) body.movesLeft = step.movesLeft
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
@@ -294,19 +297,29 @@ async function grade(rootFen, entry) {
     }
     entry.verdict = data.verdict
     renderMoveList()
-    renderResult(rootFen, entry, data)
-    await continueOrFinish(seq, data)
+    const reply = chooseReply(data)
+    renderResult(rootFen, entry, data, reply)
+    await continueOrFinish(seq, data, reply)
 }
 
 // ---------- 여러 수 진행 ----------
-// 응수가 있으면 판에 두고 다음 수를 받는다. WRONG·메이트 완료·MATE 외 목표면 서버가 puzzleFinished=true.
-async function continueOrFinish(seq, r) {
-    if (r.puzzleFinished || !r.opponentReply) {
+// 응수가 있으면 판에 두고 다음 수를 받는다. WRONG·체크메이트, MATE 외 목표는 남은 수(movesLeft)가 없거나 1이면 서버가 puzzleFinished=true.
+// 상대 응수 고르기: 연습 퍼즐에서 지금까지 Lichess 수순대로 뒀으면 Lichess 다음 응수, 벗어났으면 서버 응수 (DECISIONS "정답 수순 끝까지")
+function chooseReply(r) {
+    if (r.puzzleFinished || !r.opponentReply) return null
+    if (!puzzle.lichess) return r.opponentReply
+    const sol = puzzle.lichess.solution
+    const onLine = history.every((h, i) => h.uci === sol[2 * i] && (i === history.length - 1 || h.reply?.uci === sol[2 * i + 1]))
+    const next = sol[2 * history.length - 1]
+    return onLine && next ? next : r.opponentReply
+}
+
+async function continueOrFinish(seq, r, uci) {
+    if (!uci) {
         finishPuzzle(r)
         return
     }
     const entry = history[history.length - 1]
-    const uci = r.opponentReply
     let reply
     try {
         reply = game.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]})
@@ -320,7 +333,10 @@ async function continueOrFinish(seq, r) {
     entry.reply = {san: reply.san, uci}
     // 다음 요청: 서버가 실제 적용한 목표/제한 수 기준 (자동 추정이었어도 같은 목표로 이어 감).
     // 연습 전술(theme)은 첫 수에만 적용한다 — 마무리 수까지 같은 전술일 필요는 없음.
-    step = {goal: r.goal, mateIn: r.mateIn ? r.mateIn - 1 : null, theme: null}
+    // 연습 퍼즐(MATE 아님)은 퍼즐 목표 그대로 + 남은 수 하나 줄임 (서버가 BEST로 바꿔 채점했어도 다음 수는 다시 퍼즐 목표로)
+    step = step.movesLeft
+        ? {goal: puzzle.goal, mateIn: null, theme: null, movesLeft: step.movesLeft - 1}
+        : {goal: r.goal, mateIn: r.mateIn ? r.mateIn - 1 : null, theme: null, movesLeft: null}
     setStatus(`상대가 ${reply.san}로 응수합니다…`, "busy")
 
     await new Promise(res => setTimeout(res, REPLY_DELAY_MS))
@@ -332,7 +348,7 @@ async function continueOrFinish(seq, r) {
     board.addMarker(MARKER_TYPE.frame, reply.from)
     board.addMarker(MARKER_TYPE.frame, reply.to)
     board.enableMoveInput(onMoveInput, game.turn() === "w" ? COLOR.white : COLOR.black)
-    const left = step.mateIn ? ` (${step.mateIn}수 이내 메이트)` : ""
+    const left = step.mateIn ? ` (${step.mateIn}수 이내 메이트)` : step.movesLeft ? ` (남은 내 수 ${step.movesLeft})` : ""
     setStatus(`상대 응수: ${reply.san}. ${history.length + 1}번째 수를 두세요${left}.`)
 }
 
@@ -404,7 +420,7 @@ const GOAL_TEXT = {MATE: "메이트", WIN_MATERIAL: "기물 이득", BEST: "최�
 const THEME_TEXT = {FORK: "포크 (FORK)", PIN: "핀 (PIN)", SKEWER: "스큐어 (SKEWER)",
     DISCOVERED_ATTACK: "디스커버드 어택 (DISCOVERED_ATTACK)", HANGING_PIECE: "공짜 기물 (HANGING_PIECE)"}
 
-function renderResult(rootFen, entry, r) {
+function renderResult(rootFen, entry, r, reply) {
     const {uci, san} = entry
     els.result.hidden = false
     els.verdict.className = "verdict " + r.verdict.toLowerCase()
@@ -421,8 +437,9 @@ function renderResult(rootFen, entry, r) {
         rows.push(["기물 득실", `둔 수 ${signed(r.materialGain)} / 최선 ${signed(r.bestMaterialGain)} (폰=1)`])
     }
     rows.push(["감지된 전술", r.themesFound?.length ? r.themesFound.join(", ") : "없음"])
-    if (r.opponentReply && !r.puzzleFinished) {
-        rows.push(["상대 응수", `${toSan(game.fen(), r.opponentReply)} (${r.opponentReply}) — 판에 둡니다`])
+    if (reply) {
+        const from = reply === r.opponentReply ? "" : " — Lichess 수순"
+        rows.push(["상대 응수", `${toSan(game.fen(), reply)} (${reply}) — 판에 둡니다${from}`])
     }
 
     els.details.replaceChildren(...rows.flatMap(([k, v]) => {
