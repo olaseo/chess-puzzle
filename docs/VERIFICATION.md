@@ -540,3 +540,8 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - `node frontend/e2e/recognize_flow.cjs http://localhost:18080/` → **14/14 PASS** (사용자 보고). 배포용 이미지에서 메인 흐름(업로드 → 인식 → 확인/수정 → 채점) 자동 확인은 처음
 - 방법 (PowerShell): Playwright는 저장소 밖 `~\e2e-tools`에 설치 (`npm.cmd install playwright`, `npx.cmd playwright install chromium` — 실행 정책이 npm.ps1을 막아서 .cmd 사용),
   `$env:NODE_PATH="$HOME\e2e-tools\node_modules"` 후 `node "$HOME\chess-puzzle\frontend\e2e\recognize_flow.cjs" http://localhost:18080/` (PowerShell은 node 인자의 `~`를 바꾸지 않음 → `$HOME`)
+
+## 2026-12-08 — Stockfish 19 파일 sha256: GitHub 릴리스 asset digest와 대조 (사용자 브라우저)
+- sf_19 릴리스 페이지 `stockfish-linux-x86-64-universal.tar.gz` digest `sha256:9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f`
+  = 고정값(DECISIONS "Stockfish 버전 고정", Dockerfile·setup script) **일치** (문자열 비교로 확인)
+- arm64-universal은 아직 대조 안 함 (x86-64 서버·PC에서는 쓰지 않음, arm64 기기 배포 전에 확인)
