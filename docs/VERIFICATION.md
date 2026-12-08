@@ -642,3 +642,11 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 | 사이트 렌더 60장 recognize 평균 (시드 42) | 760 / 811 ms | 791 / 827 ms |
 - 차이는 같은 코드끼리의 흔들림(최대 약 ±10%) 안. `find_marker`만 따로 재면 책 판 하나에 **0.3~0.7ms** (50회 평균) — 판 읽기(판당 수백 ms)에 비해 무시할 수준.
   사이트 캡쳐는 책 경로가 아니어서 `find_marker`를 부르지 않음
+
+### ⑤ 화면·e2e
+- e2e (`node frontend/e2e/recognize_flow.cjs`, 두 서버 새로 띄움, bootJar): **16/16** (기존 14 + 새 2: 합성 책 페이지 ●→흑 미리 고름·자동 표시·없는 판은 비움 /
+  차례를 바꾸면 표시 사라짐·판 뒤집기면 비움·되돌리기로 복원·흑 차례로 풀이 시작). 입력: recognizer/tests/fixtures/book_synth_turn.png (합성)
+- 스크린샷 docs/screenshots/recognize-6-turn-marker.png (Playwright, 직접 확인: 흑 라디오 선택, "● 이미지에서 읽음 — 확인하세요", 판 목록 "판 2 ●흑").
+  recognize-1~5도 다시 찍음(차례 칸 제목이 "차례 (확인 필수)"로 바뀜)
+- backend `./gradlew test` 84개 통과·건너뜀 0 (backend 코드 변경 없음)
+- 실제 책 이미지로 화면 확인은 못 함(책 이미지는 저장소·e2e에 넣지 않음) — recognizer 단에서 4판 확인으로 대신

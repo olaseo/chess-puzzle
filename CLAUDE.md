@@ -12,6 +12,7 @@
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
 - recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)
   - app/recognize.py: 판 찾기·칸 분류·방향 추정, app/main.py: `POST /recognize`
+  - app/book.py: 책 다이어그램 칸 읽기, app/turn.py: 책 판 옆 ● → 흑 차례(`turn`)
   - tests/fixtures/: 렌더·UI 캡쳐 이미지 + expected.json
 - docker-compose로 전체 실행 — **구현됨** (Windows Docker Desktop에서 업로드→채점 수동 확인, e2e 자동 미실행) (docker-compose.yml, backend/Dockerfile, recognizer/Dockerfile). 외부 공개는 backend 8080만, recognizer는 내부망
 
