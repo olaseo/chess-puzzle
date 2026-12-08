@@ -2,6 +2,7 @@
 
 ## 진행 중 (세션 작업 일지, 2026-12-08 퍼즐 DB 테마 연습)
 - [시작] 브랜치 claude/awesome-thompson-cu24oz = origin/claude/pensive-euler-1nt0ii(97c0f53) 위에서 시작. 다음: 시작 전 확인
+- [시작 전 확인] Stockfish 19, backend 109·건너뜀 0, e2e 17/17, pin 표본 재추출 일치 (VERIFICATION "퍼즐 DB 테마 연습"). DB는 /home/user/lichess/(저장소 밖). 다음: ① 설계 DECISIONS
 
 ## 사용자 판단 필요
 4. (선택) ●를 판 위·왼쪽·1랭크 옆에 찍는 다른 책이 있으면 이미지 한 장 — 지금은 오른쪽 8랭크 옆만 읽음

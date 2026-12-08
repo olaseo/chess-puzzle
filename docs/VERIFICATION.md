@@ -788,3 +788,8 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - Lichess 표본 4개(pin·skewer·discoveredAttack·hangingPiece, 내 수 1,077개) 재채점: 판정이 바뀐 수 **3개뿐**, 모두 BEST 목표에서 엔진 최선수가 WRONG이던 수
   (4dUNY exf5, 1vALd 이후 수 d4e5, 3CmMK 이후 수 Qe7 → theme 미사용이라 ACCEPTED). 그 밖의 verdict·themesFound 차이 0, 남은 WRONG 0. 감지 숫자는 위 표와 같음
 - e2e 17/17
+
+## 2026-12-08 — 퍼즐 DB 테마 연습 (Lichess 퍼즐 DB, CC0)
+### 시작 전 확인 (새 컨테이너, 환경 chess-puzzle, 브랜치 claude/awesome-thompson-cu24oz = pensive-euler 97c0f53 위)
+- `/usr/games/stockfish compiler` → Stockfish 19. backend `./gradlew test` **109개 통과, 건너뜀 0**. e2e `recognize_flow.cjs` **17/17** (인식 서버 포함)
+- Lichess DB 다시 받음(2026-12-08 판, database.lichess.org). `lichess_theme_check.py extract <db> pin` 결과가 experiments/data/lichess_pin_sample.json과 **같음**(theme 60·대조군 60 행 전부 일치) → 같은 DB 앞부분
