@@ -1,0 +1,209 @@
+"""Lichess 실제 퍼즐(CC0)로 전술 감지(theme)를 검증한다. lichess_pin_check.py를 전술 일반화한 것.
+
+두 단계:
+1) 표본 추출 (서버 필요 없음)
+   python3 experiments/lichess_theme_check.py extract <lichess_db_puzzle.csv.zst> <lichess 태그> <출력.json>
+     [--rows 600000] [--seed 20261206] [--n 60]
+   - DB 앞부분 --rows 행 중 Popularity ≥ 80, NbPlays ≥ 300인 퍼즐에서
+     태그 있는 것 n개(그룹 "theme") + 태그 없는 대조군 n개(그룹 "control")를 seed 고정으로 무작위 추출
+   - 받는 곳: https://database.lichess.org/lichess_db_puzzle.csv.zst (CC0). zstandard 모듈 필요(pip install zstandard)
+2) 채점 (서버를 먼저 띄울 것: cd backend && ./gradlew bootRun 또는 java -jar build/libs/*.jar)
+   python3 experiments/lichess_theme_check.py check <표본.json> <THEME> [결과.json]
+   - THEME: SKEWER | DISCOVERED_ATTACK | HANGING_PIECE | PIN | FORK
+   - FEN은 상대 첫 수(Moves[0]) 전 포지션. 내 수 = Moves[1], Moves[3], ... 각 수를 theme=THEME로 채점
+   - 서버 themesFound와 아래 Python 독립 계산(같은 정의, 진단 전용)을 비교하고, 놓침 분류용 보조 정보를 남긴다
+   - 표본 JSON은 {"theme"|"pin": [...], "control": [...]} (lichess_pin_sample.json도 그대로 읽음)
+
+Python 독립 계산은 TacticDetector.java를 옮긴 것이 아니라 docs/DECISIONS.md 정의를 따로 구현한 것.
+python-chess(GPL)는 쓰지 않는다: 보드 상태는 Stockfish `d`로 FEN을 받아오고, 공격 칸만 여기서 계산.
+"""
+import os, subprocess, json, urllib.request, urllib.error, sys, time, csv, io, random
+
+# ---------------------------------------------------------------- 추출
+
+def extract(db, tag, out, rows=600000, seed=20261206, n=60):
+    import zstandard
+    tagged, control = [], []
+    with open(db, "rb") as fh:
+        reader = io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(fh), encoding="utf-8")
+        for i, row in enumerate(csv.DictReader(reader)):
+            if i >= rows: break
+            if int(row["Popularity"]) < 80 or int(row["NbPlays"]) < 300: continue
+            keep = {k: row[k] for k in ("PuzzleId", "FEN", "Moves", "Rating", "Themes", "GameUrl")}
+            (tagged if tag in row["Themes"].split() else control).append(keep)
+    rnd = random.Random(seed)
+    sample = {"theme": rnd.sample(tagged, n), "control": rnd.sample(control, n),
+              "_meta": {"tag": tag, "rows": rows, "seed": seed, "pool_theme": len(tagged),
+                        "pool_control": len(control)}}
+    json.dump(sample, open(out, "w"), indent=1)
+    print(f"{tag}: 후보 {len(tagged)}, 대조군 후보 {len(control)} → {n}+{n} 저장 {out}")
+
+# ---------------------------------------------------------------- 보드 (독립 계산)
+
+VALUE = {"p": 1, "n": 3, "b": 3, "r": 5, "q": 9, "k": 0}
+ROOK = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+BISHOP = [(1, 1), (1, -1), (-1, 1), (-1, -1)]
+KNIGHT = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
+SLIDE = {"b": BISHOP, "r": ROOK, "q": ROOK + BISHOP}
+
+def placement(fen):
+    sq = {}
+    for i, row in enumerate(fen.split()[0].split("/")):
+        f = 0
+        for c in row:
+            if c.isdigit(): f += int(c)
+            else: sq[(f, 7 - i)] = c; f += 1
+    return sq
+
+def white(p): return p.isupper()
+
+def attacks(sq, at):
+    """at 칸 기물이 공격하는 칸 집합 (자기 편 칸 포함)."""
+    p = sq[at]; t = p.lower(); f, r = at; out = set()
+    if t == "p":
+        d = 1 if white(p) else -1
+        for df in (-1, 1):
+            if 0 <= f + df < 8 and 0 <= r + d < 8: out.add((f + df, r + d))
+    elif t in ("n", "k"):
+        steps = KNIGHT if t == "n" else ROOK + BISHOP
+        for df, dr in steps:
+            if 0 <= f + df < 8 and 0 <= r + dr < 8: out.add((f + df, r + dr))
+    else:
+        for df, dr in SLIDE[t]:
+            x, y = f + df, r + dr
+            while 0 <= x < 8 and 0 <= y < 8:
+                out.add((x, y))
+                if (x, y) in sq: break
+                x += df; y += dr
+    return out
+
+def attackers(sq, target, by_white):
+    return [s for s, p in sq.items() if white(p) == by_white and target in attacks(sq, s)]
+
+def beyond(sq, frm, through):
+    """frm → through 방향으로 through 다음 첫 기물 칸 (없으면 None)."""
+    df = (through[0] > frm[0]) - (through[0] < frm[0]); dr = (through[1] > frm[1]) - (through[1] < frm[1])
+    x, y = through[0] + df, through[1] + dr
+    while 0 <= x < 8 and 0 <= y < 8:
+        if (x, y) in sq: return (x, y)
+        x += df; y += dr
+    return None
+
+def skewers(sq, me_white, pawn_behind=False, need_worth=True):
+    """me 편 B/R/Q가 거는 스큐어 {(앞 칸, 뒤 칸)}. 앞 = 킹 또는 뒤보다 비쌈, 뒤 = 폰·킹 아님 + 잡을 만함."""
+    out = set()
+    for s, p in sq.items():
+        if white(p) != me_white or p.lower() not in SLIDE: continue
+        for x in attacks(sq, s):
+            a = sq.get(x)
+            if a is None or white(a) == me_white: continue
+            y = beyond(sq, s, x)
+            if y is None: continue
+            b = sq[y]
+            if white(b) == me_white or b.lower() == "k": continue
+            if b.lower() == "p" and not pawn_behind: continue
+            if not (a.lower() == "k" or VALUE[a.lower()] > VALUE[b.lower()]): continue
+            defended = any(d != x for d in attackers(sq, y, not me_white))
+            if need_worth and not (VALUE[b.lower()] > VALUE[p.lower()] or not defended): continue
+            out.add((x, y))
+    return out
+
+# ---------------------------------------------------------------- Stockfish (FEN 얻기)
+
+SF = None
+def send(s): SF.stdin.write(s + "\n"); SF.stdin.flush()
+
+def fen_after(fen, moves):
+    send(f"position fen {fen} moves {' '.join(moves)}"); send("d")
+    f = None
+    for l in SF.stdout:
+        if l.startswith("Fen:"): f = l[5:].strip()
+        if l.startswith("Checkers"): return f
+
+def sqname(s): return "abcdefgh"[s[0]] + str(s[1] + 1)
+def parse(u): return ("abcdefgh".index(u[0]), int(u[1]) - 1), ("abcdefgh".index(u[2]), int(u[3]) - 1)
+
+# ---------------------------------------------------------------- 전술별 독립 계산·진단
+
+def diag_skewer(before, after, me_white, move):
+    b, a = placement(before), placement(after)
+    new = skewers(a, me_white) - skewers(b, me_white)
+    new_pawn = skewers(a, me_white, pawn_behind=True) - skewers(b, me_white, pawn_behind=True)
+    new_any = skewers(a, me_white, pawn_behind=True, need_worth=False) - \
+        skewers(b, me_white, pawn_behind=True, need_worth=False)
+    return {"py": bool(new),
+            "new": sorted(f"{sqname(x)}>{sqname(y)}" for x, y in new),
+            "new_with_pawn": bool(new_pawn), "new_unworthy": bool(new_any),
+            "exists_before": sorted(f"{sqname(x)}>{sqname(y)}" for x, y in skewers(b, me_white, True, False))}
+
+DIAG = {"SKEWER": diag_skewer}
+
+# ---------------------------------------------------------------- 채점
+
+def grade(fen, move, theme):
+    body = {"fen": fen, "move": move, "theme": theme}
+    req = urllib.request.Request("http://localhost:8080/api/grade", json.dumps(body).encode(),
+                                 {"Content-Type": "application/json"})
+    t = time.time()
+    try:
+        r = json.load(urllib.request.urlopen(req, timeout=30))
+    except urllib.error.HTTPError as e:
+        r = {"error": e.code, "body": e.read().decode()}
+    r["_ms"] = round((time.time() - t) * 1000)
+    return r
+
+def check_puzzle(p, theme):
+    moves = p["Moves"].split()
+    me_white = fen_after(p["FEN"], moves[:1]).split()[1] == "w"
+    steps = []
+    for k in range(1, len(moves), 2):
+        fen = fen_after(p["FEN"], moves[:k])
+        after = fen_after(p["FEN"], moves[:k + 1])
+        r = grade(fen, moves[k], theme)
+        s = {"fen": fen, "move": moves[k], "verdict": r.get("verdict"), "goal": r.get("goal"),
+             "themesFound": r.get("themesFound"), "error": r.get("error"), "ms": r["_ms"]}
+        if theme in DIAG: s.update(DIAG[theme](fen, after, me_white, moves[k]))
+        steps.append(s)
+    return {"PuzzleId": p["PuzzleId"], "Themes": p["Themes"], "Rating": p["Rating"], "steps": steps}
+
+def check(sample_path, theme, out_path=None):
+    global SF
+    SF = subprocess.Popen([os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    send("uci")
+    sample = json.load(open(sample_path))
+    out = {"_theme": theme}
+    t0 = time.time()
+    for group in [g for g in sample if not g.startswith("_")]:
+        out[group] = []
+        for i, p in enumerate(sample[group]):
+            out[group].append(check_puzzle(p, theme))
+            print(f"{group} {i + 1}/{len(sample[group])} {time.time() - t0:.0f}s", file=sys.stderr, flush=True)
+    if out_path: json.dump(out, open(out_path, "w"), indent=1)
+    summarize(out)
+
+def summarize(out):
+    theme = out["_theme"]
+    for group, res in out.items():
+        if group.startswith("_"): continue
+        has = lambda s: theme in (s["themesFound"] or [])
+        first = sum(has(r["steps"][0]) for r in res)
+        later = sum(not has(r["steps"][0]) and any(has(s) for s in r["steps"][1:]) for r in res)
+        errs = sum(s["error"] is not None for r in res for s in r["steps"])
+        nsteps = sum(len(r["steps"]) for r in res)
+        mism = [(r["PuzzleId"], s["move"]) for r in res for s in r["steps"] if "py" in s and has(s) != s["py"]]
+        v = {}
+        for r in res: v[r["steps"][0]["verdict"]] = v.get(r["steps"][0]["verdict"], 0) + 1
+        print(f"[{group}] n={len(res)} 수 {nsteps} 첫 수 {theme} {first}, 이후 수에서 처음 {later}, 서버 오류 {errs}, "
+              f"서버≠Python {len(mism)} {mism[:5]}, 첫 수 verdict {v}")
+
+if __name__ == "__main__":
+    cmd = sys.argv[1]
+    if cmd == "extract":
+        a = sys.argv[2:]
+        opts = {k[2:]: int(v) for k, v in zip(a[3::2], a[4::2])}
+        extract(a[0], a[1], a[2], **opts)
+    elif cmd == "check":
+        check(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
+    elif cmd == "summary":
+        summarize(json.load(open(sys.argv[2])))

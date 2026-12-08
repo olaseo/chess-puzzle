@@ -16,18 +16,20 @@ import java.util.Set;
 
 /**
  * 규칙 기반 전술 감지. 둔 수 직후의 포지션만 보고 판단한다 (상대 응수는 보지 않음).
- * 지원: FORK, PIN.
+ * 지원: FORK, PIN, SKEWER. 정의와 근거는 docs/DECISIONS.md.
  */
 @Component
 public class TacticDetector {
     /** 현재 감지할 수 있는 전술. 여기 없는 theme은 채점에서 판정하지 않는다. */
-    public static final Set<Theme> SUPPORTED = EnumSet.of(Theme.FORK, Theme.PIN);
+    public static final Set<Theme> SUPPORTED = EnumSet.of(Theme.FORK, Theme.PIN, Theme.SKEWER);
 
     public List<Theme> detect(Board before, Move move) {
         Board after = before.apply(move);
         List<Theme> found = new ArrayList<>();
         if (isFork(after, move.to())) found.add(Theme.FORK);
-        if (createsPin(before, after, before.pieceAt(move.from()).color())) found.add(Theme.PIN);
+        Color me = before.pieceAt(move.from()).color();
+        if (createsPin(before, after, me)) found.add(Theme.PIN);
+        if (createsSkewer(before, after, me)) found.add(Theme.SKEWER);
         return found;
     }
 
@@ -86,6 +88,56 @@ public class TacticDetector {
             }
         }
         return out;
+    }
+
+    /** 스큐어 하나: 앞(공격받는, 더 비싸거나 킹) 상대 기물 칸과 그 뒤 상대 기물 칸. */
+    record Skewer(int front, int behind) {}
+
+    /**
+     * SKEWER: 둔 수가 스큐어를 새로 만든다 (docs/DECISIONS.md). PIN의 거울: 앞이 킹이거나 뒤보다 비쌈.
+     * 뒤 기물은 "잡을 만한" 것만 (FORK의 가치 있는 목표와 같은 생각): 폰 제외, 앞 기물 말고는 상대가
+     * 보호하지 않거나 스큐어 건 기물보다 비쌈. 앞과 뒤 값이 같으면 PIN도 SKEWER도 아님.
+     */
+    boolean createsSkewer(Board before, Board after, Color me) {
+        Set<Skewer> existing = skewers(before, me);
+        for (Skewer k : skewers(after, me)) {
+            if (!existing.contains(k)) return true;
+        }
+        return false;
+    }
+
+    /** me 편 장거리 기물(B/R/Q)이 거는 스큐어 목록. */
+    Set<Skewer> skewers(Board b, Color me) {
+        Set<Skewer> out = new HashSet<>();
+        Color enemy = me.opposite();
+        for (int from = 0; from < 64; from++) {
+            Piece slider = b.pieceAt(from);
+            if (slider == null || slider.color() != me || !isSlider(slider.type())) continue;
+            for (int sq : b.attacksFrom(from)) {
+                Piece front = b.pieceAt(sq);
+                if (front == null || front.color() != enemy) continue;
+                int behindSq = nextPieceOnLine(b, from, sq);
+                if (behindSq < 0) continue;
+                Piece behind = b.pieceAt(behindSq);
+                if (behind.color() != enemy || behind.type() == PieceType.KING
+                        || behind.type() == PieceType.PAWN) continue;
+                boolean frontHeavier = front.type() == PieceType.KING
+                        || front.type().value() > behind.type().value();
+                if (!frontHeavier) continue;
+                boolean worthTaking = behind.type().value() > slider.type().value()
+                        || !defendedExcept(b, behindSq, enemy, sq);
+                if (worthTaking) out.add(new Skewer(sq, behindSq));
+            }
+        }
+        return out;
+    }
+
+    /** by 편이 target을 보호하는가 (except 칸의 기물은 빼고 — 스큐어 앞 기물은 비켜야 하므로). */
+    private static boolean defendedExcept(Board b, int target, Color by, int except) {
+        for (int s : b.attackers(target, by)) {
+            if (s != except) return true;
+        }
+        return false;
     }
 
     private static boolean isSlider(PieceType t) {

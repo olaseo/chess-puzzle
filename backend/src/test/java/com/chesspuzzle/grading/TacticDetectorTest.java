@@ -78,4 +78,65 @@ class TacticDetectorTest {
         Board b = Board.fromFen("4k3/8/5b2/8/8/2N5/8/4K3 b - - 0 1");
         assertThat(detector.detect(b, Move.fromUci("f6b4"))).containsExactly(Theme.PIN);
     }
+
+    // ---------- SKEWER ----------
+
+    @Test
+    void absoluteSkewerKingToQueen() {
+        // Bf3+: 킹 d5를 공격, 같은 대각선 뒤에 퀸 a8
+        Board b = Board.fromFen("q7/8/8/3k4/6B1/8/8/4K3 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("g4f3"))).containsExactly(Theme.SKEWER);
+    }
+
+    @Test
+    void relativeSkewerQueenToRook() {
+        // Rd1: 퀸 d5 공격, 뒤에 보호 없는 룩 d8
+        Board b = Board.fromFen("3r2k1/8/8/3q4/8/8/8/R5K1 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("a1d1"))).containsExactly(Theme.SKEWER);
+    }
+
+    @Test
+    void blackSkewersToo() {
+        // 흑 Bb6+: 백 킹 e3, 뒤에 퀸 g1
+        Board b = Board.fromFen("3bk3/8/8/8/8/4K3/8/6Q1 b - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("d8b6"))).containsExactly(Theme.SKEWER);
+    }
+
+    @Test
+    void behindNotWorthTakingIsNotSkewer() {
+        // 뒤 룩 d8이 킹 e8에 보호되고 스큐어 건 퀸보다 쌈 → 잡으면 손해
+        Board defended = Board.fromFen("3rk3/8/8/3q4/8/8/8/Q5K1 w - - 0 1");
+        assertThat(detector.detect(defended, Move.fromUci("a1d1"))).isEmpty();
+        // 뒤가 폰 (FORK처럼 폰은 목표로 치지 않음): 나이트 d6 뒤 폰 d7
+        Board pawnBehind = Board.fromFen("6k1/3p4/3n4/8/8/8/8/R5K1 w - - 0 1");
+        assertThat(detector.detect(pawnBehind, Move.fromUci("a1d1"))).isEmpty();
+    }
+
+    @Test
+    void equalValuesAreNeitherPinNorSkewer() {
+        // 룩 d5 뒤 룩 d8
+        Board b = Board.fromFen("3r2k1/8/8/3r4/8/8/8/R5K1 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("a1d1"))).isEmpty();
+    }
+
+    @Test
+    void keepingExistingSkewerIsNotSkewer() {
+        Board b = Board.fromFen("3r2k1/8/8/3q4/8/8/8/3R2K1 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("g1h1"))).isEmpty(); // 다른 수
+        assertThat(detector.detect(b, Move.fromUci("d1d2"))).isEmpty(); // 같은 줄에서 전진
+    }
+
+    @Test
+    void discoveredSkewerCounts() {
+        // Nd3이 비키면 Rd1이 퀸 d5 → 룩 d8 스큐어
+        Board b = Board.fromFen("3r2k1/8/8/3q4/8/3N4/8/3R2K1 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("d3f2"))).containsExactly(Theme.SKEWER);
+    }
+
+    @Test
+    void pinAndSkewerAtOnce() {
+        // Qd4: 대각선으로 나이트 e5를 킹 g7에 묶고(PIN), d파일로 퀸 d6 → 보호 없는 나이트 d8 스큐어
+        Board b = Board.fromFen("3n4/6k1/3q4/4n3/7Q/8/8/K7 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("h4d4"))).containsExactlyInAnyOrder(Theme.PIN, Theme.SKEWER);
+    }
 }

@@ -1,0 +1,973 @@
+{
+ "theme": [
+  {
+   "PuzzleId": "3eO6s",
+   "FEN": "r4r1k/pp4p1/3q2p1/3B4/6P1/3PB2P/R3K3/3Q4 w - - 2 30",
+   "Moves": "d5e4 d6h2 e2e1 h2a2",
+   "Rating": "1155",
+   "Themes": "crushing middlegame short skewer",
+   "GameUrl": "https://lichess.org/game/6hktzQt3#59"
+  },
+  {
+   "PuzzleId": "55ZAC",
+   "FEN": "8/P6p/1K4k1/1n6/7P/5p2/8/8 b - - 0 48",
+   "Moves": "f3f2 a7a8q f2f1q a8g8 g6f6 g8f8 f6e5 f8f1",
+   "Rating": "1564",
+   "Themes": "advancedPawn crushing endgame exposedKing promotion skewer veryLong",
+   "GameUrl": "https://lichess.org/game/p7SNhrpH/black#96"
+  },
+  {
+   "PuzzleId": "0Sbgv",
+   "FEN": "8/4b2R/P4k2/2pP4/1p3P2/r7/1K6/8 b - - 0 50",
+   "Moves": "a3a6 h7h6 f6f5 h6a6",
+   "Rating": "920",
+   "Themes": "advantage endgame master masterVsMaster short skewer superGM",
+   "GameUrl": "https://lichess.org/game/5oJMgUTT/black#100"
+  },
+  {
+   "PuzzleId": "4dQ5q",
+   "FEN": "8/5p2/1p2pp2/2p2k2/2P2P2/r7/6R1/3K2R1 w - - 0 46",
+   "Moves": "g2b2 a3a1 d1e2 a1g1",
+   "Rating": "918",
+   "Themes": "crushing endgame master rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/ibGB2aU9#91"
+  },
+  {
+   "PuzzleId": "1f713",
+   "FEN": "r2q1r2/2p2pk1/p2p2pR/1p6/4PPP1/2P1B3/P1P1K1P1/7R b - - 2 24",
+   "Moves": "d8e7 e3d4 f7f6 h6h7 g7g8 h7e7",
+   "Rating": "2130",
+   "Themes": "crushing endgame long skewer",
+   "GameUrl": "https://lichess.org/game/2rNi2LxY/black#48"
+  },
+  {
+   "PuzzleId": "410o9",
+   "FEN": "5rk1/5ppp/3R1n2/1p2p3/r3P1P1/4BP2/1PP4P/2K4R w - - 0 20",
+   "Moves": "c2c3 a4a1 c1c2 a1h1",
+   "Rating": "858",
+   "Themes": "crushing endgame short skewer",
+   "GameUrl": "https://lichess.org/game/FwzVGmQI#39"
+  },
+  {
+   "PuzzleId": "5Gw5M",
+   "FEN": "4r1k1/5pp1/3rpbp1/8/2Pp4/3R4/5PP1/1B4KR b - - 0 32",
+   "Moves": "e8c8 d3h3 g8f8 h3h8 f8e7 h8c8",
+   "Rating": "1479",
+   "Themes": "advantage endgame long quietMove skewer",
+   "GameUrl": "https://lichess.org/game/okAshm3V/black#64"
+  },
+  {
+   "PuzzleId": "1xJEZ",
+   "FEN": "7b/5n2/1k5P/2p5/2P3P1/1P2K3/7N/8 w - - 1 51",
+   "Moves": "e3f4 h8e5 f4f5 e5h2",
+   "Rating": "1221",
+   "Themes": "crushing endgame short skewer",
+   "GameUrl": "https://lichess.org/game/fNVLNL00#101"
+  },
+  {
+   "PuzzleId": "3LZXf",
+   "FEN": "8/p3R1p1/2P2p1p/8/1k6/r7/P5P1/6K1 b - - 0 38",
+   "Moves": "a3a2 e7b7 b4a4 b7a7 a4b5 a7a2",
+   "Rating": "1874",
+   "Themes": "crushing endgame interference long rookEndgame skewer",
+   "GameUrl": "https://lichess.org/game/bmpDqGwO/black#76"
+  },
+  {
+   "PuzzleId": "4waKp",
+   "FEN": "2r4k/6p1/4Qp1p/3Pp3/pP2B2P/5PPK/8/3q4 b - - 4 45",
+   "Moves": "c8d8 e6f5 h8g8 f5h7 g8f8 h7h8 f8f7 h8d8",
+   "Rating": "1574",
+   "Themes": "crushing endgame master skewer veryLong",
+   "GameUrl": "https://lichess.org/game/9WRls0IL/black#90"
+  },
+  {
+   "PuzzleId": "5HL07",
+   "FEN": "8/p7/6K1/3k1QP1/3r4/P7/8/2q5 b - - 3 55",
+   "Moves": "d5c4 f5c8 c4d3 c8c1",
+   "Rating": "1077",
+   "Themes": "crushing endgame short skewer",
+   "GameUrl": "https://lichess.org/game/jloal9dG/black#110"
+  },
+  {
+   "PuzzleId": "5U48c",
+   "FEN": "3r4/2k2p1p/3r4/1ppPR1p1/2P2p2/2PK1P2/5P1P/3R4 w - - 2 30",
+   "Moves": "c4b5 d6d5 d3c4 d5d1",
+   "Rating": "960",
+   "Themes": "advantage endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/VdZGV7dT#59"
+  },
+  {
+   "PuzzleId": "29ntV",
+   "FEN": "2r3k1/pp3p1p/6P1/2b5/8/1B1n1P2/PB4R1/1K6 b - - 0 27",
+   "Moves": "d3b2 g6f7 g8f8 g2g8 f8e7 g8c8",
+   "Rating": "1510",
+   "Themes": "advancedPawn crushing discoveredCheck doubleCheck endgame long skewer",
+   "GameUrl": "https://lichess.org/game/qBuOJeAM/black#54"
+  },
+  {
+   "PuzzleId": "2PgCp",
+   "FEN": "3r4/p1RP2pp/5k2/8/PP6/1K6/3R3P/1r6 w - - 3 37",
+   "Moves": "b3c4 b1c1 c4b5 c1c7",
+   "Rating": "917",
+   "Themes": "crushing endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/6r2u2Kqw#73"
+  },
+  {
+   "PuzzleId": "4Ubcm",
+   "FEN": "3r4/8/8/8/2k1K3/8/8/5R2 w - - 77 110",
+   "Moves": "e4f4 d8f8 f4e4 f8f1",
+   "Rating": "1096",
+   "Themes": "crushing endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/Ul0jVWoA#219"
+  },
+  {
+   "PuzzleId": "1VClJ",
+   "FEN": "3b4/2r5/3p1k2/1P1PpBp1/2P1P1K1/4B3/8/8 b - - 2 48",
+   "Moves": "c7c4 e3g5 f6f7 g5d8",
+   "Rating": "1148",
+   "Themes": "crushing endgame master short skewer",
+   "GameUrl": "https://lichess.org/game/jQNoB2ld/black#96"
+  },
+  {
+   "PuzzleId": "09kke",
+   "FEN": "r3nr1k/1p1p3p/1p3bp1/8/2B2P2/4B3/1PP3PP/2KR3R w - - 0 19",
+   "Moves": "d1d7 a8a1 c1d2 a1h1",
+   "Rating": "1126",
+   "Themes": "advantage middlegame short skewer",
+   "GameUrl": "https://lichess.org/game/QIrMwmr8#37"
+  },
+  {
+   "PuzzleId": "2mxHX",
+   "FEN": "r1b2kr1/1p2bp1p/p1q1p3/4Np2/3Q4/2P3N1/PP4PP/2KR3R b - - 3 18",
+   "Moves": "c6c5 d4c5 e7c5 d1d8 f8e7 d8g8",
+   "Rating": "1806",
+   "Themes": "clearance crushing deflection long master middlegame skewer",
+   "GameUrl": "https://lichess.org/game/yYfKCBsM/black#36"
+  },
+  {
+   "PuzzleId": "3syox",
+   "FEN": "2R5/1PN2pk1/3b4/5p2/K5p1/7r/8/8 w - - 9 44",
+   "Moves": "b7b8q h3a3 a4b5 a3b3 b5c6 b3b8 c8b8 d6c7",
+   "Rating": "1303",
+   "Themes": "advantage endgame skewer veryLong",
+   "GameUrl": "https://lichess.org/game/FA6yb4cn#87"
+  },
+  {
+   "PuzzleId": "4zuVI",
+   "FEN": "8/p1r1kB2/8/2p1p3/2Q1P2p/2P3q1/PP6/5K2 b - - 0 30",
+   "Moves": "h4h3 c4e6 e7f8 e6e8 f8g7 e8g8 g7f6 g8g3",
+   "Rating": "983",
+   "Themes": "crushing endgame exposedKing skewer veryLong",
+   "GameUrl": "https://lichess.org/game/4K79V7UW/black#60"
+  },
+  {
+   "PuzzleId": "1tCO2",
+   "FEN": "4r1k1/5p1p/2p3p1/p5q1/3Pp3/B1P2NP1/PP3P1P/4R1K1 b - - 2 23",
+   "Moves": "e4f3 e1e8 g8g7 a3f8 g7f6 f8e7 f6f5 e7g5",
+   "Rating": "1038",
+   "Themes": "crushing endgame hangingPiece skewer veryLong",
+   "GameUrl": "https://lichess.org/game/sQGuXzXT/black#46"
+  },
+  {
+   "PuzzleId": "0OW4a",
+   "FEN": "8/4q3/P4pk1/2Np1p1r/3PnQp1/4P1P1/6P1/5RK1 w - - 1 36",
+   "Moves": "f1a1 e7h7 c5e4 h5h1 g1f2 h1a1",
+   "Rating": "1829",
+   "Themes": "crushing endgame long quietMove sacrifice skewer",
+   "GameUrl": "https://lichess.org/game/S5ws3YLz#71"
+  },
+  {
+   "PuzzleId": "2sECN",
+   "FEN": "8/1p1R2p1/p2n4/2kP1P2/6K1/1B6/P2r4/8 w - - 3 48",
+   "Moves": "d7g7 d2g2 g4f4 g2g7",
+   "Rating": "1092",
+   "Themes": "crushing endgame master short skewer",
+   "GameUrl": "https://lichess.org/game/QzO8LrmD#95"
+  },
+  {
+   "PuzzleId": "34TT0",
+   "FEN": "2k2r1r/R7/1pp2N2/4p3/6P1/5P1b/PPP4p/3R3K b - - 0 33",
+   "Moves": "f8f6 a7a8 c8b7 a8h8",
+   "Rating": "1164",
+   "Themes": "advantage endgame short skewer",
+   "GameUrl": "https://lichess.org/game/e1oJf7tg/black#66"
+  },
+  {
+   "PuzzleId": "3vdqT",
+   "FEN": "8/pp1Q4/5bpk/5p2/5P2/1K4P1/6r1/8 w - - 3 47",
+   "Moves": "d7b7 g2b2 b3c4 b2b7",
+   "Rating": "971",
+   "Themes": "crushing endgame short skewer",
+   "GameUrl": "https://lichess.org/game/X1ic2UHG#93"
+  },
+  {
+   "PuzzleId": "1ymJ9",
+   "FEN": "2r3k1/3n1pPp/4p3/3p2P1/3P4/q1PQ1N2/2K2P2/7R b - - 2 28",
+   "Moves": "g8g7 d3h7 g7f8 h7h8 f8e7 h8c8 a3a2 c2d3",
+   "Rating": "1092",
+   "Themes": "crushing defensiveMove endgame skewer veryLong",
+   "GameUrl": "https://lichess.org/game/Prfm8BCn/black#56"
+  },
+  {
+   "PuzzleId": "5EcAw",
+   "FEN": "8/8/5r2/7k/P3p2P/1R4P1/1P3K2/8 w - - 2 41",
+   "Moves": "f2e3 f6f3 e3e4 f3b3 e4d5 b3b2",
+   "Rating": "1141",
+   "Themes": "crushing endgame long rookEndgame skewer",
+   "GameUrl": "https://lichess.org/game/LEu2KmrH#81"
+  },
+  {
+   "PuzzleId": "3sNTV",
+   "FEN": "3Q4/6pk/4q2p/pB6/8/2K2PP1/5P2/8 w - - 18 49",
+   "Moves": "d8a5 e6e1 c3c2 e1a5",
+   "Rating": "1362",
+   "Themes": "crushing endgame short skewer",
+   "GameUrl": "https://lichess.org/game/X9LjEFMg#97"
+  },
+  {
+   "PuzzleId": "3vPGz",
+   "FEN": "r1b2k1r/pppq2p1/7p/2bnP1N1/3p4/1Q6/PP4PP/R1B2R1K b - - 0 17",
+   "Moves": "f8e7 f1f7 e7e8 f7d7",
+   "Rating": "944",
+   "Themes": "advantage middlegame short skewer",
+   "GameUrl": "https://lichess.org/game/rXMQAhX3/black#34"
+  },
+  {
+   "PuzzleId": "0wOdt",
+   "FEN": "5rk1/3R2pp/p5r1/2B5/P4P2/1Pb5/2P2P1P/5K2 b - - 2 26",
+   "Moves": "f8f4 d7d8 g8f7 d8f8 f7e6 f8f4",
+   "Rating": "1053",
+   "Themes": "advantage endgame long skewer",
+   "GameUrl": "https://lichess.org/game/RFzqmSko/black#52"
+  },
+  {
+   "PuzzleId": "4RMFx",
+   "FEN": "8/pk4p1/1p2pp1p/8/3P4/q3P1P1/P1R2P1P/2K2R2 w - - 7 30",
+   "Moves": "c2b2 a3c3 b2c2 c3a1 c1d2 a1f1",
+   "Rating": "1029",
+   "Themes": "crushing endgame exposedKing long queenRookEndgame skewer",
+   "GameUrl": "https://lichess.org/game/vztfPR3N#59"
+  },
+  {
+   "PuzzleId": "2V37N",
+   "FEN": "2r5/p2b1kpp/2p2b2/8/3p1P2/1P4P1/P2B1KBP/4R3 b - - 0 26",
+   "Moves": "d7e6 e1e6 f7e6 g2h3 e6d5 h3c8",
+   "Rating": "1564",
+   "Themes": "attraction crushing endgame long master sacrifice skewer",
+   "GameUrl": "https://lichess.org/game/T2prL8qp/black#52"
+  },
+  {
+   "PuzzleId": "5UXB1",
+   "FEN": "7r/5p2/p2p4/1ppP2k1/7r/2P4R/PP4R1/4K3 b - - 1 37",
+   "Moves": "g5h5 h3h4 h5h4 g2h2 h4g3 h2h8",
+   "Rating": "955",
+   "Themes": "attraction crushing endgame long rookEndgame skewer",
+   "GameUrl": "https://lichess.org/game/EbBVYnJz/black#74"
+  },
+  {
+   "PuzzleId": "5t5kv",
+   "FEN": "1rb5/3n1pp1/pP1kp2p/8/2PN4/4P1P1/5PBP/1R4K1 b - - 0 28",
+   "Moves": "b8b6 c4c5 d6c5 b1c1 c5d6 c1c8",
+   "Rating": "1904",
+   "Themes": "advantage attraction endgame long skewer",
+   "GameUrl": "https://lichess.org/game/cOqqOlrE/black#56"
+  },
+  {
+   "PuzzleId": "5cZtd",
+   "FEN": "1k1r3r/pRqn1p1p/2p1p1p1/Q1Pn4/4N3/3P1B1P/P4PP1/4R1K1 b - - 0 20",
+   "Moves": "b8b7 e4d6 b7a8 a5c7 d5c7 f3c6 a8b8 e1b1",
+   "Rating": "2186",
+   "Themes": "advantage capturingDefender deflection middlegame skewer veryLong",
+   "GameUrl": "https://lichess.org/game/CQ5nvJOT/black#40"
+  },
+  {
+   "PuzzleId": "4OsAk",
+   "FEN": "1R1n4/p1k2p2/2p2n2/2Pp4/P2P1P1r/8/5P2/1R3K2 w - - 0 44",
+   "Moves": "b8a8 h4h1 f1e2 h1b1",
+   "Rating": "690",
+   "Themes": "crushing endgame master short skewer",
+   "GameUrl": "https://lichess.org/game/Yjm3bMKy#87"
+  },
+  {
+   "PuzzleId": "4nxfu",
+   "FEN": "R7/8/7k/4Kp2/p5p1/P7/5r1P/8 b - - 2 52",
+   "Moves": "f2h2 a8h8 h6g5 h8h2",
+   "Rating": "793",
+   "Themes": "crushing endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/0IoVmadb/black#104"
+  },
+  {
+   "PuzzleId": "37vj5",
+   "FEN": "8/3Q4/4ppk1/1P2p3/2K1P2p/5P2/5q2/8 w - - 2 48",
+   "Moves": "d7e6 f2a2 c4c5 a2e6",
+   "Rating": "1610",
+   "Themes": "crushing endgame queenEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/3AZXALot#95"
+  },
+  {
+   "PuzzleId": "55kvP",
+   "FEN": "6B1/8/8/1pk1Rp2/8/5P2/p4PK1/2q5 b - - 1 45",
+   "Moves": "c5d4 e5d5 d4c3 d5c5 c3d2 c5c1",
+   "Rating": "998",
+   "Themes": "crushing endgame long skewer",
+   "GameUrl": "https://lichess.org/game/bxMU8MW0/black#90"
+  },
+  {
+   "PuzzleId": "4MBIl",
+   "FEN": "3r4/p1k5/P1br3p/5pp1/2Rp4/5BP1/5PP1/3R2K1 b - - 1 34",
+   "Moves": "c7b6 f3c6 d6c6 d1b1 b6c7 b1b7 c7d6 c4d4 d6c5 d4d8",
+   "Rating": "2646",
+   "Themes": "crushing endgame exposedKing interference pin skewer veryLong",
+   "GameUrl": "https://lichess.org/game/Nl3rh8Fn/black#68"
+  },
+  {
+   "PuzzleId": "4DmEY",
+   "FEN": "rn2kb1r/ppQ3pp/2p3q1/3p4/8/4P3/PPP3PP/RN3RK1 b kq - 3 14",
+   "Moves": "f8d6 c7c8 e8e7 c8h8 d6h2 g1h2 b8d7 h8a8",
+   "Rating": "1427",
+   "Themes": "crushing middlegame skewer veryLong",
+   "GameUrl": "https://lichess.org/game/TBJX0QS8/black#28"
+  },
+  {
+   "PuzzleId": "1ttFJ",
+   "FEN": "r4k2/p1p2pR1/4pB2/1p5p/3P4/2P2b2/P4P1P/2K5 b - - 3 22",
+   "Moves": "f3g4 g7h7 f8e8 h7h8 e8d7 h8a8",
+   "Rating": "1436",
+   "Themes": "crushing endgame long skewer",
+   "GameUrl": "https://lichess.org/game/TUQnkTfu/black#44"
+  },
+  {
+   "PuzzleId": "2TSB1",
+   "FEN": "1K6/8/2r5/8/1k6/8/8/1R6 b - - 5 57",
+   "Moves": "b4c3 b1c1 c3d4 c1c6",
+   "Rating": "822",
+   "Themes": "crushing endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/bJEwe6D3/black#114"
+  },
+  {
+   "PuzzleId": "1FUS6",
+   "FEN": "2kr3r/pppb4/4p1n1/3pP3/3P1p2/2P1KB2/PP2Q2N/1N6 w - - 0 22",
+   "Moves": "e3d3 d7b5 c3c4 b5c4 d3c3 c4e2",
+   "Rating": "1209",
+   "Themes": "crushing long middlegame skewer",
+   "GameUrl": "https://lichess.org/game/wAdS8dcz#43"
+  },
+  {
+   "PuzzleId": "1F20U",
+   "FEN": "k2r4/pp1P3r/7p/3QPpp1/q4P2/1R6/2P5/1K1R4 b - - 1 36",
+   "Moves": "a4d7 d5b7 d7b7 d1d8 b7b8 b3b8",
+   "Rating": "1549",
+   "Themes": "deflection discoveredAttack endgame long mate mateIn3 sacrifice skewer",
+   "GameUrl": "https://lichess.org/game/2FmcgtpN/black#72"
+  },
+  {
+   "PuzzleId": "5xE38",
+   "FEN": "8/2R3p1/2P2p2/5k2/7P/5PK1/8/2r5 w - - 1 47",
+   "Moves": "c7g7 c1g1 g3f2 g1g7",
+   "Rating": "813",
+   "Themes": "crushing endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/2XH0V9CI#93"
+  },
+  {
+   "PuzzleId": "5AFuh",
+   "FEN": "5k2/5pp1/p5rp/R2K4/2P5/7P/5PP1/8 w - - 5 34",
+   "Moves": "g2g3 g6g5 d5c6 g5a5",
+   "Rating": "815",
+   "Themes": "crushing endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/CuJxQnU0#67"
+  },
+  {
+   "PuzzleId": "10SPe",
+   "FEN": "8/5q2/1K5P/p1p5/1p3P2/P3Q3/1P6/5k2 w - - 0 45",
+   "Moves": "b6c5 f7a7 c5d6 a7e3",
+   "Rating": "1480",
+   "Themes": "crushing endgame queenEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/7XivqGRL#89"
+  },
+  {
+   "PuzzleId": "0V9A7",
+   "FEN": "8/2Q3k1/6p1/5p1p/2Bqn2P/1P6/6PK/8 b - - 1 43",
+   "Moves": "g7f6 c7f7 f6e5 f7g7 e5d6 g7d4",
+   "Rating": "2048",
+   "Themes": "crushing deflection endgame long master skewer",
+   "GameUrl": "https://lichess.org/game/Z5in4aNy/black#86"
+  },
+  {
+   "PuzzleId": "4G2Kt",
+   "FEN": "2b5/p3k2p/P5pP/8/8/1K6/3R4/8 w - - 3 55",
+   "Moves": "d2a2 c8e6 b3c3 e6a2",
+   "Rating": "655",
+   "Themes": "crushing endgame short skewer",
+   "GameUrl": "https://lichess.org/game/rk3CYrQQ#109"
+  },
+  {
+   "PuzzleId": "1doT2",
+   "FEN": "R7/1KP5/4pk2/8/3P4/8/5p2/2r5 b - - 7 66",
+   "Moves": "f2f1q a8f8 f6e7 f8f1 c1f1 c7c8q",
+   "Rating": "963",
+   "Themes": "advancedPawn crushing endgame long promotion queenRookEndgame skewer",
+   "GameUrl": "https://lichess.org/game/71QMdKyq/black#132"
+  },
+  {
+   "PuzzleId": "0qHcX",
+   "FEN": "1B6/p1Q5/6qk/3p2b1/2pPb1P1/P3P3/1P1K4/8 b - - 1 38",
+   "Moves": "g6g7 c7h2 h6g6 h2h5 g6f6 b8e5 f6e7 e5g7",
+   "Rating": "1599",
+   "Themes": "crushing endgame exposedKing skewer veryLong",
+   "GameUrl": "https://lichess.org/game/J2ApyATo/black#76"
+  },
+  {
+   "PuzzleId": "2PkLd",
+   "FEN": "3Q4/6p1/4R1kp/1p3r2/8/5P1P/6PK/1q6 b - - 0 44",
+   "Moves": "f5f6 e6f6 g7f6 d8g8 g6f5 g8h7 f5e6 h7b1",
+   "Rating": "2202",
+   "Themes": "crushing endgame skewer veryLong",
+   "GameUrl": "https://lichess.org/game/YyfLNzHy/black#88"
+  },
+  {
+   "PuzzleId": "4978L",
+   "FEN": "r1b1kb1r/ppp2pp1/2np3p/8/Q1B1P3/4BN2/Pq3PPP/RN2K2R w KQkq - 0 12",
+   "Moves": "e3d4 b2c1 e1e2 c1h1 b1d2 h1g2 c4d5 c8d7",
+   "Rating": "1773",
+   "Themes": "advantage defensiveMove opening skewer veryLong",
+   "GameUrl": "https://lichess.org/game/FW7YWyTe#23"
+  },
+  {
+   "PuzzleId": "40fzv",
+   "FEN": "q5k1/5p2/4P3/3nQ1p1/7p/5P1P/6P1/5K2 b - - 2 40",
+   "Moves": "g8f8 e5h8 f8e7 h8a8",
+   "Rating": "1189",
+   "Themes": "crushing endgame short skewer",
+   "GameUrl": "https://lichess.org/game/EEWeOwRY/black#80"
+  },
+  {
+   "PuzzleId": "2Bqxv",
+   "FEN": "r6k/pp4pp/3p1q2/4p1b1/1nB1Q3/2N5/PPP1N2P/R2KRr2 w - - 7 20",
+   "Moves": "c4d3 b4d3 c2d3 f6f2 e1f1 f2f1 d1c2 f1a1",
+   "Rating": "2414",
+   "Themes": "crushing middlegame skewer veryLong",
+   "GameUrl": "https://lichess.org/game/3sisNkMD#39"
+  },
+  {
+   "PuzzleId": "3FiEt",
+   "FEN": "8/ppp1k3/4P1p1/2PPr1p1/7r/4Kp2/PP1R2P1/5R2 w - - 2 30",
+   "Moves": "e3f3 h4f4 f3g3 f4f1",
+   "Rating": "1839",
+   "Themes": "crushing endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/CNh5wrcv#59"
+  },
+  {
+   "PuzzleId": "00KOz",
+   "FEN": "8/r4k2/7R/5PK1/1n6/8/8/8 b - - 3 56",
+   "Moves": "b4d5 h6h7 f7f8 h7a7",
+   "Rating": "960",
+   "Themes": "crushing endgame master short skewer",
+   "GameUrl": "https://lichess.org/game/QVprMNzR/black#112"
+  },
+  {
+   "PuzzleId": "2xhjH",
+   "FEN": "7R/8/5p1p/5k1p/5P1P/6PK/8/4r3 b - - 4 48",
+   "Moves": "f5e4 h8e8 e4f5 e8e1",
+   "Rating": "783",
+   "Themes": "crushing endgame rookEndgame short skewer",
+   "GameUrl": "https://lichess.org/game/376OXy5t/black#96"
+  },
+  {
+   "PuzzleId": "09hlU",
+   "FEN": "3r2k1/4bpp1/p1Pq3p/8/4B3/Pp2n2P/1P2QPP1/2R3K1 w - - 0 30",
+   "Moves": "e2e3 e7g5 e3b3 g5c1",
+   "Rating": "1565",
+   "Themes": "advantage endgame short skewer",
+   "GameUrl": "https://lichess.org/game/IVhBeXmP#59"
+  }
+ ],
+ "control": [
+  {
+   "PuzzleId": "2BpOC",
+   "FEN": "rnb3kr/ppbp2p1/2p4p/4P1q1/3P1R1P/8/PPP3P1/RN3QK1 b - - 0 13",
+   "Moves": "g5g3 f4f8 g8h7 f1f5 g3g6 f8h8 h7h8 f5g6",
+   "Rating": "1319",
+   "Themes": "crushing fork middlegame veryLong",
+   "GameUrl": "https://lichess.org/game/BnZSNzSi/black#26"
+  },
+  {
+   "PuzzleId": "1ll7M",
+   "FEN": "6k1/5p2/7p/1p1p1QP1/2pP3q/2P5/PP2rRK1/8 b - - 8 41",
+   "Moves": "h4g5 f5g5 h6g5 f2e2",
+   "Rating": "813",
+   "Themes": "crushing endgame short",
+   "GameUrl": "https://lichess.org/game/ImWPkNHF/black#82"
+  },
+  {
+   "PuzzleId": "5dWlt",
+   "FEN": "4rk1r/1R1QBp1p/5qp1/P2pp3/2p5/2P3P1/5P2/5RK1 b - - 0 31",
+   "Moves": "e8e7 d7d8 f8g7 d8e7 f6e7 b7e7",
+   "Rating": "1842",
+   "Themes": "crushing deflection endgame long",
+   "GameUrl": "https://lichess.org/game/7wHYe5fE/black#62"
+  },
+  {
+   "PuzzleId": "2YZRA",
+   "FEN": "1r4k1/ppp4p/5p2/8/3n4/3P4/P1PB2PP/1R4K1 w - - 0 24",
+   "Moves": "d2c3 d4e2 g1f2 e2c3",
+   "Rating": "701",
+   "Themes": "crushing endgame fork short",
+   "GameUrl": "https://lichess.org/game/Ms9r5hdB#47"
+  },
+  {
+   "PuzzleId": "4vjn4",
+   "FEN": "1rr3k1/1b3p1p/p3p1p1/qp1pP1P1/3N1P1P/b1nBBQ2/P1P1N3/K1R1R3 w - - 3 26",
+   "Moves": "d4b3 a3b2 a1b2 a5a2",
+   "Rating": "1340",
+   "Themes": "attraction discoveredAttack mate mateIn2 middlegame sacrifice short",
+   "GameUrl": "https://lichess.org/game/A3ym1l23#51"
+  },
+  {
+   "PuzzleId": "4ulUH",
+   "FEN": "5rk1/1p3q1p/2pQ4/3pPr2/1P6/P3R1P1/5PK1/5R2 w - - 5 33",
+   "Moves": "e5e6 f5f2 f1f2 f7f2",
+   "Rating": "828",
+   "Themes": "crushing endgame short",
+   "GameUrl": "https://lichess.org/game/WCqsC8J3#65"
+  },
+  {
+   "PuzzleId": "4uPaz",
+   "FEN": "8/2k5/3n4/N1pP1pp1/1p5p/1P1K1PP1/7P/8 b - - 1 46",
+   "Moves": "c7b6 a5c4 d6c4 d3c4",
+   "Rating": "1165",
+   "Themes": "crushing endgame knightEndgame short",
+   "GameUrl": "https://lichess.org/game/K8Oh3Lx7/black#92"
+  },
+  {
+   "PuzzleId": "5CYwZ",
+   "FEN": "B3kb1r/p3nppp/4n3/1p6/5B2/8/P4PPP/qN1QR1K1 b k - 2 15",
+   "Moves": "e6f4 a8c6",
+   "Rating": "932",
+   "Themes": "mate mateIn1 middlegame oneMove pin",
+   "GameUrl": "https://lichess.org/game/LlolgYK0/black#30"
+  },
+  {
+   "PuzzleId": "1sB63",
+   "FEN": "7r/kp2R3/p1R1b3/PP6/8/8/4r1P1/6K1 b - - 6 34",
+   "Moves": "h8h6 b5b6 a7b8 e7e8 e6c8 c6c8",
+   "Rating": "1180",
+   "Themes": "endgame long mate mateIn3 pin",
+   "GameUrl": "https://lichess.org/game/cogHefaW/black#68"
+  },
+  {
+   "PuzzleId": "2oaGg",
+   "FEN": "2k1r3/pppnbp2/5prN/4p2p/8/3P4/PPP2PPP/R1B2RK1 w - - 6 16",
+   "Moves": "h6f7 e8f8 f7h6 f6f5 h6f5 f8f5",
+   "Rating": "2395",
+   "Themes": "advantage long middlegame quietMove",
+   "GameUrl": "https://lichess.org/game/87igLcvL#31"
+  },
+  {
+   "PuzzleId": "510Zf",
+   "FEN": "r2q1rk1/1bp2pp1/p3pn2/1p4P1/1b1P1N2/3B4/PP3PP1/2RQ1RK1 b - - 0 16",
+   "Moves": "d8d4 d3h7 f6h7 d1d4",
+   "Rating": "1302",
+   "Themes": "advantage discoveredAttack middlegame short",
+   "GameUrl": "https://lichess.org/game/7kazFz7I/black#32"
+  },
+  {
+   "PuzzleId": "0gwom",
+   "FEN": "3k4/p4R2/3P1N2/2P5/2Kp4/4b3/P2p3P/1r6 b - - 9 44",
+   "Moves": "d2d1q f7f8",
+   "Rating": "1342",
+   "Themes": "endgame master mate mateIn1 oneMove",
+   "GameUrl": "https://lichess.org/game/Z4nAjqwM/black#88"
+  },
+  {
+   "PuzzleId": "1s83f",
+   "FEN": "8/7p/p4k2/3Pp1p1/1P2K2P/6P1/8/8 b - - 0 41",
+   "Moves": "g5g4 h4h5 h7h6 d5d6 f6e6 d6d7",
+   "Rating": "2225",
+   "Themes": "advancedPawn crushing endgame long pawnEndgame quietMove",
+   "GameUrl": "https://lichess.org/game/QR444cN2/black#82"
+  },
+  {
+   "PuzzleId": "4Yms4",
+   "FEN": "7r/1k3p2/1ppr1p2/p6p/3q4/RQ6/P4PPP/1R4K1 b - - 1 29",
+   "Moves": "b7a6 a3a5 a6a5 b3a3 d4a4 a3d6",
+   "Rating": "1619",
+   "Themes": "advantage attraction deflection endgame long sacrifice",
+   "GameUrl": "https://lichess.org/game/z6l4eI1p/black#58"
+  },
+  {
+   "PuzzleId": "0eOtw",
+   "FEN": "r4rk1/bpp1qp2/p3p2R/2n1P2Q/2N1b2P/2P3P1/5P2/4R1K1 b - - 2 27",
+   "Moves": "e4g6 h6h8 g8g7 h5h6",
+   "Rating": "1175",
+   "Themes": "kingsideAttack mate mateIn2 middlegame short triangleMate",
+   "GameUrl": "https://lichess.org/game/TdEfhod0/black#54"
+  },
+  {
+   "PuzzleId": "5EkhG",
+   "FEN": "7k/5p1p/p3q2P/8/P4Q2/8/6PK/8 b - - 0 40",
+   "Moves": "h8g8 f4b8 e6e8 b8e8",
+   "Rating": "1363",
+   "Themes": "endgame mate mateIn2 queenEndgame short",
+   "GameUrl": "https://lichess.org/game/KnKHG3HJ/black#80"
+  },
+  {
+   "PuzzleId": "0rPrH",
+   "FEN": "2r2rk1/3Rnpp1/3R3p/ppp4q/4BP2/P3P3/1PQ3PP/6K1 w - - 1 33",
+   "Moves": "d7e7 h5h4 g2g3 h4e7",
+   "Rating": "1908",
+   "Themes": "advantage middlegame short",
+   "GameUrl": "https://lichess.org/game/pNQAYiRc#65"
+  },
+  {
+   "PuzzleId": "17joJ",
+   "FEN": "4r1k1/1pb1qpp1/2p4p/r1Pp4/5PR1/p2BP2P/2Q1NP2/B1K5 b - - 0 23",
+   "Moves": "a5c5 d3h7 g8h8 a1g7",
+   "Rating": "2036",
+   "Themes": "kingsideAttack mate mateIn2 middlegame short",
+   "GameUrl": "https://lichess.org/game/BWmb7RQE/black#46"
+  },
+  {
+   "PuzzleId": "46lCQ",
+   "FEN": "6R1/pp1B1p2/6k1/3p2B1/4p2P/2K5/PP3q2/8 b - - 9 44",
+   "Moves": "g6h5 d7g4 h5g4 g5e3 g4f3 e3f2",
+   "Rating": "2014",
+   "Themes": "crushing discoveredAttack discoveredCheck endgame long sacrifice",
+   "GameUrl": "https://lichess.org/game/yDRil6cO/black#88"
+  },
+  {
+   "PuzzleId": "0zZAK",
+   "FEN": "4r2k/5pp1/1qpb1n2/pp1p1QN1/3P4/2P5/PP1NrPPP/R4RK1 b - - 1 20",
+   "Moves": "e2d2 g5f7 h8g8 f7d6",
+   "Rating": "1177",
+   "Themes": "advantage fork middlegame short",
+   "GameUrl": "https://lichess.org/game/IHWjrUr0/black#40"
+  },
+  {
+   "PuzzleId": "2qgYp",
+   "FEN": "8/1Q3k1p/3P1Np1/2p1p3/2q3P1/7P/1P5K/3r4 b - - 0 37",
+   "Moves": "f7f6 b7e7",
+   "Rating": "985",
+   "Themes": "endgame master mate mateIn1 oneMove",
+   "GameUrl": "https://lichess.org/game/pxLGJlkc/black#74"
+  },
+  {
+   "PuzzleId": "4VpJD",
+   "FEN": "r1q3k1/p3nppp/1p4b1/2n5/3Q4/P1BB1N2/1P3PPP/3R2K1 b - - 5 27",
+   "Moves": "c5d3 d4g7",
+   "Rating": "839",
+   "Themes": "kingsideAttack mate mateIn1 middlegame oneMove",
+   "GameUrl": "https://lichess.org/game/72PmXdmB/black#54"
+  },
+  {
+   "PuzzleId": "3peHH",
+   "FEN": "r4rk1/pb5p/3b4/5ppq/5P2/2NP2P1/PPQ4P/R1B1RBK1 w - - 0 19",
+   "Moves": "f1e2 d6c5 d3d4 c5d4 c1e3 d4e3 g1f1 h5h3",
+   "Rating": "1727",
+   "Themes": "kingsideAttack mate mateIn4 middlegame veryLong",
+   "GameUrl": "https://lichess.org/game/FUB43qcK#37"
+  },
+  {
+   "PuzzleId": "4Dl3j",
+   "FEN": "1Q3R2/1b4pk/1pq4r/p7/4n3/P1BP2Pp/1PP4P/6K1 w - - 0 31",
+   "Moves": "d3e4 c6c5 f8f2 h6d6 b8d6 c5d6",
+   "Rating": "2244",
+   "Themes": "crushing endgame long quietMove",
+   "GameUrl": "https://lichess.org/game/YQ7jCWow#61"
+  },
+  {
+   "PuzzleId": "3cuVB",
+   "FEN": "r1b2rk1/p5pp/2pb4/4q3/3p1p2/5Q2/PPP1NPPP/R1B2BK1 b - - 1 19",
+   "Moves": "e5g5 f3c6 g5e7 c6a8 c8b7 a8a7",
+   "Rating": "1895",
+   "Themes": "crushing fork interference long middlegame",
+   "GameUrl": "https://lichess.org/game/0FS1GtTA/black#38"
+  },
+  {
+   "PuzzleId": "1eu7K",
+   "FEN": "8/1B4k1/b6p/6p1/4P3/3rK1P1/PR5P/8 w - - 6 44",
+   "Moves": "e3e2 d3b3 b7a6 b3b2",
+   "Rating": "1093",
+   "Themes": "advantage discoveredAttack discoveredCheck endgame short",
+   "GameUrl": "https://lichess.org/game/X47BwdTS#87"
+  },
+  {
+   "PuzzleId": "0BShW",
+   "FEN": "7r/2q3p1/4k2p/1pP1p1b1/4P3/1P2B2P/2P3P1/3RQ1K1 w - - 1 26",
+   "Moves": "e1d2 h8d8 d2d5 d8d5",
+   "Rating": "1621",
+   "Themes": "advantage endgame short",
+   "GameUrl": "https://lichess.org/game/nOTOyder#51"
+  },
+  {
+   "PuzzleId": "0HnQb",
+   "FEN": "8/2q2k2/2p1p1pp/5p2/2P2KPP/1PQ2P2/8/8 w - - 1 47",
+   "Moves": "c3e5 g6g5 h4g5 h6g5 f4e3 c7e5",
+   "Rating": "1419",
+   "Themes": "crushing endgame long queenEndgame",
+   "GameUrl": "https://lichess.org/game/gsHXCxP9#93"
+  },
+  {
+   "PuzzleId": "1RbPM",
+   "FEN": "r1bqr1k1/ppp2pb1/7p/4n1p1/2P5/2NB1NP1/PP2QPP1/2KR3R b - - 1 16",
+   "Moves": "e5d3 d1d3 d8e7 e2e7 e8e7 d3d8",
+   "Rating": "2048",
+   "Themes": "advantage long middlegame",
+   "GameUrl": "https://lichess.org/game/1PNNvU1X/black#32"
+  },
+  {
+   "PuzzleId": "5RxKh",
+   "FEN": "8/8/2pk1p2/p3p1p1/P1KPP2p/5P1P/6P1/8 b - - 1 44",
+   "Moves": "d6c7 d4e5 f6e5 c4c5 c7d7 c5b6 d7d6 b6a5 d6c5 a5a6",
+   "Rating": "2140",
+   "Themes": "crushing defensiveMove endgame pawnEndgame veryLong zugzwang",
+   "GameUrl": "https://lichess.org/game/V4EyU9k7/black#88"
+  },
+  {
+   "PuzzleId": "0FFS7",
+   "FEN": "2n1r1k1/1p5p/3p2p1/3P1p2/P1P2P1q/1PB1r2P/2BQ2P1/5R1K w - - 5 31",
+   "Moves": "c3a1 e3e1 c2d3 e1f1 d3f1 e8e1 h1g1 e1a1",
+   "Rating": "2290",
+   "Themes": "clearance crushing fork master middlegame pin veryLong",
+   "GameUrl": "https://lichess.org/game/hk7M0qg5#61"
+  },
+  {
+   "PuzzleId": "0VfWT",
+   "FEN": "1k6/pp3pp1/2pPpbp1/Q7/3P4/8/PP3Pq1/1K1R4 b - - 1 26",
+   "Moves": "g2d5 a5c7 b8a8 c7c8",
+   "Rating": "1561",
+   "Themes": "endgame mate mateIn2 queensideAttack short",
+   "GameUrl": "https://lichess.org/game/XbtoByB9/black#52"
+  },
+  {
+   "PuzzleId": "2dFus",
+   "FEN": "r6r/pp1n1p1p/k1RQ2p1/3q4/8/1P2B3/P4PP1/6K1 b - - 0 26",
+   "Moves": "d5c6 d6a3 a6b5 a3a4",
+   "Rating": "1279",
+   "Themes": "endgame mate mateIn2 short",
+   "GameUrl": "https://lichess.org/game/C33KGIiC/black#52"
+  },
+  {
+   "PuzzleId": "1u3e8",
+   "FEN": "r5rk/pp1b1p1p/2ppnPpB/q1n1p2P/2P1P3/2NB1Q2/6P1/2R2RK1 b - - 0 24",
+   "Moves": "e6d4 h6g7 g8g7 f6g7 h8g7 f3f7",
+   "Rating": "1584",
+   "Themes": "advancedPawn attraction crushing kingsideAttack long middlegame",
+   "GameUrl": "https://lichess.org/game/x0djD44A/black#48"
+  },
+  {
+   "PuzzleId": "18ogo",
+   "FEN": "4r1k1/2b2p2/p2q4/1ppPBb1p/2P2Pp1/1P2r3/P4RBK/R1Q5 b - - 1 33",
+   "Moves": "d6d8 c1e3 d8h4 h2g1",
+   "Rating": "1370",
+   "Themes": "advantage defensiveMove hangingPiece middlegame short",
+   "GameUrl": "https://lichess.org/game/b3o3uowy/black#66"
+  },
+  {
+   "PuzzleId": "4WzAw",
+   "FEN": "6k1/1p1q1ppp/2p1p3/2Pp2b1/1P1PnB2/4P2P/4KPP1/Q2N3r b - - 6 25",
+   "Moves": "g5f4 a1a8 f4b8 a8b8 d7c8 b8c8",
+   "Rating": "500",
+   "Themes": "backRankMate endgame long mate mateIn3",
+   "GameUrl": "https://lichess.org/game/YjbXO79t/black#50"
+  },
+  {
+   "PuzzleId": "37LBG",
+   "FEN": "r4rk1/1pp3p1/5n1p/p1PPP3/P5q1/1QPB3b/3B2P1/R4RK1 w - - 1 23",
+   "Moves": "f1f2 f6e4 d5d6 g8h8 d3e4 f8f2 g1f2 g4e4 b3f7 e4g2",
+   "Rating": "2244",
+   "Themes": "advantage defensiveMove kingsideAttack middlegame pin veryLong",
+   "GameUrl": "https://lichess.org/game/XYZyVVh1#45"
+  },
+  {
+   "PuzzleId": "4TgCd",
+   "FEN": "1Q3k2/p2r1p1p/2p4q/8/2P5/6P1/P4K2/R7 b - - 11 34",
+   "Moves": "f8e7 a1e1 e7f6 b8e5 f6g6 e5e4 g6g7 e4g4 h6g6 g4d7",
+   "Rating": "2088",
+   "Themes": "crushing endgame fork veryLong",
+   "GameUrl": "https://lichess.org/game/XFm4KQFp/black#68"
+  },
+  {
+   "PuzzleId": "0x4vq",
+   "FEN": "1r2q1k1/1P3p1p/p5p1/8/8/5Q1P/Pb3PP1/1BR3K1 w - - 1 24",
+   "Moves": "c1c7 e8e1 g1h2 b2e5 g2g3 e5c7",
+   "Rating": "1373",
+   "Themes": "advantage endgame fork long",
+   "GameUrl": "https://lichess.org/game/c65uiOza#47"
+  },
+  {
+   "PuzzleId": "3PMax",
+   "FEN": "2Rr2k1/5pb1/4p1p1/3r3p/3P3P/q3BQP1/5PK1/2R5 b - - 8 30",
+   "Moves": "g7d4 f3d5 e6d5 c8d8",
+   "Rating": "2118",
+   "Themes": "capturingDefender crushing master masterVsMaster middlegame pin short",
+   "GameUrl": "https://lichess.org/game/he8fjeuM/black#60"
+  },
+  {
+   "PuzzleId": "15kcT",
+   "FEN": "r1b2rk1/1pq2ppp/p3p3/2b5/P1BnP1n1/2N2N2/1P2QPPP/R1B2RK1 w - - 3 14",
+   "Moves": "f3d4 c7h2",
+   "Rating": "1259",
+   "Themes": "kingsideAttack master mate mateIn1 oneMove opening",
+   "GameUrl": "https://lichess.org/game/hIPHSd05#27"
+  },
+  {
+   "PuzzleId": "0XIUw",
+   "FEN": "r4bk1/ppp3pp/3pp3/4n3/3PP1P1/4B1Nq/PPP2Q2/5RK1 b - - 0 21",
+   "Moves": "e5g4 f2f7 g8h8 f7f8 a8f8 f1f8",
+   "Rating": "1173",
+   "Themes": "backRankMate deflection long mate mateIn3 middlegame",
+   "GameUrl": "https://lichess.org/game/uZUo57wC/black#42"
+  },
+  {
+   "PuzzleId": "1LkUB",
+   "FEN": "3r2k1/N2Pp1b1/2b3p1/p1N4p/Pp2p3/8/1PP4P/2KR4 b - - 1 33",
+   "Moves": "c6a8 c5e6 g7h6 c1b1 d8d7 d1d7",
+   "Rating": "1385",
+   "Themes": "crushing defensiveMove endgame long",
+   "GameUrl": "https://lichess.org/game/Fc4qFnvj/black#66"
+  },
+  {
+   "PuzzleId": "0UQCT",
+   "FEN": "r6r/pppk1pQp/2bn4/5P2/7q/1N6/PPP3PP/R1BK2R1 b - - 2 14",
+   "Moves": "h4h2 b3c5 d7c8 g7h8",
+   "Rating": "1220",
+   "Themes": "crushing interference middlegame short",
+   "GameUrl": "https://lichess.org/game/Wd8ICjHH/black#28"
+  },
+  {
+   "PuzzleId": "10YI6",
+   "FEN": "8/p6r/1p3k1P/2p1pP2/2b1p2K/2P1P3/P4R2/4B3 w - - 1 48",
+   "Moves": "f2h2 h7h6 h4g3 h6h2",
+   "Rating": "879",
+   "Themes": "crushing endgame short",
+   "GameUrl": "https://lichess.org/game/UxeNQQ2K#95"
+  },
+  {
+   "PuzzleId": "5hqET",
+   "FEN": "2r3k1/5p1p/3R1p2/7P/4P1P1/1b3PK1/r2p4/7R b - - 0 31",
+   "Moves": "c8c1 d6d8 g8g7 h5h6 g7g6 d8g8",
+   "Rating": "1877",
+   "Themes": "endgame epauletteMate long mate mateIn3",
+   "GameUrl": "https://lichess.org/game/FCDX6n8K/black#62"
+  },
+  {
+   "PuzzleId": "1KHtx",
+   "FEN": "r1bqkbnr/3p2pp/p7/1p1P1pN1/3p1P2/8/PPPP2PP/R1BQK2R b KQkq - 1 10",
+   "Moves": "h7h6 d1h5 e8e7 d5d6 e7d6 g5f7 d6c7 f7d8",
+   "Rating": "2117",
+   "Themes": "advantage attraction fork middlegame veryLong",
+   "GameUrl": "https://lichess.org/game/11BGDQGg/black#20"
+  },
+  {
+   "PuzzleId": "05VN0",
+   "FEN": "r1b2rk1/pp5p/1qn1p1p1/3p4/3B4/2N3P1/PP1Q1PBP/R3R1K1 b - - 0 16",
+   "Moves": "c6d4 c3a4 d4f3 g2f3",
+   "Rating": "1457",
+   "Themes": "crushing middlegame short",
+   "GameUrl": "https://lichess.org/game/8yxZuf7u/black#32"
+  },
+  {
+   "PuzzleId": "4FlN7",
+   "FEN": "2r3k1/6bp/p2p1pp1/1prP4/3qPpPP/P2B1P2/RP2Q1K1/1R6 w - - 0 27",
+   "Moves": "b2b4 c5c1 e2f2 d4d3 b1c1 c8c1",
+   "Rating": "2129",
+   "Themes": "crushing long middlegame",
+   "GameUrl": "https://lichess.org/game/Ul5rju3V#53"
+  },
+  {
+   "PuzzleId": "4ES1r",
+   "FEN": "3q1rbk/1p2p2p/p2p1p2/7Q/P1r1PN2/8/1PP2PP1/2K4R b - - 3 22",
+   "Moves": "f8f7 f4g6 h8g7 h5h6",
+   "Rating": "1180",
+   "Themes": "kingsideAttack mate mateIn2 middlegame pin short",
+   "GameUrl": "https://lichess.org/game/sAxuFgyl/black#44"
+  },
+  {
+   "PuzzleId": "2ARFT",
+   "FEN": "r1bqkb1r/4pppp/p1n5/1ppn4/4B3/P1N2N1P/1PPP1PP1/R1BQK2R b KQkq - 1 9",
+   "Moves": "d5c3 e4c6 c8d7 c6d7",
+   "Rating": "1622",
+   "Themes": "crushing fork hangingPiece opening short",
+   "GameUrl": "https://lichess.org/game/ZEuYhcUQ/black#18"
+  },
+  {
+   "PuzzleId": "1Ln0O",
+   "FEN": "r2k2nr/ppN2pbp/3p2p1/8/4PB2/5Q1P/PqP2P2/R3KB1R w KQ - 1 13",
+   "Moves": "f4d6 g7c3 f3c3 b2c3",
+   "Rating": "2067",
+   "Themes": "crushing middlegame short",
+   "GameUrl": "https://lichess.org/game/gbCYvQ4M#25"
+  },
+  {
+   "PuzzleId": "3x5yT",
+   "FEN": "1k3qr1/pp3p2/4P3/1B1N1br1/7p/P3QP2/6P1/5KR1 b - - 0 31",
+   "Moves": "f5e6 e3f4 b8a8 d5c7",
+   "Rating": "1398",
+   "Themes": "crushing master middlegame short",
+   "GameUrl": "https://lichess.org/game/XAGvOCFN/black#62"
+  },
+  {
+   "PuzzleId": "2Iawg",
+   "FEN": "8/1p6/3P1k1p/1PPp2p1/6b1/6P1/3K1B2/8 b - - 0 38",
+   "Moves": "g4d7 c5c6 b7c6 b5b6 d7c8 d6d7",
+   "Rating": "1888",
+   "Themes": "advancedPawn bishopEndgame crushing endgame long",
+   "GameUrl": "https://lichess.org/game/zEVIQP7I/black#76"
+  },
+  {
+   "PuzzleId": "3jAbs",
+   "FEN": "5k2/4R3/3K1P2/2B4p/p1P1br2/8/1P2p3/8 w - - 6 50",
+   "Moves": "c5b4 f4f6 d6e5 f6b6",
+   "Rating": "2246",
+   "Themes": "crushing endgame short",
+   "GameUrl": "https://lichess.org/game/m5Od3eYQ#99"
+  },
+  {
+   "PuzzleId": "5vDFj",
+   "FEN": "8/8/8/1KRr4/P3k1p1/6P1/8/8 b - - 0 44",
+   "Moves": "d5c5 b5c5 e4f3 a4a5 f3g3 a5a6 g3f2 a6a7 g4g3 a7a8q",
+   "Rating": "630",
+   "Themes": "advancedPawn crushing endgame promotion quietMove veryLong",
+   "GameUrl": "https://lichess.org/game/rUps0kbv/black#88"
+  },
+  {
+   "PuzzleId": "3EEGw",
+   "FEN": "4r1k1/pp3p2/2p3pQ/2br4/8/1P4P1/PBP1N2P/6K1 w - - 2 28",
+   "Moves": "g1h1 d5d1 h1g2 e8e2 g2h3 c5d4 b2d4 d1d4",
+   "Rating": "1908",
+   "Themes": "advantage endgame master veryLong",
+   "GameUrl": "https://lichess.org/game/A2lNUFvx#55"
+  },
+  {
+   "PuzzleId": "4fvdR",
+   "FEN": "8/4kpp1/7p/3B3P/1rpP4/2K5/5PP1/8 b - - 2 35",
+   "Moves": "e7d6 c3b4 d6d5 b4c3",
+   "Rating": "2058",
+   "Themes": "crushing endgame short",
+   "GameUrl": "https://lichess.org/game/kR3gSXiw/black#70"
+  },
+  {
+   "PuzzleId": "13oDE",
+   "FEN": "2r5/p3pbkp/q2p2p1/1p4Pn/2rNP3/2N2P2/PPPQ4/1K1R3R w - - 2 23",
+   "Moves": "h1h5 c4c3 h5h7 g7h7",
+   "Rating": "1653",
+   "Themes": "advantage middlegame short",
+   "GameUrl": "https://lichess.org/game/RMIUByEa#45"
+  },
+  {
+   "PuzzleId": "1l89q",
+   "FEN": "8/6pk/1p5p/2r1RK2/6P1/7P/1P6/8 b - - 5 47",
+   "Moves": "g7g6 f5f6 c5e5 f6e5",
+   "Rating": "989",
+   "Themes": "crushing defensiveMove endgame rookEndgame short",
+   "GameUrl": "https://lichess.org/game/fyBhzGz2/black#94"
+  }
+ ],
+ "_meta": {
+  "tag": "skewer",
+  "rows": 600000,
+  "seed": 20261206,
+  "pool_theme": 8047,
+  "pool_control": 327767
+ }
+}
