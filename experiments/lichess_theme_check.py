@@ -162,7 +162,26 @@ def diag_discovered(before, after, me_white, move):
             "with_pawn": bool(discovered(b, a, me_white, pawns=True)),
             "any_target": bool(discovered(b, a, me_white, pawns=True, need_value=False))}
 
-DIAG = {"SKEWER": diag_skewer, "DISCOVERED_ATTACK": diag_discovered}
+def hanging(b, a, me_white, move, pawns=False, cheaper=False, king_rule=True):
+    """잡은 상대 기물이 보호받지 않음(잡은 뒤 상대가 그 칸을 공격하지 않음)."""
+    f, t = parse(move)
+    c, m = b.get(t), b[f]
+    if c is None or white(c) == me_white or c.lower() == "k": return False
+    if c.lower() == "p" and not pawns: return False
+    if cheaper and VALUE[c.lower()] > VALUE[m.lower()] and m.lower() != "k": return True
+    rec = attackers(a, t, not me_white)
+    if not rec: return True
+    return king_rule and len(rec) == 1 and a[rec[0]].lower() == "k" and bool(attackers(a, t, me_white))
+
+def diag_hanging(before, after, me_white, move):
+    b, a = placement(before), placement(after)
+    return {"py": hanging(b, a, me_white, move),
+            "capture": (b.get(parse(move)[1]) or "").lower(),
+            "cheaper": hanging(b, a, me_white, move, cheaper=True),
+            "with_pawn": hanging(b, a, me_white, move, pawns=True),
+            "no_king_rule": hanging(b, a, me_white, move, king_rule=False)}
+
+DIAG = {"SKEWER": diag_skewer, "DISCOVERED_ATTACK": diag_discovered, "HANGING_PIECE": diag_hanging}
 
 # ---------------------------------------------------------------- 채점
 
@@ -264,6 +283,25 @@ def lichess_discovered_events(p):
             if pf in between(f, t) and t != pt and f != pt: out.append(("capture", (k + 1) // 2))
     return out
 
+def lichess_hanging_event(p):
+    """cook.py hanging_piece의 조건(첫 수만, 마지막 득실 검사 제외) 중 어디서 걸리는지 문자열로."""
+    mv = p["Moves"].split()
+    fen = fen_after(p["FEN"], mv[:1]); sq = placement(fen)
+    f, t = parse(mv[1]); c = sq.get(t)
+    if not c: return "첫 수가 잡는 수 아님"
+    if c.lower() == "p": return "폰 잡기"
+    me_white = fen.split()[1] == "w"
+    defended = bool(attackers(sq, t, not me_white))
+    if not defended:  # ray defense: 내 장거리 공격자를 치우면 상대 보호가 보임
+        for s_ in attackers(sq, t, me_white):
+            if sq[s_].lower() in SLIDE:
+                bc = dict(sq); del bc[s_]
+                if attackers(bc, t, not me_white): defended = True
+    if defended: return "보호받음(두기 전 포지션, 킹 포함)"
+    of, ot = parse(mv[0]); g = placement(p["FEN"])
+    if ot == t and g.get(ot) and KV[g[ot].lower()] >= KV[c.lower()]: return "상대가 방금 같은 칸에서 잡은 것 되잡기"
+    return "Lichess 조건 통과"
+
 def misses(res_path, sample_path):
     global SF
     SF = subprocess.Popen([os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")],
@@ -281,7 +319,8 @@ def misses(res_path, sample_path):
             if (hit[0] if not want else not any(hit)): continue
             p = byid[r["PuzzleId"]]
             ev = lichess_skewer_events(p) if theme == "SKEWER" else \
-                lichess_discovered_events(p) if theme == "DISCOVERED_ATTACK" else ""
+                lichess_discovered_events(p) if theme == "DISCOVERED_ATTACK" else \
+                lichess_hanging_event(p) if theme == "HANGING_PIECE" else ""
             print(r["PuzzleId"], r["Rating"], p["Themes"], ev)
             for s, h in zip(r["steps"], hit):
                 print("   ", s["fen"], s["move"], s["themesFound"], s["verdict"],

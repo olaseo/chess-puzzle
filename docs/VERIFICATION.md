@@ -747,3 +747,36 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - 덤으로 발견(이번 변경과 무관한 기존 결과 축): 대조군 4dUNY(8/5p2/3kp1pp/pp3P2/3PK1P1/P7/1P5P/8 b, exf5)는 **엔진 최선수와 같은 수인데 WRONG**(BEST 목표).
   루트 분석 −3.78 vs 둔 뒤 재분석 −3.18 → 60cp 차이로 허용 50cp 초과. acceptedMoves에는 같은 수가 들어 있어 응답이 모순. 3회 같은 결과 → HANDOFF 질문
 - 화면(Playwright, experiments/theme_ui_check.cjs): 위 Stockfish 테스트 포지션, 연습 전술 "디스커버드 어택 (DISCOVERED_ATTACK)" → Ng3+ CORRECT·감지 DISCOVERED_ATTACK, Bxh5 ACCEPTED·"목표 전술(DISCOVERED_ATTACK)을 쓰지 않았습니다". 콘솔 오류 0. docs/screenshots/discovered-correct.png
+
+## 2026-12-08 — HANGING_PIECE 감지: Lichess 실제 퍼즐 (CC0)
+### 테스트
+- TacticDetectorTest +6: 보호 없는 나이트 잡기(4k3/8/8/3n4/8/8/8/3RK3 w, Rxd5) / 보호받음·폰·더 싼 기물로 보호받는 기물 잡기(exd5) 없음 /
+  비숍 뒤 퀸의 숨은 보호(4k3/8/8/3n4/8/1B6/q7/4K3 w, Bxd5) 없음 / 킹만 공격하는데 내 킹이 지키는 칸(8/8/8/8/8/3k4/3n4/3RK3 w, Rxd2) 감지, 백 킹이 멀면 없음 /
+  FORK와 동시(r3k3/2b5/8/3N4/8/8/8/4K3 w, Nxc7+) / 흑 차례
+- StockfishGradingTest +1 `takingHangingQueen` (4k3/8/8/7q/4N3/8/8/K2BR3 w, theme=HANGING_PIECE): Bxh5+ CORRECT, Ng3+ ACCEPTED
+- 기존 테스트 기대값 변경 없음. 전체 **108개 통과, 건너뜀 0** (3회)
+
+### Lichess hangingPiece 60 + 대조군 60 (theme=HANGING_PIECE)
+| 항목 | 결과 |
+|---|---|
+| 서버 감지 vs Python 독립 계산 | 273수(137+136) 모두 일치 |
+| hangingPiece 60: 첫 수 감지 | **60** (CORRECT 60) |
+| 대조군 60: 첫 수 감지 | **0** |
+| 대조군 60: 이후 수 감지 | 28 퍼즐(2번째 수 20, 3번째 7, 4번째 2) — 포크·핀·디스커버드 뒤 남겨진 기물을 "수확"하는 잡기(잡은 기물 퀸 10·룩 11·비숍 5·나이트 3). 정의상 맞는 감지이고 Lichess는 첫 수만 태그. 화면은 연습 전술을 첫 수에만 적용하므로 판정 영향 없음 |
+| 반복 | 2회 수별 차이 0 |
+| FORK·PIN 영향 | PIN 표본 282수: FORK·PIN만 남긴 themesFound·verdict가 기준선과 차이 0 (HANGING_PIECE 나온 수 55 — 대부분 풀이 뒤쪽 수확 잡기) |
+- 변형(Python): 더 싼 기물로 잡기 포함 → 대조군 첫 수 2·어느 수든 33 / 폰 포함 → 5·38 / 킹 예외 없음 → 0·27. 태그 그룹은 모든 변형에서 60/60
+- 해석: Lichess 정의(첫 수가 보호 없는 폰 아닌 기물을 잡음)와 규칙이 거의 같아 60/60·0/60은 "정의대로 구현됨"의 확인이지 독립적 정확도 근거는 아님
+- 화면(Playwright): 위 포지션, 연습 전술 "공짜 기물 (HANGING_PIECE)", 라벨 "(첫 수에서 감지해 판정에 반영)" → Bxh5+ CORRECT·감지 HANGING_PIECE, Ng3+ ACCEPTED. 콘솔 오류 0. docs/screenshots/hanging-correct.png
+
+## 2026-12-08 — 전술 감지 확장 마무리 (FORK·PIN·SKEWER·DISCOVERED_ATTACK·HANGING_PIECE 전부 지원)
+- 최종 jar로 SKEWER·DISCOVERED_ATTACK 표본 재측정: 각 전술의 verdict·감지가 처음 측정과 수별 차이 0 (총 3회씩 같은 값)
+- PIN 기준선(lichess_pin_check)은 SKEWER·DISCOVERED_ATTACK·HANGING_PIECE 추가 후 각각 재실행 → 22/60·6/60, FORK·PIN 감지·verdict 차이 0
+- backend **108개 통과, 건너뜀 0** (마지막 3회). e2e `recognize_flow.cjs` **17/17** (인식 서버 포함 직접 실행)
+- 요약 (Lichess 표본 60 + 대조군 60, seed 20261206, 첫 수 기준)
+| theme | 태그 그룹 첫 수 감지 | 어느 수든 | 대조군 첫 수 | 대조군 어느 수든 | 서버≠Python |
+|---|---|---|---|---|---|
+| PIN (기존) | 22 | 32 | 6 | 10 | 0 |
+| SKEWER | 36 | 59 | 3 | 5 | 0 |
+| DISCOVERED_ATTACK | 34 | 50 | 0 | 2 | 0 |
+| HANGING_PIECE | 60 | 60 | 0 | 28 (수확 잡기) | 0 |

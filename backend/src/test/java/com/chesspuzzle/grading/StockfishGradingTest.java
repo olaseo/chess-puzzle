@@ -104,6 +104,18 @@ class StockfishGradingTest {
     }
 
     @Test
+    void takingHangingQueen() {
+        // 위와 같은 포지션: Bxh5+는 보호 없는 퀸을 잡음, Ng3+는 잡지 않음 (둘 다 +9)
+        String fen = "4k3/8/8/7q/4N3/8/8/K2BR3 w - - 0 1";
+        GradeResponse take = service.grade(new GradeRequest(fen, "d1h5", Goal.WIN_MATERIAL, null, Theme.HANGING_PIECE));
+        assertThat(take.verdict()).as(take.feedback()).isEqualTo(Verdict.CORRECT);
+        assertThat(take.themesFound()).containsExactly(Theme.HANGING_PIECE);
+
+        GradeResponse disc = service.grade(new GradeRequest(fen, "e4g3", Goal.WIN_MATERIAL, null, Theme.HANGING_PIECE));
+        assertThat(disc.verdict()).as(disc.feedback()).isEqualTo(Verdict.ACCEPTED);
+    }
+
+    @Test
     void blackToMoveEvalIsWhitePerspective() {
         // 흑 차례 1수 메이트 (위 포지션의 색 반전)
         GradeResponse r = service.grade(new GradeRequest("rr4k1/8/8/8/8/8/6PP/7K b - - 0 1", "a8a1", null, null, null));

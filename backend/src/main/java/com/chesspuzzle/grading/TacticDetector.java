@@ -16,12 +16,12 @@ import java.util.Set;
 
 /**
  * 규칙 기반 전술 감지. 둔 수 직후의 포지션만 보고 판단한다 (상대 응수는 보지 않음).
- * 지원: FORK, PIN, SKEWER, DISCOVERED_ATTACK. 정의와 근거는 docs/DECISIONS.md.
+ * 지원: FORK, PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE. 정의와 근거는 docs/DECISIONS.md.
  */
 @Component
 public class TacticDetector {
     /** 현재 감지할 수 있는 전술. 여기 없는 theme은 채점에서 판정하지 않는다. */
-    public static final Set<Theme> SUPPORTED = EnumSet.of(Theme.FORK, Theme.PIN, Theme.SKEWER, Theme.DISCOVERED_ATTACK);
+    public static final Set<Theme> SUPPORTED = EnumSet.of(Theme.FORK, Theme.PIN, Theme.SKEWER, Theme.DISCOVERED_ATTACK, Theme.HANGING_PIECE);
 
     public List<Theme> detect(Board before, Move move) {
         Board after = before.apply(move);
@@ -31,6 +31,7 @@ public class TacticDetector {
         if (createsPin(before, after, me)) found.add(Theme.PIN);
         if (createsSkewer(before, after, me)) found.add(Theme.SKEWER);
         if (isDiscoveredAttack(before, after, me)) found.add(Theme.DISCOVERED_ATTACK);
+        if (capturesHangingPiece(before, after, move)) found.add(Theme.HANGING_PIECE);
         return found;
     }
 
@@ -155,6 +156,24 @@ public class TacticDetector {
             }
         }
         return false;
+    }
+
+    /**
+     * HANGING_PIECE: 보호받지 않는 상대 기물(폰·킹 제외)을 잡는다 (docs/DECISIONS.md).
+     * "보호받지 않음" = 잡은 뒤 그 칸을 상대가 공격하지 않음 (내 장거리 기물 뒤에 숨어 있던 보호도 잡은 뒤 포지션에서 보이므로 함께 셈).
+     * 상대 킹만 공격하는데 그 칸을 내 다른 기물이 지키면 킹은 되잡을 수 없으므로 보호 없음으로 본다.
+     * 실제로 공짜인지(되잡기 말고 다른 반격)는 결과 축(Stockfish 득실)이 본다.
+     */
+    boolean capturesHangingPiece(Board before, Board after, Move move) {
+        Piece captured = before.pieceAt(move.to());
+        Piece mover = before.pieceAt(move.from());
+        if (captured == null || captured.color() == mover.color()
+                || captured.type() == PieceType.PAWN || captured.type() == PieceType.KING) return false;
+        Color enemy = mover.color().opposite();
+        List<Integer> recapturers = after.attackers(move.to(), enemy);
+        if (recapturers.isEmpty()) return true;
+        boolean onlyKing = recapturers.size() == 1 && after.pieceAt(recapturers.get(0)).type() == PieceType.KING;
+        return onlyKing && after.isAttacked(move.to(), mover.color());
     }
 
     /** by 편이 target을 보호하는가 (except 칸의 기물은 빼고 — 스큐어 앞 기물은 비켜야 하므로). */

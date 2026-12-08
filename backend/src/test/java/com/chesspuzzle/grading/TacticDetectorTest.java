@@ -198,4 +198,55 @@ class TacticDetectorTest {
         Board b = Board.fromFen("3qk3/8/8/3n4/8/8/3B4/6K1 b - - 0 1");
         assertThat(detector.detect(b, Move.fromUci("d5c3"))).containsExactly(Theme.DISCOVERED_ATTACK);
     }
+
+    // ---------- HANGING_PIECE ----------
+
+    @Test
+    void capturesUndefendedPiece() {
+        Board b = Board.fromFen("4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("d1d5"))).containsExactly(Theme.HANGING_PIECE);
+    }
+
+    @Test
+    void defendedOrPawnIsNotHanging() {
+        // 폰 e6이 나이트 d5를 보호
+        Board defended = Board.fromFen("4k3/8/4p3/3n4/8/8/8/3RK3 w - - 0 1");
+        assertThat(detector.detect(defended, Move.fromUci("d1d5"))).isEmpty();
+        // 폰 잡기는 제외
+        Board pawn = Board.fromFen("4k3/8/8/3p4/8/8/8/3RK3 w - - 0 1");
+        assertThat(detector.detect(pawn, Move.fromUci("d1d5"))).isEmpty();
+        // 더 싼 기물로 잡아도(exd5) 되잡히면 공짜 기물 아님
+        Board cheaper = Board.fromFen("4k3/8/4p3/3n4/4P3/8/8/4K3 w - - 0 1");
+        assertThat(detector.detect(cheaper, Move.fromUci("e4d5"))).isEmpty();
+    }
+
+    @Test
+    void defenderHiddenBehindCapturerCounts() {
+        // 퀸 a2가 비숍 b3 뒤에서 d5를 보호 (잡으면 길이 열림)
+        Board b = Board.fromFen("4k3/8/8/3n4/8/1B6/q7/4K3 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("b3d5"))).isEmpty();
+    }
+
+    @Test
+    void kingCannotRecaptureDefendedSquare() {
+        // 흑 킹만 d2를 공격하지만 백 킹 e1이 d2를 지킴 → 되잡을 수 없음
+        Board guarded = Board.fromFen("8/8/8/8/8/3k4/3n4/3RK3 w - - 0 1");
+        assertThat(detector.detect(guarded, Move.fromUci("d1d2"))).containsExactly(Theme.HANGING_PIECE);
+        // 백 킹이 멀면 Kxd2로 되잡음
+        Board open = Board.fromFen("8/8/8/8/8/3k4/3n4/3R2K1 w - - 0 1");
+        assertThat(detector.detect(open, Move.fromUci("d1d2"))).isEmpty();
+    }
+
+    @Test
+    void hangingCaptureWithFork() {
+        // Nxc7+: 보호 없는 비숍을 잡으며 킹 e8·룩 a8 포크
+        Board b = Board.fromFen("r3k3/2b5/8/3N4/8/8/8/4K3 w - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("d5c7"))).containsExactlyInAnyOrder(Theme.FORK, Theme.HANGING_PIECE);
+    }
+
+    @Test
+    void blackCapturesHangingPieceToo() {
+        Board b = Board.fromFen("3rk3/8/8/8/8/8/3B4/6K1 b - - 0 1");
+        assertThat(detector.detect(b, Move.fromUci("d8d2"))).containsExactly(Theme.HANGING_PIECE);
+    }
 }
