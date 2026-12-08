@@ -842,3 +842,4 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 | DISCOVERED_ATTACK | **200/200** | 22 (CORRECT 22) | 0 | 161 · 24 · 15 | 15/15 |
 | HANGING_PIECE | **200/200** | 17 (CORRECT 17) | 1 | 144 · 14 · 42 | 42/42 |
 - 이후 수 WRONG **0**. 서버 응수가 Lichess와 갈라진 것 1개: 5DdGr(mateIn 3) — Lichess Kf7 대신 서버 Qf8(막기) → 엔진 수 exf8=Q# CORRECT
+- 2회차: 5개 theme 모두 1회차와 **수별 차이 0**(수·verdict·goal·mateIn·응수·감지 전술 비교, 1,000퍼즐)
