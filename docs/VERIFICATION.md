@@ -582,3 +582,11 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - 누적: 3수 이하 98.20% (플레이 수 기준 93.75%), **4수 이하 99.68% (플레이 98.60%)**, 5수 이하 99.92%
 - 레이팅 구간별 4수 이하 비율: ~1200 100.0%, 1200~1500 99.8%, 1500~1800 99.4%, 1800~2100 97.7%, 2100~ 87.2%
 - 재현: 위 파일을 받아 Themes에 `mate`가 있는 행의 `len(Moves)//2`별로 집계 (스크립트는 일회성이라 저장소에 넣지 않음, 이 절의 정의로 다시 만들 수 있음)
+
+## 2026-12-08 — 책 판 옆 ● → 흑 차례 인식
+
+### 시작 전 확인 (새 컨테이너, 환경 chess-puzzle)
+- `/usr/games/stockfish compiler` 1줄 = Stockfish 19
+- recognizer `pip install -r requirements-dev.txt` 후 `python3 -m pytest -q` **45개 통과**. backend `./gradlew test` **84개, 건너뜀 0, 실패 0** (첫 실행에 Maven 오류 없음)
+- 책 이미지 4장 tmp-images에서 recognizer/local/로 꺼냄 (커밋 안 함)
+- 기준선: eval_book 판 23 중 완전 일치 22, 빈칸/기물 1471/1471, 기물 417/418 (18.8초) / eval_perturb 15종 **직전 기록("속도 조건 재측정")과 모든 줄 같음** (5분 18초)
