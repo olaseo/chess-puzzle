@@ -26,7 +26,7 @@ def test_recognize_ok():
     assert b["flipped"] is True
     assert b["board"] == {"x": 104, "y": 104, "size": 560}
     assert b["uncertain"] == [] and b["warnings"] == []
-    assert b["turn"] is None  # 화면 캡쳐는 차례 표시를 읽지 않음 (책 판 옆 ●만 — app/turn.py)
+    assert b["turn"] is None  # 화면 캡쳐는 차례를 읽지 않음 (책 판 옆 ●만 — app/turn.py)
     assert "fen" not in b  # 캐슬링·앙파상은 사용자 입력 (CLAUDE.md)
 
 
@@ -51,7 +51,7 @@ def test_multiple_boards_in_reading_order():
 
 def test_book_marker_turn_in_response():
     from tests.test_turn import BASE, right_of_rank8
-    for img, expected in ((right_of_rank8(BASE), "b"), (BASE, None)):
+    for img, expected in ((right_of_rank8(BASE), "b"), (BASE, "w")):
         ok, png = cv2.imencode(".png", img)
         r = client.post("/recognize", files={"image": ("book.png", png.tobytes())}, data={"orientation": "white"})
         assert r.status_code == 200

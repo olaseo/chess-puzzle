@@ -7,10 +7,10 @@
    책·PDF 다이어그램(기물 그림이 cburnett와 안 맞고 판이 무채색)이면 칸은 app/book.py 방식으로 읽는다.
 3. 방향: 흰 기물이 화면 위쪽에 몰려 있으면 뒤집힌 판(흑 시점)으로 본다. 사용자가 지정할 수도 있음.
 
-4. 차례: 책 다이어그램 판 오른쪽 8랭크 옆의 ●(흑 차례 표시)만 읽는다 (app/turn.py). 없으면 비워 둔다.
+4. 차례: 책 다이어그램 판 오른쪽 8랭크 옆 ● = 흑, 확실히 없으면 백 (app/turn.py). 애매하거나 화면 캡쳐면 비워 둔다.
 
 알려진 한계: 템플릿에 없는 기물 디자인(예: 다른 사이트의 기본 기물)은 인식하지 못한다. 캐슬링·앙파상과
-● 없는 판의 차례는 이미지에서 알 수 없으므로 돌려주지 않는다 (사용자 입력, CLAUDE.md).
+화면 캡쳐의 차례는 이미지에서 알 수 없으므로 돌려주지 않는다 (사용자 입력, CLAUDE.md).
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class Result:
     board: tuple[int, int, int]  # x, y, size (원본 이미지 픽셀)
     uncertain: list[str] = field(default_factory=list)  # 판정이 애매한 칸 (예: "e4")
     warnings: list[str] = field(default_factory=list)
-    turn: str | None = None  # "b": 책 판 옆 ●(흑 차례)를 읽음. None: 표시 없음·애매함·책 아님 (app/turn.py)
+    turn: str | None = None  # 책 판: "b"(● 있음)·"w"(확실히 없음). None: 애매함·화면 캡쳐·뒤집힌 판 (app/turn.py)
 
 
 # ---------- 템플릿 ----------
@@ -483,8 +483,8 @@ def _read_board(img: np.ndarray, board: tuple[float, float, float], orientation:
                 empty = 0
         rows.append(fen_row + (str(empty) if empty else ""))
     placement = "/".join(rows)
-    # 차례 표시 ●는 책에서만 찾고(화면 캡쳐의 다른 표시를 오인하지 않게), 판이 뒤집혔으면 위쪽 옆이 백 진영이라 애매 → 안 찾음
-    side = "b" if is_book and not flipped and turn.find_marker(img, board, others) else None
+    # 차례(● = 흑, ● 없음 = 백)는 책에서만 읽고(화면 캡쳐의 다른 표시를 오인하지 않게), 판이 뒤집혔으면 위쪽 옆이 백 진영이라 애매 → 안 읽음
+    side = turn.read_turn(img, board, others)[0] if is_book and not flipped else None
     return Result(placement, flipped, (round(x), round(y), round(s)), uncertain, _warnings(placement), side)
 
 
