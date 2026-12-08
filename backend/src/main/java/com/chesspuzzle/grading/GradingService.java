@@ -148,7 +148,9 @@ public class GradingService {
                         || (materialGain(root, l.moves()) >= need && !isLosingMate(l.score()));
             }
             default -> {
-                ok = closeToBest(played, best);
+                // 엔진 최선수는 항상 결과 OK: 둔 뒤 재분석 평가가 루트 평가와 허용 범위 넘게 흔들려도
+                // 같은 수를 WRONG으로 하지 않는다 (docs/DECISIONS.md "BEST: 최선수면 결과 OK")
+                ok = playedIsBest || closeToBest(played, best);
                 full = ok;
                 lineOk = l -> closeToBest(l.score(), best);
             }

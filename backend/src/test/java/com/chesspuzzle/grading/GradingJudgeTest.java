@@ -125,4 +125,19 @@ class GradingJudgeTest {
         assertThat(GradingService.closeToBest(Score.mateIn(5), Score.mateIn(2))).isTrue();
         assertThat(GradingService.closeToBest(Score.mateIn(-2), Score.centipawns(-800))).isFalse();
     }
+
+    @Test
+    void bestGoalEngineBestMoveIsCorrectEvenIfReanalysisDrifts() {
+        // Lichess 4dUNY: 루트 최선 exf5 −3.78(흑 +3.78)인데 둔 뒤 재분석은 흑 +3.18 → 60cp 차이(허용 50cp 초과)
+        String fen = "8/5p2/3kp1pp/pp3P2/3PK1P1/P7/1P5P/8 b - - 0 36";
+        Analysis root = new Analysis(List.of(new PvLine(1, Score.centipawns(378), List.of("e6f5", "g4f5"))), "e6f5");
+        GradeResponse best = judge(fen, "e6f5", Goal.BEST, null, null, root,
+                analysis(Score.centipawns(-318), "g4f5"));
+        assertThat(best.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(best.acceptedMoves()).contains("e6f5");
+        // 최선수가 아닌 수는 기존 규칙(50cp 이내) 그대로
+        GradeResponse other = judge(fen, "d6e7", Goal.BEST, null, null, root,
+                analysis(Score.centipawns(-318), "g4f5"));
+        assertThat(other.verdict()).isEqualTo(Verdict.WRONG);
+    }
 }

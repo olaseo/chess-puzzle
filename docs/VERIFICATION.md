@@ -780,3 +780,11 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 | SKEWER | 36 | 59 | 3 | 5 | 0 |
 | DISCOVERED_ATTACK | 34 | 50 | 0 | 2 | 0 |
 | HANGING_PIECE | 60 | 60 | 0 | 28 (수확 잡기) | 0 |
+
+## 2026-12-08 — BEST: 엔진 최선수면 결과 OK (사용자 결정 반영)
+- 변경: GradingService BEST 결과 판정 `ok = playedIsBest || closeToBest(...)`. 허용 범위(50cp)·노드 한도·시간 그대로
+- GradingJudgeTest +1 (4dUNY 포지션, 루트 +3.78 / 둔 뒤 +3.18: 최선수 exf5 CORRECT, 최선수 아닌 Ke7은 WRONG 그대로). 전체 **109개 통과, 건너뜀 0** (3회)
+- 실제 서버 4dUNY exf5: WRONG → **CORRECT** (3회 같음, acceptedMoves와 모순 해소)
+- Lichess 표본 4개(pin·skewer·discoveredAttack·hangingPiece, 내 수 1,077개) 재채점: 판정이 바뀐 수 **3개뿐**, 모두 BEST 목표에서 엔진 최선수가 WRONG이던 수
+  (4dUNY exf5, 1vALd 이후 수 d4e5, 3CmMK 이후 수 Qe7 → theme 미사용이라 ACCEPTED). 그 밖의 verdict·themesFound 차이 0, 남은 WRONG 0. 감지 숫자는 위 표와 같음
+- e2e 17/17

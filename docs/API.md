@@ -43,7 +43,7 @@
 |---|---|---|
 | MATE | 둔 뒤 mateIn 이내 메이트 유지 | 결과 OK면 메이트 방법 무관 |
 | WIN_MATERIAL | 득실 ≥ max(2, 최선 득실 − 3), 또는 메이트 | 최선수이거나 득실 ≥ 최선 − 1 |
-| BEST | 최선과 50cp 이내 (최선이 메이트면 메이트 유지) | 결과 OK |
+| BEST | 엔진 최선수, 또는 최선과 50cp 이내 (최선이 메이트면 메이트 유지) | 결과 OK |
 - theme 지정 + 감지 지원(FORK, PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE — 현재 정의된 theme 전부) + 미사용 → CORRECT 대신 ACCEPTED. theme은 결과 축 WRONG을 바꾸지 않음.
 - theme 감지 기준 (둔 수 직후 포지션만 봄):
   - FORK: 움직인 기물이 상대의 가치 있는 목표(킹 / 더 비싼 기물 / 보호 없는 기물, 폰 제외) 2개 이상 공격
