@@ -2,13 +2,12 @@
 
 ## 사용자 판단 필요
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
-2. PR #9 검토·병합
 
 ## 현재 상태
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + **메이트 1~4수**, 정답 수순 끝까지)
 - **CI**: .github/workflows/ci.yml — push(main, claude/**)·PR·수동마다 backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
 - backend **136개**(건너뜀 0, 3회), recognizer **88**, e2e **23/23**(2회). Stockfish 19
-- 작업 브랜치 claude/relaxed-dirac-wlg793 (awesome-thompson c665b94 위). PR #9 열림, main 미병합
+- **main 병합 완료** (PR olaseo/chess-puzzle#9, 2026-12-09, merge commit 8168dd7). main CI 첫 실행 4 job 초록(backend 136·recognizer 88·e2e 23/23 직접·compose)
 
 ## 이번 세션 후반 (2026-12-09, 사용자: "7~9 빼고 마음대로 — 확인 불가")
 - 메이트 연습 칸당 15 → **25**(mate.json 400, 흐름 2회 400/400·차이 0), 메이트 결과 패널 "감지된 전술" 숨김, CI docker job 모든 push 유지(근거 DECISIONS "후속 결정")
@@ -16,7 +15,7 @@
 - **작은 책 판 안내**: 인식 응답 `notices`(풀이 안 막음), 책 판 칸 < 14px. eval_cellsize.py(판 310) 근거. recognizer 88, e2e 23/23
 - **WIN_MATERIAL 평가 붕괴 검사 적용**(사용자 결정): "둔 뒤 평가 ≥ 최선 − 150cp"(최선수·메이트 평가 제외). 리소스 6개 바이트 동일, 흐름 1000/1000·400/400,
   다른 인정 수 139 → 0. e2e 4IENT cxd3 단계는 WRONG으로 교체 (VERIFICATION "WIN_MATERIAL 평가 붕괴 검사 적용")
-- PR [olaseo/chess-puzzle#9](https://github.com/olaseo/chess-puzzle/pull/9) 생성 — **병합 안 함**(검토 후 병합 필요)
+- PR [olaseo/chess-puzzle#9](https://github.com/olaseo/chess-puzzle/pull/9) → 사용자 지시로 main 병합(8168dd7)
 
 ## 이번 세션에서 한 일 (2026-12-09)
 - **A. CI**: 설계 DECISIONS "CI (GitHub Actions)". Stockfish 설치 composite action(Dockerfile과 같은 절차, sha256), 건너뜀 검사(.github/scripts/check_junit.py),
@@ -32,7 +31,7 @@
 - README는 저장소에 없어 CI 설명은 CLAUDE.md 명령에만 넣음
 
 ## 바로 다음 할 일
-1. PR #9 병합 후 main CI 확인
+1. (끝남) PR #9 병합·main CI 초록
 2. 남은 일은 모두 자료가 필요함(아래 "남은 할 일")
 3. (검증 보강, 선택) 메이트 아닌 연습에서 Lichess와 다른 "좋은" 수로 이어 가는 경로 — 판정 수정 뒤 MultiPV 후보에는 그런 수가 없어 run-alt가 측정 대상 0. 화면 동작은 서버 응수 경로 그대로
 
