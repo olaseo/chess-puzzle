@@ -788,3 +788,89 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - Lichess 표본 4개(pin·skewer·discoveredAttack·hangingPiece, 내 수 1,077개) 재채점: 판정이 바뀐 수 **3개뿐**, 모두 BEST 목표에서 엔진 최선수가 WRONG이던 수
   (4dUNY exf5, 1vALd 이후 수 d4e5, 3CmMK 이후 수 Qe7 → theme 미사용이라 ACCEPTED). 그 밖의 verdict·themesFound 차이 0, 남은 WRONG 0. 감지 숫자는 위 표와 같음
 - e2e 17/17
+
+## 2026-12-08 — 퍼즐 DB 테마 연습 (Lichess 퍼즐 DB, CC0)
+### 시작 전 확인 (새 컨테이너, 환경 chess-puzzle, 브랜치 claude/awesome-thompson-cu24oz = pensive-euler 97c0f53 위)
+- `/usr/games/stockfish compiler` → Stockfish 19. backend `./gradlew test` **109개 통과, 건너뜀 0**. e2e `recognize_flow.cjs` **17/17** (인식 서버 포함)
+- Lichess DB 다시 받음(2026-12-08 판, database.lichess.org). `lichess_theme_check.py extract <db> pin` 결과가 experiments/data/lichess_pin_sample.json과 **같음**(theme 60·대조군 60 행 전부 일치) → 같은 DB 앞부분
+
+### ② 목표(goal) 방식 비교 + theme별 첫 수 통과율 (experiments/build_theme_puzzles.py probe, theme마다 레이팅 4구간 × 25 = 100)
+- 후보: DB 앞 60만 행, Popularity ≥ 80, NbPlays ≥ 300, equality 제외(22), mateIn5 이상 제외(137). 구간 <1200 / 1200–1599 / 1600–1999 / ≥2000별 후보 수:
+  FORK 17708/13240/9207/5338, PIN 3905/7173/5997/4963, SKEWER 3383/2205/1525/932, DISCOVERED_ATTACK 5479/5919/4481/2949, HANGING_PIECE 4618/3105/2604/1812
+- 채점: 루트 = Lichess FEN + Moves[0], 수 = Moves[1], theme = 그 전술. mate 태그는 MATE + mateIn(내 수 개수), 그 밖은 goal 생략(auto)과 WIN_MATERIAL(win) 두 번
+| theme | 첫 수 CORRECT | 구간별 (<1200/…/≥2000, 각 25) | 메이트 태그 | 메이트 아님 | ACCEPTED(theme 미감지) | WRONG | 메이트 아님 중 BEST로 채점(엔진 득실 < 2) | auto≠win 판정 | auto가 MATE로 추정 |
+|---|---|---|---|---|---|---|---|---|---|
+| FORK | **64**/100 | 25/13/13/13 | 5/5 | 59/95 | 36 | 0 | 14 | 0 | 0 |
+| PIN | **46**/100 | 14/11/13/8 | 4/19 | 42/81 | 53 | 1 | 10 | 0 | 0 |
+| SKEWER | **53**/100 | 21/17/9/6 | 0/0 | 53/100 | 47 | 0 | 11 | 0 | 1 |
+| DISCOVERED_ATTACK | **57**/100 | 18/19/12/8 | 6/10 | 51/90 | 43 | 0 | 13 | 0 | 0 |
+| HANGING_PIECE | **100**/100 | 25/25/25/25 | 20/20 | 80/80 | 0 | 0 | 5 | 0 | 0 |
+- 탈락(CORRECT 아님) 이유는 거의 전부 **첫 수에 그 전술이 감지되지 않음**(ACCEPTED "목표 전술을 쓰지 않았습니다"). 득실 부족 ACCEPTED 0
+- WRONG 1: PIN 3ymvi(레이팅 2469, veryLong) — 노드 50만에서 엔진이 Lichess 수를 −1.43, 최선 Ng4를 0.00으로 봄(깊은 퍼즐). 고르기에서 빠짐
+- FORK 첫 수 감지(이번 처음 측정): <1200 구간 25/25, 그 위 13/25씩 — 높은 레이팅일수록 포크가 두 번째 이후 수(준비 수 뒤)에 나옴
+- **goal 생략 vs WIN_MATERIAL: 판정이 다른 퍼즐 0/446**. 다른 점은 적용 goal 1건 — SKEWER 5jqpV에서 생략 시 엔진이 **MATE, mateIn 13**으로 추정
+  (최선이 13수 메이트) → 화면 흐름상 퍼즐이 끝나지 않고 13수 메이트를 끝까지 둬야 함(보장 범위 4수 밖). WIN_MATERIAL이면 메이트도 결과 OK라 같은 CORRECT로 첫 수에 끝남 → **WIN_MATERIAL 채택**(DECISIONS)
+
+### ③ 리소스 생성 (experiments/build_theme_puzzles.py build, theme 하나씩)
+| theme | 채점한 후보 | 통과(넣음) | 구간별 통과/채점 (<1200 · 1200–1599 · 1600–1999 · ≥2000) | 메이트 태그 통과/채점 | 메이트 아님 | WRONG | 넣은 메이트 퍼즐 mateIn 분포 | 넣은 것 중 BEST로 채점(득실 < 2) |
+|---|---|---|---|---|---|---|---|---|
+| FORK | 349 | 200 (57%) | 50/52 · 50/80 · 50/97 · 50/120 | 18/22 | 182/327 | 0 | 18 {2: 14, 3: 2, 4: 2} | 18 |
+| PIN | 574 | 200 (35%) | 50/91 · 50/131 · 50/163 · 50/189 | 20/86 | 180/488 | 1 | 20 {1: 8, 2: 8, 3: 3, 4: 1} | 12 |
+| SKEWER | 548 | 200 (36%) | 50/58 · 50/89 · 50/161 · 50/240 | 0/0 | 200/548 | 0 | 0 | 13 |
+| DISCOVERED_ATTACK | 403 | 200 (50%) | 50/68 · 50/80 · 50/109 · 50/146 | 15/35 | 185/368 | 0 | 15 {1: 1, 2: 8, 3: 4, 4: 2} | 24 |
+| HANGING_PIECE | 200 | 200 (100%) | 50/50 · 50/50 · 50/50 · 50/50 | 42/42 | 158/158 | 0 | 42 {1: 28, 2: 11, 3: 3} | 14 |
+- 탈락 이유는 WRONG 1(PIN, ② 3ymvi와 같은 유형) 말고 전부 "첫 수에 그 전술 미감지"(ACCEPTED). 레이팅이 높을수록 통과율이 낮음(전술이 준비 수 뒤에 나옴)
+- 크기: fork 53,226 · pin 53,833 · skewer 53,006 · discovered_attack 57,103 · hanging_piece 54,632 = **271,800 bytes**(상한 1MB의 26%). PuzzleResourcesTest가 개수·구간·형식·1MB 상한 검사
+- 재현: HANGING_PIECE·FORK를 다시 생성 → 파일 **바이트 동일**(cmp). FORK 채점 로그 349개 중 1개(30ygy)만 둔 뒤 평가값이 −4.54/−4.72로 달랐고 판정·감지는 같음
+  (노드 한도 전에 1초 상한에 닿은 것으로 추정 — 확인 안 함)
+
+### ④ API·화면·e2e
+- backend **121개 통과, 건너뜀 0**(기존 109 + PuzzleLibraryTest 5·PuzzleResourcesTest 2·PuzzleControllerTest 5)
+- 실제 서버 curl: random(theme·범위)·{id} 200, theme 없음/MATE/소문자 fork/minRating=x/min>max → 400 BAD_REQUEST(어느 값이 문제인지 문장), 범위 밖·없는 id → 404 PUZZLE_NOT_FOUND
+- e2e `recognize_flow.cjs` **21/21**(기존 17 + 테마 연습 4): 고정 퍼즐 4IENT(FORK, 862) — 상대 첫 수 Nxd3 자동·편집 폼 숨김 → Lichess 정답 Ne7+ CORRECT·정답 수순·링크 →
+  다시 풀기 cxd3 ACCEPTED("목표 전술(FORK)을 쓰지 않았습니다") → 정답 보기 → 판 수정으로(연습 전 FEN 그대로) → 실제 무작위 PIN 2000~. 콘솔 오류 0.
+  스크린샷 docs/screenshots/practice-1-start.png, practice-2-correct.png
+- 덤: e2e 도우미 `pieceAt`은 `g[data-square]` 첫 요소를 읽어 이동 테두리 표시(marker)가 있는 칸에서는 null을 줌 → 새 단계는 `g[data-piece]`로 읽음(기존 단계는 그대로)
+
+### ⑤ 화면 흐름 그대로 끝까지 풀기 (experiments/theme_puzzle_flow.py, 넣은 1,000개 전부)
+- API `/{id}`로 받아 상대 첫 수 → Lichess 정답 첫 수 채점(goal·mateIn·theme) → 서버 응수가 Lichess와 같으면 Lichess 다음 수, 갈라지면 로컬 Stockfish(노드 50만) 수로 이어 둠
+| theme | 첫 수 CORRECT | 이후 수 (verdict) | 엔진으로 이어 둔 수 | 끝 | 메이트 퍼즐 체크메이트까지 |
+|---|---|---|---|---|---|
+| FORK | **200/200** | 24 (CORRECT 24) | 0 | WIN_MATERIAL 첫 수 164 · BEST 첫 수 18 · 체크메이트 18 | 18/18 |
+| PIN | **200/200** | 17 (CORRECT 17) | 0 | 168 · 12 · 20 | 20/20 |
+| SKEWER | **200/200** | 0 | 0 | 187 · 13 · 0 | — |
+| DISCOVERED_ATTACK | **200/200** | 22 (CORRECT 22) | 0 | 161 · 24 · 15 | 15/15 |
+| HANGING_PIECE | **200/200** | 17 (CORRECT 17) | 1 | 144 · 14 · 42 | 42/42 |
+- 이후 수 WRONG **0**. 서버 응수가 Lichess와 갈라진 것 1개: 5DdGr(mateIn 3) — Lichess Kf7 대신 서버 Qf8(막기) → 엔진 수 exf8=Q# CORRECT
+- 2회차: 5개 theme 모두 1회차와 **수별 차이 0**(수·verdict·goal·mateIn·응수·감지 전술 비교, 1,000퍼즐)
+
+### ⑥ 걸러진 퍼즐 유형 (experiments/build_theme_puzzles.py rejects, theme마다 탈락 퍼즐 40개 seed 고정, Lichess 수순의 내 수마다 theme으로 채점)
+| theme | 탈락 | 표본 40개: 그 전술이 처음 감지된 내 수 | 첫 수에 대신 감지된 전술 |
+|---|---|---|---|
+| FORK | 149 | 2번째 30 · 3번째 6 · 4번째 3 · 7번째 1 · 끝까지 없음 0 | PIN 9, HANGING_PIECE 3, DISCOVERED_ATTACK 2 |
+| PIN | 374 | 2번째 14 · 3번째 1 · 4번째 1 · **없음 24** | FORK 6, SKEWER 3, DISCOVERED_ATTACK 1 |
+| SKEWER | 348 | 2번째 22 · 3번째 10 · 4번째 2 · 5번째 2 · 없음 4 | FORK 4, PIN 2, HANGING_PIECE 2, DISCOVERED_ATTACK 1 |
+| DISCOVERED_ATTACK | 203 | 2번째 13 · 3번째 6 · 4번째 1 · 5번째 1 · **없음 19** | PIN 8, FORK 4 |
+- 직접 본 예(끝까지 감지 없음): PIN 4QTJe(Bc4 — Qb3가 이미 걸던 퀸 f7→킹 g8 핀을 비숍이 이어받음: **이미 있던 핀 이용**), PIN 11HiX(Ne5 — Bb5가 이미 묶은 Nd7을 공격: 이미 있던 핀 이용),
+  SKEWER 5v5Op(Bf3 — 비숍 g4 뒤가 **폰** h5, 앞뒤 비숍 대 비숍), DISCOVERED_ATTACK 27nnF(Nd7+로 열린 룩 e1의 목표가 **보호받는 같은 값 룩** e8 → 가치 있는 목표 아님, 디플렉션으로 이김)
+- 해석: 탈락의 대부분은 전술이 **준비 수(희생·체크·교환) 뒤**에 나오는 퍼즐(FORK 40/40, SKEWER 36/40). PIN·DISCOVERED_ATTACK은 절반가량이 **우리 정의 밖**(이미 있는 핀 이용, 폰·보호받는 같은 값 목표) — 지난 세션 정의 결정과 같은 경계
+- 결과: 넣은 퍼즐은 "첫 수에 전술이 바로 보이는" 쪽으로 치우침 — 특히 고레이팅 구간(통과율 21~42%). 짧은 퍼즐 비율(FORK 통과 short 128/200 vs 탈락 short 1/149)
+
+## 2026-12-08 — 테마 연습: 정답 수순 끝까지 (사용자 결정 반영, DECISIONS 같은 날)
+### 테스트
+- backend **125개**(기존 121 + movesLeft 4: 이어감·1/생략이면 끝·WRONG이면 끝·범위 밖 400), 실패 0·건너뜀 0, 3회
+- e2e **21/21** 2회 (연습 단계: 4IENT Ne7+ CORRECT → Lichess 응수 Kf8 자동 → Nxc8 CORRECT → 퍼즐 완료, alt cxd3 ACCEPTED → "남은 내 수 1"로 이어감). 스크린샷 docs/screenshots/practice-*.png 갱신
+### 넣은 1,000개를 새 흐름으로 끝까지 (experiments/theme_puzzle_flow.py run, theme 하나씩, 2회)
+- 흐름: MATE 아닌 퍼즐은 movesLeft = 정답 수순의 내 수 개수(이후 1씩), goal 매 수 퍼즐 goal. 응수는 Lichess 수순 위면 Lichess 응수
+
+| theme | 퍼즐(메이트) | 첫 수 CORRECT | 이후 수 (전부 Lichess 수) | 적용 goal (이후 수) | 끝 | 모든 수 CORRECT로 끝까지 | 2회 차이 |
+|---|---|---|---|---|---|---|---|
+| FORK | 200 (18) | 200 | 296 CORRECT | WIN_MATERIAL 231 · BEST 41 · MATE 24 | 수순 끝 182 · 체크메이트 18 | 200/200 | 0 |
+| PIN | 200 (20) | 200 | 277 CORRECT | WIN_MATERIAL 242 · BEST 18 · MATE 17 | 수순 끝 180 · 체크메이트 20 | 200/200 | 1 (0XP2X: 서버 응수 d4h4/d4f4만 다름, 둔 응수는 Lichess라 판정 같음) |
+| SKEWER | 200 (0) | 200 | 288 CORRECT | WIN_MATERIAL 246 · BEST 42 | 수순 끝 200 | 200/200 | 0 |
+| DISCOVERED_ATTACK | 200 (15) | 200 | 267 CORRECT | WIN_MATERIAL 221 · BEST 24 · MATE 22 | 수순 끝 185 · 체크메이트 15 | 200/200 | 0 |
+| HANGING_PIECE | 200 (42) | 200 | 254 CORRECT | WIN_MATERIAL 125 · BEST 112 · MATE 17 | 수순 끝 158 · 체크메이트 42 | 200/200 | 0 |
+
+- 합계: **1000/1000 모든 수 CORRECT로 끝까지**, 이후 수 1,382개 WRONG·ACCEPTED 0, 엔진으로 이어 둔 수 0
+- 서버 응수 ≠ Lichess 응수: 263/1,382 (19%, FORK 49 · PIN 58 · SKEWER 69 · DA 38 · HP 49) → 화면이 Lichess 응수를 우선하지 않으면 5번에 1번꼴로 Lichess 수순에서 벗어남
+- 측정 JSON은 저장소 밖(/home/user/lichess/full_*.json, r2/)

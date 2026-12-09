@@ -174,7 +174,9 @@ public class GradingService {
         }
         if (ok) accepted.add(move);
 
-        boolean continues = goal == Goal.MATE && ok && !checkmate;
+        // 이어 두기: MATE는 메이트 완료 전까지, 그 밖은 요청한 남은 수(movesLeft)가 있을 때만 (docs/DECISIONS.md "정답 수순 끝까지")
+        boolean moreMoves = goal == Goal.MATE || (req.movesLeft() != null && req.movesLeft() >= 2);
+        boolean continues = moreMoves && ok && !checkmate && !stalemate;
         String reply = continues ? afterAnalysis.bestMove() : null;
 
         String feedback = feedback(verdict, goal, move, bestLine.firstMove(), checkmate, played, theme,

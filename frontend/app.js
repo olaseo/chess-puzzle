@@ -2,6 +2,8 @@
 //  - 편집 모드: 이미지 업로드(POST /api/recognize) 또는 FEN → 판에서 기물 수정·뒤집기 → 차례·캐슬링·앙파상 입력
 //  - 풀이 모드: 판에서 수를 둠 → POST /api/grade 결과 표시
 // 여러 수 퍼즐: 응답의 opponentReply를 판에 두고, 응수 반영 FEN + mateIn-1로 다음 수를 채점 (puzzleFinished까지)
+// 테마 연습: GET /api/puzzles/random으로 Lichess 퍼즐을 받아 상대 첫 수를 자동으로 둔 뒤 같은 풀이 흐름으로 채점.
+//   연습 중에는 편집 폼을 숨기고 건드리지 않는다 ("판 수정으로" → 연습 전 편집 상태)
 import {Chessboard, COLOR, INPUT_EVENT_TYPE, POINTER_EVENTS} from "./vendor/cm-chessboard/src/Chessboard.js"
 import {Markers, MARKER_TYPE} from "./vendor/cm-chessboard/src/extensions/markers/Markers.js"
 import {PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE} from "./vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js"
@@ -14,6 +16,9 @@ const RECOGNIZE_URL = "api/recognize"   // Spring이 인식 서버로 중계 (do
 const RECOGNIZE_TIMEOUT_MS = 60000      // 판 여러 개인 큰 페이지는 수 초
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const EMPTY_PLACEMENT = "8/8/8/8/8/8/8/8"
+const PUZZLES_URL = "api/puzzles/random"   // 테마 연습 (docs/API.md)
+const OPPONENT_MOVE_DELAY_MS = 600          // 연습 퍼즐: 판을 보여 준 뒤 상대 첫 수를 두기까지
+const RECENT_LIMIT = 30                     // 최근 받은 퍼즐 id — 다음 요청의 exclude (반복 줄이기)
 // 인식이 애매한 칸 표시 (markers.svg의 그림 조각 + style.css의 색)
 const UNCERTAIN = {class: "marker-uncertain", slice: "markerSquare"}
 const UNCERTAIN_FRAME = {class: "marker-uncertain-frame", slice: "markerFrame"}
@@ -30,6 +35,11 @@ const els = {
     cropBox: $("cropBox"), cropView: $("cropView"), palette: $("palette"),
     flipBoard: $("flipBoard"), clearBoard: $("clearBoard"), resetRecog: $("resetRecog"),
     orientationLabel: $("orientationLabel"), backToEdit: $("backToEdit"), turnAuto: $("turnAuto"),
+    practiceTheme: $("practiceTheme"), practiceLevel: $("practiceLevel"), practiceNew: $("practiceNew"),
+    practiceRetry: $("practiceRetry"), practiceReveal: $("practiceReveal"), practiceExit: $("practiceExit"),
+    practiceStatus: $("practiceStatus"), practiceDetails: $("practiceDetails"), practiceSolution: $("practiceSolution"),
+    practiceSolutionMoves: $("practiceSolutionMoves"), practicePuzzleLink: $("practicePuzzleLink"),
+    practiceGameLink: $("practiceGameLink"),
 }
 
 const board = new Chessboard($("board"), {
@@ -39,7 +49,7 @@ const board = new Chessboard($("board"), {
 })
 
 // 퍼즐 상태: 적용된 시작 포지션과 그 위의 chess.js 인스턴스
-let puzzle = null        // {fen, goal, mateIn, theme} — 사용자가 적용한 시작 조건 ("다시 풀기"는 여기로)
+let puzzle = null        // {fen, goal, mateIn, theme, lichess} — 시작 조건 ("다시 풀기"는 여기로). lichess: 연습 퍼즐 API 응답(아니면 없음)
 let game = null          // Chess — 현재 판 (내 수 + 상대 응수까지 반영)
 let step = null          // 다음 채점 요청에 쓸 {goal, mateIn, theme}
 let history = []         // 수순: [{number, color, san, uci, verdict|null(채점 중), reply: {san, uci}|null}]
@@ -154,21 +164,43 @@ function showSetupError(msg) {
 }
 
 async function startPuzzle() {
-    requestSeq++
+    const seq = ++requestSeq
     setMode("solve")
     game = new Chess(puzzle.fen)
-    step = {goal: puzzle.goal, mateIn: puzzle.mateIn, theme: puzzle.theme}
+    // 연습 퍼즐(MATE 아님): 정답 수순의 내 수 개수만큼 둔다 — 서버에 남은 수(movesLeft)를 알려 응수를 받음
+    const movesLeft = puzzle.lichess && puzzle.goal !== "MATE" ? (puzzle.lichess.solution.length + 1) / 2 : null
+    step = {goal: puzzle.goal, mateIn: puzzle.mateIn, theme: puzzle.theme, movesLeft}
     history = []
     renderMoveList()
     els.result.hidden = true
     els.retry.disabled = false
     board.disableMoveInput()
     board.removeMarkers()
+    els.practiceSolution.hidden = true
+    els.practiceReveal.disabled = false
     const color = game.turn() === "w" ? COLOR.white : COLOR.black
     await board.setOrientation(color)
+    const side = color === COLOR.white ? "백" : "흑"
+    if (puzzle.lichess) {
+        // Lichess 퍼즐: FEN은 상대 첫 수 전 → 그 판을 보인 뒤 상대 첫 수를 두고 시작 (puzzle.fen은 둔 뒤)
+        const first = puzzle.lichess.opponentFirstMove
+        await board.setPosition(puzzle.lichess.fen, false)
+        setStatus("상대가 수를 둡니다…", "busy")
+        await new Promise(res => setTimeout(res, OPPONENT_MOVE_DELAY_MS))
+        if (seq !== requestSeq) return
+        await board.setPosition(puzzle.fen, true)
+        if (seq !== requestSeq) return
+        board.addMarker(MARKER_TYPE.frame, first.slice(0, 2))
+        board.addMarker(MARKER_TYPE.frame, first.slice(2, 4))
+        board.enableMoveInput(onMoveInput, color)
+        const goal = puzzle.goal === "MATE" ? `${puzzle.mateIn}수 메이트` : GOAL_TEXT[puzzle.goal]
+        setStatus(`상대 수: ${toSan(puzzle.lichess.fen, first)}. ${side} 차례 — 목표: ${goal}, 연습 전술: ${THEME_TEXT[puzzle.theme]}. 한 수를 두세요${movesLeft > 1 ? ` (남은 내 수 ${movesLeft})` : ""}.`)
+        return
+    }
     await board.setPosition(puzzle.fen, false)
+    if (seq !== requestSeq) return
     board.enableMoveInput(onMoveInput, color)
-    setStatus(`${color === COLOR.white ? "백" : "흑"} 차례입니다. 한 수를 두세요.`)
+    setStatus(`${side} 차례입니다. 한 수를 두세요.`)
 }
 
 function setStatus(text, kind = "") {
@@ -237,6 +269,7 @@ async function grade(rootFen, entry) {
     if (step.goal) body.goal = step.goal
     if (step.mateIn) body.mateIn = step.mateIn
     if (step.theme) body.theme = step.theme
+    if (step.movesLeft) body.movesLeft = step.movesLeft
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
@@ -264,19 +297,29 @@ async function grade(rootFen, entry) {
     }
     entry.verdict = data.verdict
     renderMoveList()
-    renderResult(rootFen, entry, data)
-    await continueOrFinish(seq, data)
+    const reply = chooseReply(data)
+    renderResult(rootFen, entry, data, reply)
+    await continueOrFinish(seq, data, reply)
 }
 
 // ---------- 여러 수 진행 ----------
-// 응수가 있으면 판에 두고 다음 수를 받는다. WRONG·메이트 완료·MATE 외 목표면 서버가 puzzleFinished=true.
-async function continueOrFinish(seq, r) {
-    if (r.puzzleFinished || !r.opponentReply) {
+// 응수가 있으면 판에 두고 다음 수를 받는다. WRONG·체크메이트, MATE 외 목표는 남은 수(movesLeft)가 없거나 1이면 서버가 puzzleFinished=true.
+// 상대 응수 고르기: 연습 퍼즐에서 지금까지 Lichess 수순대로 뒀으면 Lichess 다음 응수, 벗어났으면 서버 응수 (DECISIONS "정답 수순 끝까지")
+function chooseReply(r) {
+    if (r.puzzleFinished || !r.opponentReply) return null
+    if (!puzzle.lichess) return r.opponentReply
+    const sol = puzzle.lichess.solution
+    const onLine = history.every((h, i) => h.uci === sol[2 * i] && (i === history.length - 1 || h.reply?.uci === sol[2 * i + 1]))
+    const next = sol[2 * history.length - 1]
+    return onLine && next ? next : r.opponentReply
+}
+
+async function continueOrFinish(seq, r, uci) {
+    if (!uci) {
         finishPuzzle(r)
         return
     }
     const entry = history[history.length - 1]
-    const uci = r.opponentReply
     let reply
     try {
         reply = game.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]})
@@ -290,7 +333,10 @@ async function continueOrFinish(seq, r) {
     entry.reply = {san: reply.san, uci}
     // 다음 요청: 서버가 실제 적용한 목표/제한 수 기준 (자동 추정이었어도 같은 목표로 이어 감).
     // 연습 전술(theme)은 첫 수에만 적용한다 — 마무리 수까지 같은 전술일 필요는 없음.
-    step = {goal: r.goal, mateIn: r.mateIn ? r.mateIn - 1 : null, theme: null}
+    // 연습 퍼즐(MATE 아님)은 퍼즐 목표 그대로 + 남은 수 하나 줄임 (서버가 BEST로 바꿔 채점했어도 다음 수는 다시 퍼즐 목표로)
+    step = step.movesLeft
+        ? {goal: puzzle.goal, mateIn: null, theme: null, movesLeft: step.movesLeft - 1}
+        : {goal: r.goal, mateIn: r.mateIn ? r.mateIn - 1 : null, theme: null, movesLeft: null}
     setStatus(`상대가 ${reply.san}로 응수합니다…`, "busy")
 
     await new Promise(res => setTimeout(res, REPLY_DELAY_MS))
@@ -302,7 +348,7 @@ async function continueOrFinish(seq, r) {
     board.addMarker(MARKER_TYPE.frame, reply.from)
     board.addMarker(MARKER_TYPE.frame, reply.to)
     board.enableMoveInput(onMoveInput, game.turn() === "w" ? COLOR.white : COLOR.black)
-    const left = step.mateIn ? ` (${step.mateIn}수 이내 메이트)` : ""
+    const left = step.mateIn ? ` (${step.mateIn}수 이내 메이트)` : step.movesLeft ? ` (남은 내 수 ${step.movesLeft})` : ""
     setStatus(`상대 응수: ${reply.san}. ${history.length + 1}번째 수를 두세요${left}.`)
 }
 
@@ -321,6 +367,11 @@ function finishPuzzle(r, problem = null) {
         text = `퍼즐 완료: ${VERDICT_TEXT[overall]}! ${n}수 만에 메이트했습니다.`
     } else {
         text = `퍼즐 완료: ${VERDICT_TEXT[overall]}.`
+    }
+    if (puzzle.lichess) {
+        showPracticeSolution()
+        setStatus(text + ` 아래에 Lichess 정답 수순이 있습니다. "새 퍼즐"로 다음 퍼즐, "다시 풀기"로 처음부터.`, overall.toLowerCase())
+        return
     }
     setStatus(text + ` "다시 풀기"로 처음부터 다시 풀 수 있습니다.`, overall.toLowerCase())
 }
@@ -366,8 +417,10 @@ function renderMoveList() {
 // ---------- 결과 표시 ----------
 const VERDICT_TEXT = {CORRECT: "정답", ACCEPTED: "인정", WRONG: "오답"}
 const GOAL_TEXT = {MATE: "메이트", WIN_MATERIAL: "기물 이득", BEST: "최선수"}
+const THEME_TEXT = {FORK: "포크 (FORK)", PIN: "핀 (PIN)", SKEWER: "스큐어 (SKEWER)",
+    DISCOVERED_ATTACK: "디스커버드 어택 (DISCOVERED_ATTACK)", HANGING_PIECE: "공짜 기물 (HANGING_PIECE)"}
 
-function renderResult(rootFen, entry, r) {
+function renderResult(rootFen, entry, r, reply) {
     const {uci, san} = entry
     els.result.hidden = false
     els.verdict.className = "verdict " + r.verdict.toLowerCase()
@@ -384,8 +437,9 @@ function renderResult(rootFen, entry, r) {
         rows.push(["기물 득실", `둔 수 ${signed(r.materialGain)} / 최선 ${signed(r.bestMaterialGain)} (폰=1)`])
     }
     rows.push(["감지된 전술", r.themesFound?.length ? r.themesFound.join(", ") : "없음"])
-    if (r.opponentReply && !r.puzzleFinished) {
-        rows.push(["상대 응수", `${toSan(game.fen(), r.opponentReply)} (${r.opponentReply}) — 판에 둡니다`])
+    if (reply) {
+        const from = reply === r.opponentReply ? "" : " — Lichess 수순"
+        rows.push(["상대 응수", `${toSan(game.fen(), reply)} (${reply}) — 판에 둡니다${from}`])
     }
 
     els.details.replaceChildren(...rows.flatMap(([k, v]) => {
@@ -444,6 +498,7 @@ function setMode(m) {
     mode = m
     const solving = m === "solve"
     document.body.classList.toggle("solving", solving)
+    document.body.classList.toggle("practice", solving && !!puzzle?.lichess)
     els.board.classList.toggle("editing", !solving)
     // 풀이 중에는 포지션·목표 입력을 잠근다 ("판 수정으로"를 눌러 돌아가서 바꿈)
     els.form.querySelectorAll("input, textarea, select").forEach(i => i.disabled = solving)
@@ -467,7 +522,11 @@ async function backToEdit() {
     renderMoveList()
     els.result.hidden = true
     showSetupError(null)
-    if (puzzle) {
+    els.practiceSolution.hidden = true
+    if (puzzle?.lichess) {
+        // 연습 퍼즐은 편집기로 가져오지 않음: 편집 중이던 FEN·인식 결과가 그대로 남아 있음
+        puzzle = null
+    } else if (puzzle) {
         els.fen.value = puzzle.fen
         controlsFromFen()
     }
@@ -869,6 +928,122 @@ async function selectBoard(i) {
     setRecogStatus(where + `원본과 비교해 ${unsure}틀린 기물을 고친 뒤 ` +
         (fromImage === "b" ? "차례를 확인하세요 (이미지의 ● 표시로 흑 차례를 골라 두었습니다)."
             : fromImage === "w" ? "차례를 확인하세요 (이미지에 ● 표시가 없어 백 차례로 골라 두었습니다)." : "차례를 고르세요."))
+}
+
+// ---------- 테마 연습 (Lichess 퍼즐) ----------
+let practiceSeq = 0
+const recentIds = []
+
+els.practiceNew.addEventListener("click", () => newPracticePuzzle())
+els.practiceRetry.addEventListener("click", () => {
+    if (puzzle?.lichess) startPuzzle()
+})
+els.practiceReveal.addEventListener("click", () => revealSolution())
+els.practiceExit.addEventListener("click", () => backToEdit())
+
+function setPracticeStatus(text, kind = "") {
+    els.practiceStatus.hidden = !text
+    els.practiceStatus.textContent = text || ""
+    els.practiceStatus.className = "recog-status " + kind
+}
+
+const uciMove = (u) => ({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]})
+
+async function newPracticePuzzle() {
+    const seq = ++practiceSeq
+    const q = new URLSearchParams({theme: els.practiceTheme.value})
+    const [min, max] = els.practiceLevel.value.split("-")
+    if (min) q.set("minRating", min)
+    if (max) q.set("maxRating", max)
+    if (recentIds.length) q.set("exclude", recentIds.join(","))
+    setPracticeStatus("퍼즐을 가져오는 중…", "busy")
+    let res, data
+    try {
+        res = await fetch(PUZZLES_URL + "?" + q, {signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)})
+        data = await res.json().catch(() => null)
+    } catch (err) {
+        if (seq === practiceSeq) setPracticeStatus("서버에 연결할 수 없습니다.", "error")
+        return
+    }
+    if (seq !== practiceSeq) return   // 그 사이 다시 누름
+    if (!res.ok || !data?.fen) {
+        setPracticeStatus(`퍼즐을 가져오지 못했습니다: ${data?.message || res.statusText} (${data?.error || "HTTP_" + res.status})`, "error")
+        return
+    }
+    // 첫 채점 요청의 포지션 = Lichess FEN에 상대 첫 수를 둔 판 (chess.js로 둠)
+    let start
+    try {
+        const g = new Chess(data.fen)
+        g.move(uciMove(data.opponentFirstMove))
+        start = g.fen()
+    } catch {
+        setPracticeStatus(`퍼즐 ${data.id}: 상대 첫 수 ${data.opponentFirstMove}를 둘 수 없습니다.`, "error")
+        return
+    }
+    recentIds.push(data.id)
+    if (recentIds.length > RECENT_LIMIT) recentIds.shift()
+    setPracticeStatus(null)
+    showSetupError(null)
+    puzzle = {fen: start, goal: data.goal, mateIn: data.mateIn, theme: data.theme, lichess: data}
+    renderPracticeDetails()
+    await startPuzzle()
+}
+
+function renderPracticeDetails() {
+    const p = puzzle.lichess
+    const rows = [
+        ["퍼즐", `Lichess ${p.id} · 레이팅 ${p.rating}`],
+        ["연습 전술", THEME_TEXT[p.theme]],
+        ["목표", p.goal === "MATE" ? `메이트 (${p.mateIn}수 이내)` : GOAL_TEXT[p.goal]],
+    ]
+    els.practiceDetails.replaceChildren(...rows.flatMap(([k, v]) => {
+        const dt = document.createElement("dt")
+        dt.textContent = k
+        const dd = document.createElement("dd")
+        dd.textContent = v
+        return [dt, dd]
+    }))
+}
+
+// Lichess 정답 수순을 SAN으로: "24… Nf3+ 25. Kh1 Nxd2" (상대 첫 수 뒤 포지션부터)
+function solutionText(fen, moves) {
+    const g = new Chess(fen)
+    const out = []
+    for (const u of moves) {
+        const n = g.moveNumber(), white = g.turn() === "w"
+        let m
+        try {
+            m = g.move(uciMove(u))
+        } catch {
+            out.push(u)
+            break
+        }
+        out.push(white ? `${n}. ${m.san}` : out.length === 0 ? `${n}… ${m.san}` : m.san)
+    }
+    return out.join(" ")
+}
+
+function showPracticeSolution() {
+    const p = puzzle.lichess
+    els.practiceSolutionMoves.textContent = solutionText(puzzle.fen, p.solution)
+    els.practicePuzzleLink.href = p.puzzleUrl
+    els.practiceGameLink.href = p.gameUrl
+    els.practiceSolution.hidden = false
+    els.practiceReveal.disabled = true
+}
+
+function revealSolution() {
+    if (!puzzle?.lichess) return
+    requestSeq++                 // 채점 중이던 응답은 무시
+    board.disableMoveInput()
+    if (history.length && history[history.length - 1].verdict === null) {   // 채점 중이던 수는 되돌림
+        game.undo()
+        history.pop()
+        renderMoveList()
+        board.setPosition(game.fen(), true)
+    }
+    showPracticeSolution()
+    setStatus(`정답 수순을 표시했습니다. "다시 풀기"로 직접 둬 보거나 "새 퍼즐"로 넘어가세요.`)
 }
 
 // 초기 상태: 편집 모드, 기본 FEN

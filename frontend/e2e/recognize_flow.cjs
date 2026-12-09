@@ -377,6 +377,123 @@ async function step(name, fn) {
         assert.equal(await fen(), before)
     })
 
+    // ---------- 테마 연습 (Lichess 퍼즐) ----------
+    // 무작위 API를 고정 퍼즐로 바꿔(같은 서버의 GET /api/puzzles/{id}) 결과를 정해 둔다. 마지막 단계는 실제 무작위.
+    // PRACTICE: puzzles/fork.json의 4IENT(레이팅 862) — Lichess 정답 Ne7+ Kf8 Nxc8: 내 수 2개(정답 수순 끝까지).
+    //   Ne7+ CORRECT(FORK), alt cxd3은 결과는 좋지만 포크가 아님(ACCEPTED) → 둘 다 다음 수로 이어짐
+    const PRACTICE = {theme: "FORK", id: "4IENT", alt: "c2d3"}
+    let practiceData = null, randomQuery = null
+    const solveSquares = (uci) => [uci.slice(0, 2), uci.slice(2, 4)]
+    const pieceOnFen = (f, sq) => {   // FEN 배치에서 칸의 기물 → "wn" 형식
+        const rows = f.split(" ")[0].split("/").map(r => r.replace(/\d/g, d => ".".repeat(Number(d))))
+        const ch = rows[8 - Number(sq[1])]["abcdefgh".indexOf(sq[0])]
+        return (ch === ch.toUpperCase() ? "w" : "b") + ch.toLowerCase()
+    }
+    const waitPracticeReady = () => page.waitForFunction(() => /연습 전술/.test(document.querySelector("#status").textContent))
+    const waitVerdict = (n) => page.waitForFunction((n) => document.querySelectorAll("#moveList .badge:not(.pending)").length === n,
+        n, {timeout: 20000})
+    let editFenBefore = null
+
+    await step("테마 연습: 새 퍼즐 → 상대 첫 수 자동, 편집 폼 숨김", async () => {
+        editFenBefore = await fen()
+        await page.route("**/api/puzzles/random?*", async (route) => {
+            randomQuery = new URL(route.request().url()).searchParams
+            const res = await route.fetch({url: new URL(`api/puzzles/${PRACTICE.id}?theme=${PRACTICE.theme}`, BASE).href})
+            practiceData = await res.json()
+            await route.fulfill({response: res})
+        })
+        await page.selectOption("#practiceTheme", PRACTICE.theme)
+        await page.selectOption("#practiceLevel", "0-1199")
+        await page.click("#practiceNew")
+        await waitPracticeReady()
+        assert.equal(randomQuery.get("theme"), "FORK")
+        assert.equal(randomQuery.get("minRating"), "0")
+        assert.equal(randomQuery.get("maxRating"), "1199")
+        assert.equal(await page.evaluate(() => document.body.classList.contains("practice")), true)
+        assert.equal(await page.isVisible("#setup"), false, "연습 중 편집 폼 숨김")
+        assert.equal(await page.isVisible("#practiceExit"), true)
+        assert.match(await page.textContent("#practiceDetails"), new RegExp(`Lichess ${PRACTICE.id} · 레이팅 ${practiceData.rating}`))
+        assert.match(await page.textContent("#practiceDetails"), /포크 \(FORK\)/)
+        // 상대 첫 수가 판에 둬짐: 출발 칸 비고 도착 칸에 기물
+        const [from, to] = solveSquares(practiceData.opponentFirstMove)
+        // 이동 칸에는 테두리 표시(marker)도 g[data-square]로 생기므로 기물 g만 본다
+        await page.waitForFunction(([from, to, want]) => !document.querySelector(`#board g[data-piece][data-square=${from}]`)
+            && document.querySelector(`#board g[data-piece][data-square=${to}]`)?.getAttribute("data-piece") === want,
+            [from, to, pieceOnFen(practiceData.fen, from)], {timeout: 3000})
+        assert.match(await page.textContent("#status"), /상대 수: .+ 차례 — 목표: 기물 이득, 연습 전술: 포크/)
+        assert.equal(await page.isVisible("#practiceSolution"), false, "풀기 전에는 정답 숨김")
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-1-start.png"), fullPage: true})
+    })
+
+    const waitPieceOn = (sq, want) => page.waitForFunction(([sq, want]) =>
+        document.querySelector(`#board g[data-piece][data-square=${sq}]`)?.getAttribute("data-piece") === want, [sq, want], {timeout: 5000})
+
+    await step("테마 연습: Lichess 정답 수순 끝까지(첫 수 CORRECT → Lichess 응수 → 둘째 수) → Lichess 정답 수순·링크", async () => {
+        assert.equal(practiceData.solution.length, 3)
+        assert.match(await page.textContent("#status"), /남은 내 수 2/)
+        for (const sq of solveSquares(practiceData.solution[0])) await clickSquare(sq)
+        await waitVerdict(1)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
+        assert.match(await page.textContent("#details"), /감지된 전술.*FORK/s)
+        assert.equal(await page.isVisible("#practiceSolution"), false, "수순이 남아 있으면 정답 숨김")
+        // 상대 응수(Lichess 수순 Kf8)가 판에 둬지고 다음 내 수 차례
+        await waitPieceOn(practiceData.solution[1].slice(2, 4), "bk")
+        await page.waitForFunction(() => /남은 내 수 1/.test(document.querySelector("#status").textContent))
+        for (const sq of solveSquares(practiceData.solution[2])) await clickSquare(sq)
+        await waitVerdict(2)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
+        await page.waitForFunction(() => /퍼즐 완료/.test(document.querySelector("#status").textContent))
+        assert.equal(await page.isVisible("#practiceSolution"), true)
+        assert.ok((await page.textContent("#practiceSolutionMoves")).trim().length > 0)
+        assert.equal(await page.getAttribute("#practicePuzzleLink", "href"), `https://lichess.org/training/${PRACTICE.id}`)
+        assert.equal(await page.getAttribute("#practiceGameLink", "href"), practiceData.gameUrl)
+        assert.equal(await page.isDisabled("#practiceReveal"), true)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-2-correct.png"), fullPage: true})
+    })
+
+    await step("테마 연습: 다시 풀기 → 결과는 좋지만 포크가 아닌 수 → ACCEPTED", async () => {
+        await page.click("#practiceRetry")
+        await waitPracticeReady()
+        assert.equal(await page.locator("#moveList li").count(), 0)
+        assert.equal(await page.isVisible("#practiceSolution"), false)
+        for (const sq of solveSquares(PRACTICE.alt)) await clickSquare(sq)
+        await waitVerdict(1)
+        assert.match(await page.textContent("#verdict"), /ACCEPTED/)
+        assert.match(await page.textContent("#feedback"), /목표 전술\(FORK\)을 쓰지 않았습니다/)
+        // WRONG이 아니면 이어감: 서버 응수 뒤 남은 내 수 1
+        await page.waitForFunction(() => /남은 내 수 1/.test(document.querySelector("#status").textContent))
+        assert.equal(await page.isVisible("#practiceSolution"), false)
+    })
+
+    await step("테마 연습: 정답 보기 → 판 수정으로 → 연습 전 편집 상태 그대로, 출처 표기, 실제 무작위 퍼즐", async () => {
+        await page.click("#practiceRetry")
+        await waitPracticeReady()
+        await page.click("#practiceReveal")
+        assert.equal(await page.isVisible("#practiceSolution"), true)
+        assert.match(await page.textContent("#status"), /정답 수순을 표시/)
+        await page.click("#practiceExit")
+        await page.waitForFunction(() => !document.body.classList.contains("solving") && !document.body.classList.contains("practice"))
+        assert.equal(await page.isVisible("#setup"), true)
+        assert.equal(await page.isVisible("#palette"), true)
+        assert.equal(await page.isEnabled("#fen"), true)
+        assert.equal(await fen(), editFenBefore, "편집 중이던 FEN 그대로")
+        assert.equal(await placement(), editFenBefore.split(" ")[0])
+        assert.match(await page.textContent("footer"), /Lichess 퍼즐 DB.*CC0/)
+        // 실제 무작위 (고정 해제): 고급 2000~ 핀
+        await page.unroute("**/api/puzzles/random?*")
+        await page.selectOption("#practiceTheme", "PIN")
+        await page.selectOption("#practiceLevel", "2000-")
+        const [res] = await Promise.all([page.waitForResponse(r => r.url().includes("/api/puzzles/random")), page.click("#practiceNew")])
+        const p = await res.json()
+        assert.equal(p.theme, "PIN")
+        assert.ok(p.rating >= 2000, "rating " + p.rating)
+        await waitPracticeReady()
+        assert.match(await page.textContent("#practiceDetails"), new RegExp(`Lichess ${p.id} · 레이팅 ${p.rating}`))
+        await page.click("#practiceExit")
+        await page.waitForFunction(() => !document.body.classList.contains("solving"))
+        assert.equal(await fen(), editFenBefore)
+    })
+
     await step("콘솔 오류·경고 0건", async () => {
         assert.deepEqual(consoleProblems, [])
     })

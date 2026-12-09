@@ -3,16 +3,23 @@ package com.chesspuzzle.web;
 import com.chesspuzzle.chess.InvalidPositionException;
 import com.chesspuzzle.engine.EngineUnavailableException;
 import com.chesspuzzle.grading.InvalidMoveException;
+import com.chesspuzzle.grading.Theme;
+import com.chesspuzzle.puzzles.InvalidPuzzleQueryException;
+import com.chesspuzzle.puzzles.PuzzleNotFoundException;
 import com.chesspuzzle.recognizer.RecognizerUnavailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MultipartException;
+
+import java.util.Arrays;
 
 /** 에러 응답 형식: {"error": "INVALID_FEN", "message": "..."} */
 @RestControllerAdvice
@@ -35,6 +42,30 @@ public class ApiExceptionHandler {
             HttpMediaTypeNotSupportedException.class, MultipartException.class})
     public ResponseEntity<ErrorResponse> badRequest(Exception e) {
         return ResponseEntity.badRequest().body(new ErrorResponse("BAD_REQUEST", "요청 형식이 잘못되었습니다"));
+    }
+
+    /** 퍼즐 요청 쿼리: 빠진 값·형식 오류는 어느 값이 문제인지 알려 준다 */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> missingParam(MissingServletRequestParameterException e) {
+        return ResponseEntity.badRequest().body(new ErrorResponse("BAD_REQUEST", e.getParameterName() + " 값이 필요합니다"));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> typeMismatch(MethodArgumentTypeMismatchException e) {
+        String msg = e.getRequiredType() == Theme.class
+                ? "theme은 " + Arrays.toString(Theme.values()) + " 중 하나여야 합니다"
+                : e.getName() + " 값의 형식이 잘못되었습니다";
+        return ResponseEntity.badRequest().body(new ErrorResponse("BAD_REQUEST", msg));
+    }
+
+    @ExceptionHandler(InvalidPuzzleQueryException.class)
+    public ResponseEntity<ErrorResponse> invalidPuzzleQuery(InvalidPuzzleQueryException e) {
+        return ResponseEntity.badRequest().body(new ErrorResponse("BAD_REQUEST", e.getMessage()));
+    }
+
+    @ExceptionHandler(PuzzleNotFoundException.class)
+    public ResponseEntity<ErrorResponse> puzzleNotFound(PuzzleNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse("PUZZLE_NOT_FOUND", e.getMessage()));
     }
 
     @ExceptionHandler(EngineUnavailableException.class)

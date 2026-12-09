@@ -140,4 +140,40 @@ class GradingJudgeTest {
                 analysis(Score.centipawns(-318), "g4f5"));
         assertThat(other.verdict()).isEqualTo(Verdict.WRONG);
     }
+
+    // ---------- movesLeft: MATE 아닌 목표도 남은 내 수가 있으면 응수를 주고 이어 감 (테마 연습, DECISIONS "정답 수순 끝까지")
+    private GradeResponse judgeLeft(String move, Integer movesLeft, Analysis after) {
+        return service.judge(new GradeRequest(FORK_FEN, move, Goal.WIN_MATERIAL, null, Theme.FORK, movesLeft),
+                Board.fromFen(FORK_FEN), move, forkRoot(), after);
+    }
+
+    @Test
+    void movesLeftContinuesNonMateGoal() {
+        GradeResponse r = judgeLeft("d5c7", 2, analysis(Score.centipawns(-900), "e8d7", "c7a8", "d7c8"));
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(r.puzzleFinished()).isFalse();
+        assertThat(r.opponentReply()).isEqualTo("e8d7");
+        // ACCEPTED(전술 안 씀)도 결과 OK라 이어 감
+        GradeResponse acc = judgeLeft("h1h8", 3, analysis(Score.centipawns(-880), "e8d7", "h8a8", "d7c6"));
+        assertThat(acc.verdict()).isEqualTo(Verdict.ACCEPTED);
+        assertThat(acc.puzzleFinished()).isFalse();
+        assertThat(acc.opponentReply()).isEqualTo("e8d7");
+    }
+
+    @Test
+    void movesLeftOneOrAbsentFinishes() {
+        for (Integer left : new Integer[]{null, 1}) {
+            GradeResponse r = judgeLeft("d5c7", left, analysis(Score.centipawns(-900), "e8d7", "c7a8", "d7c8"));
+            assertThat(r.puzzleFinished()).isTrue();
+            assertThat(r.opponentReply()).isNull();
+        }
+    }
+
+    @Test
+    void movesLeftWrongFinishes() {
+        GradeResponse r = judgeLeft("e1e2", 3, analysis(Score.centipawns(0), "a8a2"));
+        assertThat(r.verdict()).isEqualTo(Verdict.WRONG);
+        assertThat(r.puzzleFinished()).isTrue();
+        assertThat(r.opponentReply()).isNull();
+    }
 }

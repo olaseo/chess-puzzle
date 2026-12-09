@@ -1,4 +1,4 @@
-# API 형식 (POST /api/grade, POST /api/recognize(중계) — backend/, 웹 UI는 같은 서버의 / 에서 사용. POST /recognize — recognizer/)
+# API 형식 (POST /api/grade, GET /api/puzzles(테마 연습), POST /api/recognize(중계) — backend/, 웹 UI는 같은 서버의 / 에서 사용. POST /recognize — recognizer/)
 
 ## 공통 표기
 - 포지션: FEN
@@ -15,7 +15,8 @@
   "move": "d1d8",
   "goal": "MATE",       // MATE | WIN_MATERIAL | BEST, 생략 시 엔진이 추정
   "mateIn": 2,          // goal=MATE일 때 남은 수 (선택)
-  "theme": "FORK"       // 선택: 연습 목표 전술 (FORK | PIN | SKEWER | DISCOVERED_ATTACK | HANGING_PIECE)
+  "theme": "FORK",      // 선택: 연습 목표 전술 (FORK | PIN | SKEWER | DISCOVERED_ATTACK | HANGING_PIECE)
+  "movesLeft": 2        // 선택(1~10): 이 수를 포함해 남은 내 수. MATE 아닌 목표에서 2 이상이면 응수를 주고 이어 감 (테마 연습용)
 }
 ```
 
@@ -32,11 +33,50 @@
   "materialGain": null,          // WIN_MATERIAL일 때 둔 수의 득실 (폰=1 기준)
   "bestMaterialGain": null,      // WIN_MATERIAL일 때 최선수의 득실
   "themesFound": [],             // 둔 수에서 감지된 전술
-  "opponentReply": null,         // MATE 퍼즐이 이어지면 엔진의 응수 (UCI). 다음 요청은 응수 반영 FEN + mateIn-1
-  "puzzleFinished": true,        // WRONG이거나 메이트 완료, MATE 외 목표면 true
+  "opponentReply": null,         // 퍼즐이 이어지면 엔진의 응수 (UCI). MATE: 다음 요청은 응수 반영 FEN + mateIn-1, 그 밖: movesLeft-1
+  "puzzleFinished": true,        // WRONG이거나 체크메이트, MATE 외 목표는 movesLeft가 없거나 1이면 true
   "feedback": "정답입니다. 다른 정답: Qb8#"   // 사람이 읽는 문장. 문장 속 수는 SAN (수 필드들은 UCI)
 }
 ```
+
+## GET /api/puzzles/random — 테마 연습 퍼즐 (2026-12-08 추가)
+Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하나를 무작위로 준다. 고른 기준·출처는 DECISIONS "퍼즐 DB 테마 연습".
+
+요청 (쿼리)
+- `theme` (필수): `FORK` | `PIN` | `SKEWER` | `DISCOVERED_ATTACK` | `HANGING_PIECE`
+- `minRating`, `maxRating` (선택): Lichess 퍼즐 레이팅 범위(포함). 생략 시 제한 없음. 화면 난이도: ~1199 / 1200–1599 / 1600–1999 / 2000~
+- `exclude` (선택): 빼고 고를 퍼즐 id, 쉼표로 구분(최대 50개 — 넘는 것은 무시). 범위 안 퍼즐이 모두 빠지면 무시하고 고름 (방금 푼 퍼즐 반복 줄이기용)
+
+응답 200 (puzzles/fork.json의 실제 퍼즐)
+```json
+{
+  "id": "5lUr3",
+  "theme": "FORK",
+  "fen": "5r2/5qkp/3N1p2/1Q6/8/5PP1/6K1/8 b - - 2 44",
+  "opponentFirstMove": "f7e7",
+  "solution": ["d6f5", "g7f7", "f5e7"],
+  "rating": 935,
+  "goal": "WIN_MATERIAL",
+  "mateIn": null,
+  "lichessThemes": ["crushing", "endgame", "fork", "master", "short"],
+  "puzzleUrl": "https://lichess.org/training/5lUr3",
+  "gameUrl": "https://lichess.org/game/jYQXRBTU/black#88"
+}
+```
+- `fen`: Lichess FEN 그대로 = **상대 첫 수 전** 포지션. 화면은 이 판에 `opponentFirstMove`(UCI)를 두고 풀이를 시작한다 (그 뒤 포지션이 첫 채점 요청의 `fen`)
+- `solution`: 상대 첫 수 **뒤** Lichess 정답 수순 (UCI, 내 수부터 내 수·상대 응수 번갈아, 내 수로 끝남). 풀이 뒤 참고용 — 채점은 `POST /api/grade`가 함 (다른 정답도 인정)
+- 이어 두기(2026-12-08 추가): 화면은 첫 요청에 `movesLeft` = 정답 수순의 내 수 개수(MATE 아닌 퍼즐)를 넣고, 이후 요청마다 1씩 줄인다. 상대 응수는 사용자가
+  Lichess 수순대로 두는 동안 `solution`의 응수, 벗어나면 채점 응답의 `opponentReply` (DECISIONS "정답 수순 끝까지")
+- `goal`·`mateIn`: 첫 채점 요청에 그대로 넣을 값. Lichess `mate` 태그면 `MATE` + 내 수 개수(1~4), 그 밖은 `WIN_MATERIAL`(`mateIn` null)
+- `theme`: 첫 수 채점 요청의 `theme` (이후 수에는 넣지 않음 — 기존 화면 규칙). 이 퍼즐의 Lichess 정답 첫 수는 이 theme으로 CORRECT임이 확인된 것만 들어 있음
+- `lichessThemes`: Lichess 태그 원문, `puzzleUrl`·`gameUrl`: 원본 링크 (출처 표기)
+
+## GET /api/puzzles/{id}?theme= — id로 같은 형식 (다시 풀기·검증용)
+- `theme` 필수 (같은 퍼즐이 여러 theme에 들어 있을 수 있음). 그 theme에 없는 id → 404
+
+에러 (형식은 아래 "에러"와 같음)
+- 400 `BAD_REQUEST`: theme 없음·알 수 없는 값, 레이팅이 숫자가 아님, minRating > maxRating
+- 404 `PUZZLE_NOT_FOUND`: 그 theme·레이팅 범위에 퍼즐이 없음, 없는 id
 
 ## 판정 규칙 (구현값, 이유는 DECISIONS.md)
 | goal | 결과 OK (WRONG 아님) | CORRECT 조건 |
@@ -59,7 +99,7 @@
 형식: `{"error": "INVALID_FEN", "message": "..."}`
 - 400 `INVALID_FEN`: FEN 형식 오류, 킹 수, 폰 위치, 캐슬링/앙파상 불일치, 차례 아닌 쪽이 체크, 둘 수 있는 수 없음
 - 400 `ILLEGAL_MOVE`: UCI 형식 아님 / 불법 수 (프로모션은 `e7e8q`처럼 기물 필수)
-- 400 `BAD_REQUEST`: 필수 필드 누락, JSON 오류, mateIn 범위(1~10) 밖
+- 400 `BAD_REQUEST`: 필수 필드 누락, JSON 오류, mateIn·movesLeft 범위(1~10) 밖
 - 503 `ENGINE_UNAVAILABLE`: 풀이 3초 안에 비지 않음, Stockfish 실행 실패/응답 없음
 
 ## 인식 서버 — POST /recognize (recognizer/, 기본 포트 8001)

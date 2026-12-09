@@ -7,6 +7,7 @@
   - chess/   : 경량 보드 (FEN 검증, 공격 계산, 기물 득실). 합법수 생성은 하지 않음
   - engine/  : Stockfish UCI 연동, 프로세스 풀
   - grading/ : 채점 판정(GradingService, 허용 범위 상수), 전술 감지(TacticDetector)
+  - puzzles/ : 테마 연습 퍼즐(Lichess CC0, resources/puzzles/<theme>.json을 시작 시 읽음), `GET /api/puzzles/random`·`/{id}`
   - web/     : 컨트롤러, 에러 응답
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
@@ -18,6 +19,7 @@
 
 ## 명령
 - 테스트: `cd backend && ./gradlew test`
+- 테마 연습 퍼즐 다시 만들기: experiments/build_theme_puzzles.py (candidates → build, theme 하나씩, 서버 필요), 끝까지 풀기 검증 experiments/theme_puzzle_flow.py
 - 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`, `POST /api/recognize`(multipart image → 인식 서버 중계, 꺼져 있으면 503 RECOGNIZER_UNAVAILABLE)
 - 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`. 8080이 이미 쓰이면 `HOST_PORT=18080 docker compose up`, 영구로는 저장소 루트 `.env`에 `HOST_PORT=18080` (git 제외) (e2e는 `node frontend/e2e/recognize_flow.cjs http://localhost:18080/`)
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
@@ -44,7 +46,8 @@
 
 ## 우선순위
 - 메인 흐름(화면 캡쳐 → 인식 → 사용자 확인 → 풀이·채점)을 끝까지 동작시키는 것이 1순위
-- 전술 감지 확장·퍼즐 DB 테마 연습은 메인 흐름이 동작한 뒤. "다음 할 일"을 정할 때 이 순서를 지킨다
+- 전술 감지 확장·퍼즐 DB 테마 연습은 메인 흐름이 동작한 뒤(둘 다 구현됨). "다음 할 일"을 정할 때 이 순서를 지킨다
+- 테마 연습 퍼즐은 "Lichess 정답 첫 수가 우리 채점으로 theme CORRECT"인 것만 넣는다 — 판정·감지 정의를 바꾸면 리소스를 다시 생성하고 theme_puzzle_flow.py로 정답 수순 끝까지 CORRECT인지 검증 (화면은 MATE 아닌 퍼즐도 수순 끝까지 둠, movesLeft)
 
 ## 세션 시작 시
 1. docs/HANDOFF.md를 먼저 읽는다
