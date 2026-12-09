@@ -12,7 +12,7 @@
 ## 현재 상태
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술·난이도 → Lichess 퍼즐 → 상대 첫 수 자동 → **정답 수순 끝까지** 같은 채점 → Lichess 정답·링크)
 - backend **125개**(건너뜀 0, 3회), e2e **21/21**(2회), recognizer 변경 없음. Stockfish 19
-- 작업 브랜치 claude/awesome-thompson-cu24oz. PR 없음, main 미병합
+- **main 병합 완료** (PR olaseo/chess-puzzle#8, 2026-12-09, merge commit 7983179)
 
 ## 이번 세션에서 한 일 (2026-12-08)
 - 테마 연습(앞 단계): Lichess CC0 퍼즐 theme당 200개(첫 수 theme CORRECT만), API `GET /api/puzzles/random`·`/{id}`, 화면 "테마 연습" — 세부는 DECISIONS·VERIFICATION "퍼즐 DB 테마 연습"
@@ -28,6 +28,8 @@
 ## 바로 다음 할 일
 1. 위 "사용자 판단 필요" 1·2 결정 후 반영 (스크립트로 리소스 재생성 → theme_puzzle_flow.py로 끝까지 검증)
 2. 그 뒤 후보: 작은 책 판 경고(형식 결정 필요)
+3. (제안) CI 없음 — PR마다 backend test·e2e를 돌리는 GitHub Actions (Stockfish 19 설치 절차를 backend/Dockerfile과 맞춰야 함)
+4. (검증 보강) 연습 퍼즐에서 Lichess와 다른 수를 둔 뒤 서버 응수로 이어 가는 경로 측정 (지금은 e2e 1건만), Docker 전체 실행으로 연습 화면 확인
 
 ## 남은 할 일
 - [ ] 다른 책의 ● 위치·모양 확인 (이미지 필요)
