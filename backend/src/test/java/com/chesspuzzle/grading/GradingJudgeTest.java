@@ -70,6 +70,55 @@ class GradingJudgeTest {
         assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
     }
 
+    // ---- WIN_MATERIAL 평가 붕괴 (docs/DECISIONS.md "WIN_MATERIAL 평가 붕괴"): 기물을 얻어도 둔 뒤 평가가 최선 − 150cp보다 낮으면 결과 OK 아님
+
+    @Test
+    void materialGainWithCollapsedEvalIsWrong() {
+        // Rh8+는 룩을 얻지만(득실 +5) 둔 뒤 평가가 -2.00 (최선 +9.00) → WRONG, 피드백에 형세
+        GradeResponse r = judge(FORK_FEN, "h1h8", Goal.WIN_MATERIAL, null, null, forkRoot(),
+                analysis(Score.centipawns(200), "e8d7", "h8a8", "d7c6"));
+        assertThat(r.verdict()).isEqualTo(Verdict.WRONG);
+        assertThat(r.materialGain()).isEqualTo(5);
+        assertThat(r.feedback()).contains("형세가 크게 나빠집니다");
+    }
+
+    @Test
+    void evalDropBoundaryIs150cp() {
+        // 최선 +9.00: 둔 뒤 +7.50은 OK(경계 포함), +7.49는 WRONG
+        assertThat(judge(FORK_FEN, "h1h8", Goal.WIN_MATERIAL, null, null, forkRoot(),
+                analysis(Score.centipawns(-750), "e8d7", "h8a8", "d7c6")).verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(judge(FORK_FEN, "h1h8", Goal.WIN_MATERIAL, null, null, forkRoot(),
+                analysis(Score.centipawns(-749), "e8d7", "h8a8", "d7c6")).verdict()).isEqualTo(Verdict.WRONG);
+    }
+
+    @Test
+    void acceptedMovesExcludeCollapsedCandidates() {
+        // 루트 후보 2순위 Rh8+의 평가가 +6.00 (최선 +9.00 − 3.00) → 득실은 충분해도 정답 인정 수에서 빠짐
+        Analysis root = new Analysis(List.of(
+                new PvLine(1, Score.centipawns(900), List.of("d5c7", "e8d7", "c7a8", "d7c8")),
+                new PvLine(2, Score.centipawns(600), List.of("h1h8", "e8d7", "h8a8", "d7c6"))), "d5c7");
+        GradeResponse r = judge(FORK_FEN, "d5c7", Goal.WIN_MATERIAL, null, Theme.FORK, root,
+                analysis(Score.centipawns(-900), "e8d7", "c7a8", "d7c8"));
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(r.acceptedMoves()).containsExactly("d5c7");
+    }
+
+    @Test
+    void bestMoveIsNotCheckedForEvalDrop() {
+        // 엔진 최선수는 둔 뒤 재분석 평가가 루트보다 크게 낮게 나와도 떨어뜨리지 않음 (BEST와 같은 원칙)
+        GradeResponse r = judge(FORK_FEN, "d5c7", Goal.WIN_MATERIAL, null, Theme.FORK, forkRoot(),
+                analysis(Score.centipawns(-100), "e8d7", "c7a8", "d7c8"));
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+    }
+
+    @Test
+    void evalHoldsSkipsMateScores() {
+        assertThat(GradingService.evalHolds(Score.centipawns(100), Score.mateIn(3))).isTrue();
+        assertThat(GradingService.evalHolds(Score.mateIn(-2), Score.centipawns(500))).isTrue(); // 지는 메이트는 isLosingMate가 따로 막음
+        assertThat(GradingService.evalHolds(Score.centipawns(349), Score.centipawns(500))).isFalse();
+        assertThat(GradingService.evalHolds(Score.centipawns(350), Score.centipawns(500))).isTrue();
+    }
+
     @Test
     void notWinningMaterialIsWrong() {
         GradeResponse r = judge(FORK_FEN, "e1e2", Goal.WIN_MATERIAL, null, null, forkRoot(),

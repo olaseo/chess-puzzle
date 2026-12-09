@@ -980,3 +980,17 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - → 기준 14px. recognizer 88개(+2: 작은 합성 책 판 12px 안내·24px 없음, 화면 캡쳐 경로 없음), API 응답 `notices`
 - e2e **23/23**(새 단계: book_synth_turn.png 0.5배 붙여넣기 → 판 3개 ⚠, 주황 "인식 안내: 판이 작습니다(칸 약 12px)", 오류 아님. 실제로 흰 폰이 빠지게 읽힘 — 안내가 필요한 사례).
   스크린샷 docs/screenshots/recognize-8-small-book.png. 메이트 연습 결과 패널 "감지된 전술" 숨김도 e2e에서 확인(practice-mate-2 갱신)
+
+## 2026-12-09 — WIN_MATERIAL 평가 붕괴 검사 적용 (사용자 결정, DECISIONS "WIN_MATERIAL 평가 붕괴")
+### 테스트
+- backend **136개**(+5 GradingJudgeTest: 붕괴 WRONG·피드백, 경계 ±1cp(750 OK / 749 WRONG, 최선 900), 인정 수에서 빠짐, 최선수 제외, 메이트 평가 제외), 실패 0·건너뜀 0, **3회**
+- e2e **23/23** 2회. 4IENT 단계 교체: cxd3 → **WRONG**("기물은 얻지만(+3) 그 뒤 형세가 크게 나빠집니다 … 최선수: Ne7+"), 퍼즐 종료·정답 수순 표시.
+  4IENT 합법수 26개 전부 채점 → 결과 OK는 Ne7+뿐 (이전 ACCEPTED 단계의 cxd3은 평가 -2.75 / 최선 +5.00이던 지는 수)
+### 리소스 재생성 (build_theme_puzzles.py, 바뀐 판정으로)
+- FORK·PIN·SKEWER·DISCOVERED_ATTACK·HANGING_PIECE·MATE 6개 모두 **바이트 동일**(git diff 없음). 채점한 후보 수·통과율도 이전과 같음(FORK 349 · PIN 574/35% · SKEWER 548/36% · DA 403/50% · HP 200)
+### 정답 수순 끝까지 (theme_puzzle_flow.py run, 바뀐 판정으로)
+- 전술 5개 **1000/1000**, 메이트 **400/400**(체크메이트), 이후 수 WRONG·ACCEPTED 0 — 이전 결과와 verdict·goal·mateIn 모두 같음
+- 수정 전 결과와 수별 비교: 차이 3퍼즐(DA 5e7cj, HP 3gSgn·2wnl4) — 모두 **서버 응수 후보(opponentReply)만** 다르고 판정 같음. 화면은 Lichess 응수를 쓰므로 영향 없음.
+  응수 계산 코드는 바뀌지 않았고 이전 세션에도 같은 종류 차이(PIN 0XP2X) 기록 → 이번 변경과 무관한 기존 흔들림
+### 다른 인정 수 다시 점검 (theme_puzzle_flow.py alt-evals)
+- 전술 1,000개 첫 수의 다른 인정 수: **139 → 0** (나쁜 수가 "다른 정답"으로 안내되던 것도 사라짐)

@@ -1,21 +1,21 @@
 # HANDOFF — 마지막 갱신: 2026-12-09 (CI + 메이트 연습 모드)
 
 ## 사용자 판단 필요
-1. **(중요) WIN_MATERIAL 판정이 나쁜 수를 인정함** — 전술 연습 1,000개 첫 수의 "다른 인정 수" 139개가 전부 최선보다 2.6폰 이상 나쁨(124개는 이기던 판을 지거나 비기게 함),
-   Lichess 정답은 최대 0.78폰. 원인: 결과 축이 기물 득실만 봄. 제안: "둔 뒤 평가 ≥ 최선 − 150cp" 추가(정답 0개, 나쁜 수 139개 전부 걸러짐). 판정 규칙 변경이라 적용 안 함 —
-   적용할까? (근거 VERIFICATION·DECISIONS "WIN_MATERIAL 평가 붕괴", 적용 절차 DECISIONS 같은 절)
-2. (확인) 아래 "이번 세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
+1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
+2. PR #9 검토·병합
 
 ## 현재 상태
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + **메이트 1~4수**, 정답 수순 끝까지)
 - **CI**: .github/workflows/ci.yml — push(main, claude/**)·PR·수동마다 backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **131개**(건너뜀 0), recognizer **88**, e2e **23/23**. Stockfish 19
+- backend **136개**(건너뜀 0, 3회), recognizer **88**, e2e **23/23**(2회). Stockfish 19
 - 작업 브랜치 claude/relaxed-dirac-wlg793 (awesome-thompson c665b94 위). PR #9 열림, main 미병합
 
 ## 이번 세션 후반 (2026-12-09, 사용자: "7~9 빼고 마음대로 — 확인 불가")
 - 메이트 연습 칸당 15 → **25**(mate.json 400, 흐름 2회 400/400·차이 0), 메이트 결과 패널 "감지된 전술" 숨김, CI docker job 모든 push 유지(근거 DECISIONS "후속 결정")
-- **다른 수 경로 측정**(theme_puzzle_flow run-alt): 흐름은 정상, WRONG 10건은 첫 "다른 인정 수"가 지는 수였기 때문 → 위 질문 1(alt-evals로 전수 확인)
+- **다른 수 경로 측정**(theme_puzzle_flow run-alt): 흐름은 정상, WRONG 10건은 첫 "다른 인정 수"가 지는 수였기 때문 → alt-evals로 전수 확인 후 아래 판정 수정
 - **작은 책 판 안내**: 인식 응답 `notices`(풀이 안 막음), 책 판 칸 < 14px. eval_cellsize.py(판 310) 근거. recognizer 88, e2e 23/23
+- **WIN_MATERIAL 평가 붕괴 검사 적용**(사용자 결정): "둔 뒤 평가 ≥ 최선 − 150cp"(최선수·메이트 평가 제외). 리소스 6개 바이트 동일, 흐름 1000/1000·400/400,
+  다른 인정 수 139 → 0. e2e 4IENT cxd3 단계는 WRONG으로 교체 (VERIFICATION "WIN_MATERIAL 평가 붕괴 검사 적용")
 - PR [olaseo/chess-puzzle#9](https://github.com/olaseo/chess-puzzle/pull/9) 생성 — **병합 안 함**(검토 후 병합 필요)
 
 ## 이번 세션에서 한 일 (2026-12-09)
@@ -32,8 +32,9 @@
 - README는 저장소에 없어 CI 설명은 CLAUDE.md 명령에만 넣음
 
 ## 바로 다음 할 일
-1. 위 "사용자 판단 필요" 1 결정 후 반영 (적용이면 DECISIONS "WIN_MATERIAL 평가 붕괴"의 적용 절차)
+1. PR #9 병합 후 main CI 확인
 2. 남은 일은 모두 자료가 필요함(아래 "남은 할 일")
+3. (검증 보강, 선택) 메이트 아닌 연습에서 Lichess와 다른 "좋은" 수로 이어 가는 경로 — 판정 수정 뒤 MultiPV 후보에는 그런 수가 없어 run-alt가 측정 대상 0. 화면 동작은 서버 응수 경로 그대로
 
 ## 남은 할 일
 - [ ] 다른 책의 ● 위치·모양 확인 (이미지 필요)

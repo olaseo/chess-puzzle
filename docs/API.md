@@ -88,7 +88,7 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 | goal | 결과 OK (WRONG 아님) | CORRECT 조건 |
 |---|---|---|
 | MATE | 둔 뒤 mateIn 이내 메이트 유지 | 결과 OK면 메이트 방법 무관 |
-| WIN_MATERIAL | 득실 ≥ max(2, 최선 득실 − 3), 또는 메이트 | 최선수이거나 득실 ≥ 최선 − 1 |
+| WIN_MATERIAL | 득실 ≥ max(2, 최선 득실 − 3) **이고 둔 뒤 평가 ≥ 최선 평가 − 150cp**(엔진 최선수·메이트 평가는 이 검사 제외, 2026-12-09 추가), 또는 메이트 | 최선수이거나 득실 ≥ 최선 − 1 |
 | BEST | 엔진 최선수, 또는 최선과 50cp 이내 (최선이 메이트면 메이트 유지) | 결과 OK |
 - theme 지정 + 감지 지원(FORK, PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE — 현재 정의된 theme 전부) + 미사용 → CORRECT 대신 ACCEPTED. theme은 결과 축 WRONG을 바꾸지 않음.
 - theme 감지 기준 (둔 수 직후 포지션만 봄):

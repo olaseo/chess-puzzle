@@ -413,7 +413,8 @@ async function step(name, fn) {
     // ---------- 테마 연습 (Lichess 퍼즐) ----------
     // 무작위 API를 고정 퍼즐로 바꿔(같은 서버의 GET /api/puzzles/{id}) 결과를 정해 둔다. 마지막 단계는 실제 무작위.
     // PRACTICE: puzzles/fork.json의 4IENT(레이팅 862) — Lichess 정답 Ne7+ Kf8 Nxc8: 내 수 2개(정답 수순 끝까지).
-    //   Ne7+ CORRECT(FORK), alt cxd3은 결과는 좋지만 포크가 아님(ACCEPTED) → 둘 다 다음 수로 이어짐
+    //   Ne7+ CORRECT(FORK). alt cxd3은 기물(+3)은 얻지만 둔 뒤 평가 -2.75 / 최선 +5.00 → WRONG (DECISIONS "WIN_MATERIAL 평가 붕괴", 2026-12-09.
+    //   그 전에는 득실만 봐서 ACCEPTED였음). 4IENT의 합법수 26개 중 결과 OK는 Ne7+뿐 (VERIFICATION)
     const PRACTICE = {theme: "FORK", id: "4IENT", alt: "c2d3"}
     let practiceData = null, randomQuery = null
     const solveSquares = (uci) => [uci.slice(0, 2), uci.slice(2, 4)]
@@ -484,18 +485,17 @@ async function step(name, fn) {
         if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-2-correct.png"), fullPage: true})
     })
 
-    await step("테마 연습: 다시 풀기 → 결과는 좋지만 포크가 아닌 수 → ACCEPTED", async () => {
+    await step("테마 연습: 다시 풀기 → 기물은 얻지만 형세가 무너지는 수 → WRONG, 퍼즐 종료·정답 수순", async () => {
         await page.click("#practiceRetry")
         await waitPracticeReady()
         assert.equal(await page.locator("#moveList li").count(), 0)
         assert.equal(await page.isVisible("#practiceSolution"), false)
         for (const sq of solveSquares(PRACTICE.alt)) await clickSquare(sq)
         await waitVerdict(1)
-        assert.match(await page.textContent("#verdict"), /ACCEPTED/)
-        assert.match(await page.textContent("#feedback"), /목표 전술\(FORK\)을 쓰지 않았습니다/)
-        // WRONG이 아니면 이어감: 서버 응수 뒤 남은 내 수 1
-        await page.waitForFunction(() => /남은 내 수 1/.test(document.querySelector("#status").textContent))
-        assert.equal(await page.isVisible("#practiceSolution"), false)
+        assert.match(await page.textContent("#verdict"), /WRONG/)
+        assert.match(await page.textContent("#feedback"), /기물은 얻지만\(\+3\) 그 뒤 형세가 크게 나빠집니다.*최선수: Ne7\+/)
+        await page.waitForFunction(() => /퍼즐 종료/.test(document.querySelector("#status").textContent))
+        assert.equal(await page.isVisible("#practiceSolution"), true, "WRONG으로 끝나면 정답 수순 표시")
     })
 
     await step("테마 연습: 정답 보기 → 판 수정으로 → 연습 전 편집 상태 그대로, 출처 표기, 실제 무작위 퍼즐", async () => {
