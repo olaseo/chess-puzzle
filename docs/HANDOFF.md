@@ -10,13 +10,13 @@
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + **메이트 1~4수**, 정답 수순 끝까지)
 - **CI**: .github/workflows/ci.yml — push(main, claude/**)·PR·수동마다 backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
 - backend **131개**(건너뜀 0), recognizer **88**, e2e **23/23**. Stockfish 19
-- 작업 브랜치 claude/relaxed-dirac-wlg793 (awesome-thompson c665b94 위). PR 없음, main 미병합
+- 작업 브랜치 claude/relaxed-dirac-wlg793 (awesome-thompson c665b94 위). PR #9 열림, main 미병합
 
 ## 이번 세션 후반 (2026-12-09, 사용자: "7~9 빼고 마음대로 — 확인 불가")
 - 메이트 연습 칸당 15 → **25**(mate.json 400, 흐름 2회 400/400·차이 0), 메이트 결과 패널 "감지된 전술" 숨김, CI docker job 모든 push 유지(근거 DECISIONS "후속 결정")
 - **다른 수 경로 측정**(theme_puzzle_flow run-alt): 흐름은 정상, WRONG 10건은 첫 "다른 인정 수"가 지는 수였기 때문 → 위 질문 1(alt-evals로 전수 확인)
 - **작은 책 판 안내**: 인식 응답 `notices`(풀이 안 막음), 책 판 칸 < 14px. eval_cellsize.py(판 310) 근거. recognizer 88, e2e 23/23
-- PR 생성(병합 안 함)
+- PR [olaseo/chess-puzzle#9](https://github.com/olaseo/chess-puzzle/pull/9) 생성 — **병합 안 함**(검토 후 병합 필요)
 
 ## 이번 세션에서 한 일 (2026-12-09)
 - **A. CI**: 설계 DECISIONS "CI (GitHub Actions)". Stockfish 설치 composite action(Dockerfile과 같은 절차, sha256), 건너뜀 검사(.github/scripts/check_junit.py),
