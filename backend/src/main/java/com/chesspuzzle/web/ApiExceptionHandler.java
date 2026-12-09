@@ -5,6 +5,7 @@ import com.chesspuzzle.engine.EngineUnavailableException;
 import com.chesspuzzle.grading.InvalidMoveException;
 import com.chesspuzzle.grading.Theme;
 import com.chesspuzzle.puzzles.InvalidPuzzleQueryException;
+import com.chesspuzzle.puzzles.PracticeKind;
 import com.chesspuzzle.puzzles.PuzzleNotFoundException;
 import com.chesspuzzle.recognizer.RecognizerUnavailableException;
 import org.springframework.http.HttpStatus;
@@ -54,6 +55,8 @@ public class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> typeMismatch(MethodArgumentTypeMismatchException e) {
         String msg = e.getRequiredType() == Theme.class
                 ? "theme은 " + Arrays.toString(Theme.values()) + " 중 하나여야 합니다"
+                : e.getRequiredType() == PracticeKind.class
+                ? "theme(연습 종류)은 " + Arrays.toString(PracticeKind.values()) + " 중 하나여야 합니다"
                 : e.getName() + " 값의 형식이 잘못되었습니다";
         return ResponseEntity.badRequest().body(new ErrorResponse("BAD_REQUEST", msg));
     }

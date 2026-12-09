@@ -37,6 +37,11 @@ public class GradingService {
     static final int BEST_TOLERANCE_CP = 50;
     /** 득실 계산 시 따라가는 수순 최대 길이 (반수). */
     static final int MAX_PV_PLIES = 12;
+    /**
+     * WIN_MATERIAL: 득실이 충분해도 둔 뒤 평가가 최선 평가보다 이만큼(센티폰) 넘게 낮으면 결과 OK가 아니다 (메이트 평가가 끼면 검사 안 함).
+     * PV 12반수 득실만 보면 기물을 얻고 지는 수가 인정되던 문제 — docs/DECISIONS.md "WIN_MATERIAL 평가 붕괴"
+     */
+    static final int MATERIAL_EVAL_DROP_CP = 150;
 
     private final EnginePool pool;
     private final TacticDetector tactics;
@@ -132,6 +137,7 @@ public class GradingService {
         Predicate<Score> mateOk = s -> s.isWinningMate() && (limit == null || s.mate() <= limit);
         boolean ok;
         boolean full;
+        boolean evalCollapsed = false;
         Predicate<PvLine> lineOk;
         switch (goal) {
             case MATE -> {
@@ -141,11 +147,14 @@ public class GradingService {
             }
             case WIN_MATERIAL -> {
                 int need = Math.max(MIN_MATERIAL_GAIN, bestGain - ACCEPT_TOLERANCE);
-                ok = played.isWinningMate() || (playedGain >= need && !isLosingMate(played));
+                // 최선수 자체는 검사하지 않음 (둔 뒤 재분석 평가가 루트 평가와 흔들려도 같은 수를 떨어뜨리지 않게 — BEST와 같은 원칙)
+                evalCollapsed = !played.isWinningMate() && !playedIsBest && !evalHolds(played, best);
+                ok = played.isWinningMate()
+                        || (playedGain >= need && !isLosingMate(played) && !evalCollapsed);
                 full = played.isWinningMate()
                         || (ok && (playedIsBest || playedGain >= bestGain - SAME_LEVEL_TOLERANCE));
                 lineOk = l -> l.score().isWinningMate()
-                        || (materialGain(root, l.moves()) >= need && !isLosingMate(l.score()));
+                        || (materialGain(root, l.moves()) >= need && !isLosingMate(l.score()) && evalHolds(l.score(), best));
             }
             default -> {
                 // 엔진 최선수는 항상 결과 OK: 둔 뒤 재분석 평가가 루트 평가와 허용 범위 넘게 흔들려도
@@ -180,7 +189,7 @@ public class GradingService {
         String reply = continues ? afterAnalysis.bestMove() : null;
 
         String feedback = feedback(verdict, goal, move, bestLine.firstMove(), checkmate, played, theme,
-                themeMissing, playedGain, bestGain, accepted, notes, san);
+                themeMissing, playedGain, bestGain, evalCollapsed, accepted, notes, san);
 
         boolean materialGoal = goal == Goal.WIN_MATERIAL;
         return new GradeResponse(
@@ -195,6 +204,12 @@ public class GradingService {
                 reply,
                 !continues,
                 feedback);
+    }
+
+    /** WIN_MATERIAL 평가 붕괴 검사: 메이트 평가가 끼면 검사하지 않음(메이트는 기존 규칙), 아니면 최선 − MATERIAL_EVAL_DROP_CP 이상 */
+    static boolean evalHolds(Score s, Score best) {
+        if (s.isMate() || best.isMate()) return true;
+        return s.cp() >= best.cp() - MATERIAL_EVAL_DROP_CP;
     }
 
     private static boolean isLosingMate(Score s) {
@@ -227,7 +242,7 @@ public class GradingService {
 
     private static String feedback(Verdict verdict, Goal goal, String move, String bestMove, boolean checkmate,
                                    Score played, Theme theme, boolean themeMissing, int playedGain, int bestGain,
-                                   Set<String> accepted, List<String> notes, UnaryOperator<String> san) {
+                                   boolean evalCollapsed, Set<String> accepted, List<String> notes, UnaryOperator<String> san) {
         StringBuilder sb = new StringBuilder();
         List<String> others = accepted.stream().filter(m -> !m.equals(move)).map(san).toList();
         switch (verdict) {
@@ -251,8 +266,9 @@ public class GradingService {
                     case MATE -> sb.append(played.isWinningMate()
                             ? " 메이트는 되지만 제한 수 안에 끝나지 않습니다."
                             : " 메이트로 이어지지 않습니다.");
-                    case WIN_MATERIAL -> sb.append(" 최선의 방어에 기물 득실이 ").append(signed(playedGain))
-                            .append("입니다 (최선 ").append(signed(bestGain)).append(").");
+                    case WIN_MATERIAL -> sb.append(evalCollapsed
+                            ? " 기물은 얻지만(" + signed(playedGain) + ") 그 뒤 형세가 크게 나빠집니다 (평가가 최선보다 크게 낮음)."
+                            : " 최선의 방어에 기물 득실이 " + signed(playedGain) + "입니다 (최선 " + signed(bestGain) + ").");
                     default -> sb.append(" 최선수보다 평가가 크게 떨어집니다.");
                 }
                 sb.append(" 최선수: ").append(san.apply(bestMove));

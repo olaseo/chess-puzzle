@@ -58,5 +58,6 @@ def board_json(r: Result) -> dict:
         "board": {"x": x, "y": y, "size": size},
         "uncertain": r.uncertain,
         "warnings": r.warnings,
+        "notices": r.notices,  # 풀이를 막지 않는 안내 (작은 책 판) — docs/API.md
         "turn": r.turn,  # "b" = 책 판 옆 ●(흑 차례)를 읽음, null = 모름 (사용자가 고름)
     }

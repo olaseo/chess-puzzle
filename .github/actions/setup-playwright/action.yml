@@ -1,0 +1,24 @@
+# e2e용 Node + Playwright(Chromium). 로컬 개발 환경과 같은 Playwright 1.63.0 (Apache-2.0).
+# 저장소에 package.json을 두지 않고 임시 폴더에 설치 → NODE_PATH로 frontend/e2e/recognize_flow.cjs가 찾음
+name: Playwright 준비
+description: Node 22 + playwright 1.63.0 + Chromium, NODE_PATH 설정
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "22"
+    - name: Chromium 캐시
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-1.63.0-chromium-${{ runner.os }}-${{ runner.arch }}
+    - name: playwright 설치
+      shell: bash
+      run: |
+        set -euo pipefail
+        PW="$RUNNER_TEMP/pw"
+        mkdir -p "$PW"
+        npm install --prefix "$PW" --no-audit --no-fund playwright@1.63.0
+        "$PW/node_modules/.bin/playwright" install --with-deps chromium
+        echo "NODE_PATH=$PW/node_modules" >> "$GITHUB_ENV"

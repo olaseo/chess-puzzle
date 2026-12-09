@@ -43,14 +43,17 @@
 Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하나를 무작위로 준다. 고른 기준·출처는 DECISIONS "퍼즐 DB 테마 연습".
 
 요청 (쿼리)
-- `theme` (필수): `FORK` | `PIN` | `SKEWER` | `DISCOVERED_ATTACK` | `HANGING_PIECE`
+- `theme` (필수): **연습 종류** `FORK` | `PIN` | `SKEWER` | `DISCOVERED_ATTACK` | `HANGING_PIECE` | `MATE` (2026-12-09 `MATE` 추가 — 메이트 연습, Lichess mateIn1~4.
+  이름은 하위 호환으로 그대로. `MATE`는 채점 theme이 아님 — 아래 응답 `theme` 참고)
 - `minRating`, `maxRating` (선택): Lichess 퍼즐 레이팅 범위(포함). 생략 시 제한 없음. 화면 난이도: ~1199 / 1200–1599 / 1600–1999 / 2000~
+- `mateIn` (선택, 2026-12-09 추가): 1~4 — 목표가 그 수의 메이트인 퍼즐만 (화면은 메이트 연습에서 "몇 수 메이트"로 씀). 범위 밖 → 400
 - `exclude` (선택): 빼고 고를 퍼즐 id, 쉼표로 구분(최대 50개 — 넘는 것은 무시). 범위 안 퍼즐이 모두 빠지면 무시하고 고름 (방금 푼 퍼즐 반복 줄이기용)
 
 응답 200 (puzzles/fork.json의 실제 퍼즐)
 ```json
 {
   "id": "5lUr3",
+  "kind": "FORK",
   "theme": "FORK",
   "fen": "5r2/5qkp/3N1p2/1Q6/8/5PP1/6K1/8 b - - 2 44",
   "opponentFirstMove": "f7e7",
@@ -68,21 +71,24 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 - 이어 두기(2026-12-08 추가): 화면은 첫 요청에 `movesLeft` = 정답 수순의 내 수 개수(MATE 아닌 퍼즐)를 넣고, 이후 요청마다 1씩 줄인다. 상대 응수는 사용자가
   Lichess 수순대로 두는 동안 `solution`의 응수, 벗어나면 채점 응답의 `opponentReply` (DECISIONS "정답 수순 끝까지")
 - `goal`·`mateIn`: 첫 채점 요청에 그대로 넣을 값. Lichess `mate` 태그면 `MATE` + 내 수 개수(1~4), 그 밖은 `WIN_MATERIAL`(`mateIn` null)
-- `theme`: 첫 수 채점 요청의 `theme` (이후 수에는 넣지 않음 — 기존 화면 규칙). 이 퍼즐의 Lichess 정답 첫 수는 이 theme으로 CORRECT임이 확인된 것만 들어 있음
+- `kind` (2026-12-09 추가): 연습 종류 = 요청한 `theme` 쿼리 값. 전술 퍼즐은 `theme`과 같음
+- `theme`: 첫 수 채점 요청의 `theme` (이후 수에는 넣지 않음 — 기존 화면 규칙). 이 퍼즐의 Lichess 정답 첫 수는 이 theme으로 CORRECT임이 확인된 것만 들어 있음.
+  **메이트 연습(`kind: "MATE"`)은 `null`** — 채점 요청에 theme을 넣지 않고 goal=MATE·mateIn으로만 채점. 메이트 퍼즐은 Lichess 정답 수순 **전체**가 CORRECT이고
+  체크메이트로 끝남이 확인된 것만 들어 있음 (DECISIONS "메이트 연습 모드")
 - `lichessThemes`: Lichess 태그 원문, `puzzleUrl`·`gameUrl`: 원본 링크 (출처 표기)
 
 ## GET /api/puzzles/{id}?theme= — id로 같은 형식 (다시 풀기·검증용)
-- `theme` 필수 (같은 퍼즐이 여러 theme에 들어 있을 수 있음). 그 theme에 없는 id → 404
+- `theme` 필수 = 연습 종류 (같은 퍼즐이 여러 종류에 들어 있을 수 있음). 그 종류에 없는 id → 404
 
 에러 (형식은 아래 "에러"와 같음)
-- 400 `BAD_REQUEST`: theme 없음·알 수 없는 값, 레이팅이 숫자가 아님, minRating > maxRating
-- 404 `PUZZLE_NOT_FOUND`: 그 theme·레이팅 범위에 퍼즐이 없음, 없는 id
+- 400 `BAD_REQUEST`: theme 없음·알 수 없는 값, 레이팅·mateIn이 숫자가 아님, minRating > maxRating, mateIn이 1~4 밖
+- 404 `PUZZLE_NOT_FOUND`: 그 종류·레이팅 범위(·mateIn)에 퍼즐이 없음, 없는 id
 
 ## 판정 규칙 (구현값, 이유는 DECISIONS.md)
 | goal | 결과 OK (WRONG 아님) | CORRECT 조건 |
 |---|---|---|
 | MATE | 둔 뒤 mateIn 이내 메이트 유지 | 결과 OK면 메이트 방법 무관 |
-| WIN_MATERIAL | 득실 ≥ max(2, 최선 득실 − 3), 또는 메이트 | 최선수이거나 득실 ≥ 최선 − 1 |
+| WIN_MATERIAL | 득실 ≥ max(2, 최선 득실 − 3) **이고 둔 뒤 평가 ≥ 최선 평가 − 150cp**(엔진 최선수·메이트 평가는 이 검사 제외, 2026-12-09 추가), 또는 메이트 | 최선수이거나 득실 ≥ 최선 − 1 |
 | BEST | 엔진 최선수, 또는 최선과 50cp 이내 (최선이 메이트면 메이트 유지) | 결과 OK |
 - theme 지정 + 감지 지원(FORK, PIN, SKEWER, DISCOVERED_ATTACK, HANGING_PIECE — 현재 정의된 theme 전부) + 미사용 → CORRECT 대신 ACCEPTED. theme은 결과 축 WRONG을 바꾸지 않음.
 - theme 감지 기준 (둔 수 직후 포지션만 봄):
@@ -132,7 +138,9 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 - `flipped`: 화면이 흑 시점이었는지 (auto면 추정 — 폰 위치 기준, 틀릴 수 있음 → 화면에서 뒤집기 제공)
 - `board`: 이미지에서 찾은 판 영역 (픽셀). 확인 화면에서 잘라 보여줄 때 사용
 - `uncertain`: 판정이 애매한 칸 (1등·2등 후보 오차 차이 25% 미만, 책 경로는 점유·색 판정이 경계값 근처). 확인 화면에서 강조할 칸
-- `warnings`: 킹 개수, 1·8랭크 폰 등 (FEN 검증은 채점 API가 최종적으로 함)
+- `warnings`: 킹 개수, 1·8랭크 폰 등 (FEN 검증은 채점 API가 최종적으로 함). 화면은 오류로 보여 고치기 전까지 풀이를 막음
+- `notices` (2026-12-09 추가): 풀이를 막지 않는 안내. 지금은 **작은 책 판**뿐 — 책 다이어그램 경로이고 칸이 14px 미만(판 약 112px 미만)이면
+  "판이 작습니다(칸 약 Npx) — 옅은 흰 폰·빈 칸을 잘못 읽었을 수 있으니 …" 한 줄. 화면 캡쳐 경로는 없음 (DECISIONS "작은 책 판 안내")
 - `turn` (2026-12-08 추가): 책 다이어그램 판만. `"b"` = 판 오른쪽 8랭크 옆의 ●(흑 차례 표시)를 읽음.
   `"w"` = ●가 놓일 자리가 모두 보이고 ●와 비슷한 것도 없어 "● 없음"이 확실함 → 백 차례 (사용자 결정: ● 없음 = 백).
   `null` = 모름 — 애매함(●와 비슷한 덩어리·판 옆 속이 찬 잉크·● 자리가 이미지 밖·칸이 작음), 화면 캡쳐(책 경로가 아님), 판이 뒤집힘(흑이 아래).

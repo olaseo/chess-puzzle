@@ -25,7 +25,7 @@ def test_recognize_ok():
     assert b["placement"] == "r1b2rk1/pp1nqppp/2p1p3/3pP3/1bPP4/2NB1N2/PP1Q1PPP/R3K2R"
     assert b["flipped"] is True
     assert b["board"] == {"x": 104, "y": 104, "size": 560}
-    assert b["uncertain"] == [] and b["warnings"] == []
+    assert b["uncertain"] == [] and b["warnings"] == [] and b["notices"] == []
     assert b["turn"] is None  # 화면 캡쳐는 차례를 읽지 않음 (책 판 옆 ●만 — app/turn.py)
     assert "fen" not in b  # 캐슬링·앙파상은 사용자 입력 (CLAUDE.md)
 

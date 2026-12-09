@@ -2,6 +2,7 @@
 // 준비: recognizer (cd recognizer && python3 -m uvicorn app.main:app --port 8001)
 //       backend    (cd backend && ./gradlew bootRun)  — /api/recognize 중계 + /api/grade 채점(Stockfish)
 // 실행: node frontend/e2e/recognize_flow.cjs [기본 URL, 생략 시 http://localhost:8080/] [스크린샷 폴더]
+//       E2E_FAIL_DIR=<폴더> 를 주면 실패한 단계 화면을 fail-<단계 번호>.png로 저장 (CI)
 // 입력 이미지는 recognizer/tests/fixtures/ 만 쓴다 (책 이미지는 저장소에 넣지 않음).
 const {chromium} = require("playwright")
 const fs = require("fs")
@@ -15,6 +16,7 @@ const expected = JSON.parse(fs.readFileSync(path.join(FIX, "expected.json"), "ut
 const b64 = (name) => fs.readFileSync(path.join(FIX, name)).toString("base64")
 
 const results = []
+let onFail = null   // 환경 변수 E2E_FAIL_DIR가 있으면 실패한 단계의 화면을 그 폴더에 저장 (CI artifact용)
 async function step(name, fn) {
     try {
         await fn()
@@ -23,6 +25,7 @@ async function step(name, fn) {
     } catch (e) {
         results.push(["FAIL", name])
         console.log("FAIL", name, "\n  ", e.message.split("\n").slice(0, 6).join("\n   "))
+        if (onFail) await onFail(results.length).catch(() => {})
     }
 }
 
@@ -35,6 +38,11 @@ async function step(name, fn) {
         if (["error", "warning"].includes(m.type()) && !/status of 422/.test(m.text())) consoleProblems.push(m.text())
     })
     page.on("pageerror", e => consoleProblems.push(e.message))
+    const FAIL_DIR = process.env.E2E_FAIL_DIR
+    if (FAIL_DIR) {
+        fs.mkdirSync(FAIL_DIR, {recursive: true})
+        onFail = (n) => page.screenshot({path: path.join(FAIL_DIR, `fail-${String(n).padStart(2, "0")}.png`), fullPage: true})
+    }
     await page.goto(BASE)
     await page.waitForSelector("#board rect[data-square=e4]")
 
@@ -369,6 +377,31 @@ async function step(name, fn) {
         await page.waitForFunction(() => !document.body.classList.contains("solving"))
     })
 
+    await step("작은 책 판(칸 12px): 인식 안내(풀이 막지 않음) + 판 목록 ⚠", async () => {
+        // book_synth_turn.png를 0.5배로 줄여 붙여넣기 → 책 판 칸 12px < 14px (DECISIONS "작은 책 판 안내")
+        await page.evaluate(async (b64png) => {
+            const img = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = "data:image/png;base64," + b64png })
+            const c = document.createElement("canvas")
+            c.width = Math.round(img.width / 2); c.height = Math.round(img.height / 2)
+            const ctx = c.getContext("2d")
+            ctx.imageSmoothingQuality = "high"
+            ctx.drawImage(img, 0, 0, c.width, c.height)
+            const blob = await new Promise(res => c.toBlob(res, "image/png"))
+            const dt = new DataTransfer()
+            dt.items.add(new File([blob], "small.png", {type: "image/png"}))
+            document.dispatchEvent(new ClipboardEvent("paste", {clipboardData: dt, bubbles: true}))
+        }, b64("book_synth_turn.png"))
+        await page.waitForFunction(() => /판 3개 중/.test(document.querySelector("#recogStatus").textContent)
+            && !document.querySelector("#recogStatus").classList.contains("busy"))
+        const labels = await page.$$eval("#boardList button span", s => s.map(x => x.textContent))
+        assert.ok(labels.every(l => l.includes("⚠")), labels.join(" | "))
+        const c = await checks()
+        const notice = c.filter(x => x.startsWith("warn") && x.includes("인식 안내: 판이 작습니다"))
+        assert.equal(notice.length, 1, c.join(" | "))
+        assert.ok(!c.some(x => x.startsWith("error") && x.includes("판이 작습니다")), "안내는 오류(풀이 막음)가 아님")
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-8-small-book.png"), fullPage: true})
+    })
+
     await step("판 없는 이미지 → BOARD_NOT_FOUND 안내, 기존 판 유지", async () => {
         const before = await fen()
         await upload("partial_board.png")
@@ -380,7 +413,8 @@ async function step(name, fn) {
     // ---------- 테마 연습 (Lichess 퍼즐) ----------
     // 무작위 API를 고정 퍼즐로 바꿔(같은 서버의 GET /api/puzzles/{id}) 결과를 정해 둔다. 마지막 단계는 실제 무작위.
     // PRACTICE: puzzles/fork.json의 4IENT(레이팅 862) — Lichess 정답 Ne7+ Kf8 Nxc8: 내 수 2개(정답 수순 끝까지).
-    //   Ne7+ CORRECT(FORK), alt cxd3은 결과는 좋지만 포크가 아님(ACCEPTED) → 둘 다 다음 수로 이어짐
+    //   Ne7+ CORRECT(FORK). alt cxd3은 기물(+3)은 얻지만 둔 뒤 평가 -2.75 / 최선 +5.00 → WRONG (DECISIONS "WIN_MATERIAL 평가 붕괴", 2026-12-09.
+    //   그 전에는 득실만 봐서 ACCEPTED였음). 4IENT의 합법수 26개 중 결과 OK는 Ne7+뿐 (VERIFICATION)
     const PRACTICE = {theme: "FORK", id: "4IENT", alt: "c2d3"}
     let practiceData = null, randomQuery = null
     const solveSquares = (uci) => [uci.slice(0, 2), uci.slice(2, 4)]
@@ -451,18 +485,17 @@ async function step(name, fn) {
         if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-2-correct.png"), fullPage: true})
     })
 
-    await step("테마 연습: 다시 풀기 → 결과는 좋지만 포크가 아닌 수 → ACCEPTED", async () => {
+    await step("테마 연습: 다시 풀기 → 기물은 얻지만 형세가 무너지는 수 → WRONG, 퍼즐 종료·정답 수순", async () => {
         await page.click("#practiceRetry")
         await waitPracticeReady()
         assert.equal(await page.locator("#moveList li").count(), 0)
         assert.equal(await page.isVisible("#practiceSolution"), false)
         for (const sq of solveSquares(PRACTICE.alt)) await clickSquare(sq)
         await waitVerdict(1)
-        assert.match(await page.textContent("#verdict"), /ACCEPTED/)
-        assert.match(await page.textContent("#feedback"), /목표 전술\(FORK\)을 쓰지 않았습니다/)
-        // WRONG이 아니면 이어감: 서버 응수 뒤 남은 내 수 1
-        await page.waitForFunction(() => /남은 내 수 1/.test(document.querySelector("#status").textContent))
-        assert.equal(await page.isVisible("#practiceSolution"), false)
+        assert.match(await page.textContent("#verdict"), /WRONG/)
+        assert.match(await page.textContent("#feedback"), /기물은 얻지만\(\+3\) 그 뒤 형세가 크게 나빠집니다.*최선수: Ne7\+/)
+        await page.waitForFunction(() => /퍼즐 종료/.test(document.querySelector("#status").textContent))
+        assert.equal(await page.isVisible("#practiceSolution"), true, "WRONG으로 끝나면 정답 수순 표시")
     })
 
     await step("테마 연습: 정답 보기 → 판 수정으로 → 연습 전 편집 상태 그대로, 출처 표기, 실제 무작위 퍼즐", async () => {
@@ -492,6 +525,68 @@ async function step(name, fn) {
         await page.click("#practiceExit")
         await page.waitForFunction(() => !document.body.classList.contains("solving"))
         assert.equal(await fen(), editFenBefore)
+    })
+
+    // ---------- 메이트 연습 (Lichess mateIn1~4, DECISIONS "메이트 연습 모드") ----------
+    // MATE_PRACTICE: puzzles/mate.json의 4Lt5I(레이팅 1120, mateIn2) — Lichess 정답 Ne7+ Qxe7 Qxh7#. 채점 theme 없이 goal=MATE
+    const MATE_PRACTICE = {id: "4Lt5I", mateIn: 2}
+    let mateData = null, mateQuery = null
+    const waitMateReady = () => page.waitForFunction(() => /목표: \d수 메이트\./.test(document.querySelector("#status").textContent))
+
+    await step("메이트 연습: 메이트 고르면 '몇 수' 선택 → 새 퍼즐(theme 없음) → 정답 수순 끝까지 → 체크메이트·퍼즐 완료", async () => {
+        assert.equal(await page.isVisible("#practiceMateIn"), false, "전술 연습에서는 '몇 수' 숨김")
+        await page.selectOption("#practiceTheme", "MATE")
+        assert.equal(await page.isVisible("#practiceMateIn"), true)
+        await page.route("**/api/puzzles/random?*", async (route) => {
+            mateQuery = new URL(route.request().url()).searchParams
+            const res = await route.fetch({url: new URL(`api/puzzles/${MATE_PRACTICE.id}?theme=MATE`, BASE).href})
+            mateData = await res.json()
+            await route.fulfill({response: res})
+        })
+        const grades = []
+        page.on("request", r => { if (r.url().endsWith("/api/grade")) grades.push(JSON.parse(r.postData())) })
+        await page.selectOption("#practiceLevel", "0-1199")
+        await page.selectOption("#practiceMateIn", String(MATE_PRACTICE.mateIn))
+        await page.click("#practiceNew")
+        await waitMateReady()
+        assert.equal(mateQuery.get("theme"), "MATE")
+        assert.equal(mateQuery.get("mateIn"), "2")
+        assert.equal(mateQuery.get("maxRating"), "1199")
+        assert.equal(mateData.kind, "MATE")
+        assert.equal(mateData.theme, null)
+        assert.equal(mateData.solution.length, 3)
+        const details = await page.textContent("#practiceDetails")
+        assert.match(details, new RegExp(`Lichess ${MATE_PRACTICE.id} · 레이팅 ${mateData.rating}`))
+        assert.match(details, /연습메이트 · 2수/)
+        assert.doesNotMatch(details, /연습 전술/)
+        const status = await page.textContent("#status")
+        assert.match(status, /목표: 2수 메이트\. 한 수를 두세요\./)
+        assert.doesNotMatch(status, /연습 전술|undefined|null/)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-mate-1-start.png"), fullPage: true})
+        // 첫 수: goal=MATE·mateIn 2, theme 없음
+        for (const sq of solveSquares(mateData.solution[0])) await clickSquare(sq)
+        await waitVerdict(1)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
+        assert.deepEqual([grades[0].goal, grades[0].mateIn, grades[0].theme, grades[0].movesLeft], ["MATE", 2, undefined, undefined])
+        // Lichess 응수 뒤 둘째 수 (1수 이내 메이트)
+        await page.waitForFunction(() => /2번째 수를 두세요 \(1수 이내 메이트\)/.test(document.querySelector("#status").textContent))
+        await waitPieceOn(mateData.solution[1].slice(2, 4), "bq")
+        assert.equal(await page.isVisible("#practiceSolution"), false)
+        for (const sq of solveSquares(mateData.solution[2])) await clickSquare(sq)
+        await waitVerdict(2)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
+        assert.deepEqual([grades[1].goal, grades[1].mateIn, grades[1].theme], ["MATE", 1, undefined])
+        assert.doesNotMatch(await page.textContent("#details"), /감지된 전술/, "메이트 연습은 감지된 전술 숨김")
+        await page.waitForFunction(() => /2수 만에 메이트했습니다/.test(document.querySelector("#status").textContent))
+        assert.equal(await page.isVisible("#practiceSolution"), true)
+        assert.equal(await page.getAttribute("#practicePuzzleLink", "href"), `https://lichess.org/training/${MATE_PRACTICE.id}`)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-mate-2-checkmate.png"), fullPage: true})
+        await page.unroute("**/api/puzzles/random?*")
+        await page.click("#practiceExit")
+        await page.waitForFunction(() => !document.body.classList.contains("solving"))
+        assert.equal(await fen(), editFenBefore)
+        await page.selectOption("#practiceTheme", "FORK")
+        assert.equal(await page.isVisible("#practiceMateIn"), false)
     })
 
     await step("콘솔 오류·경고 0건", async () => {

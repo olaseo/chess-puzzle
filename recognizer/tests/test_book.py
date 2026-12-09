@@ -46,6 +46,22 @@ def test_book_style_board(fen, hatch):
     assert r.placement == fen
 
 
+def test_small_book_board_notice():
+    """작은 책 판(칸 < SMALL_BOOK_CELL px)이면 풀이를 막지 않는 안내(notices), 보통 크기·화면 캡쳐는 없음 (DECISIONS "작은 책 판 안내")"""
+    big = recognize(synth_board(FENS[1], cell=24), "white")
+    assert big.book and big.notices == [] and big.warnings == []
+    small = recognize(synth_board(FENS[1], cell=12), "white")
+    assert small.book and len(small.notices) == 1 and "칸 약 12px" in small.notices[0]
+    assert small.warnings == [] or small.placement != FENS[1]  # 안내는 warnings(풀이 막음)에 넣지 않음
+
+
+def test_notices_only_for_book_path():
+    from app.recognize import SMALL_BOOK_CELL, _notices
+    assert _notices(True, 8 * (SMALL_BOOK_CELL - 0.5))
+    assert _notices(True, 8 * SMALL_BOOK_CELL) == []
+    assert _notices(False, 8 * 8) == []  # 화면 캡쳐 경로는 안내 대상 아님 (이번 측정은 책 판만)
+
+
 def test_book_page_with_several_boards():
     boards = [synth_board(f) for f in FENS]
     page = np.full((boards[0].shape[0] + 40, sum(b.shape[1] for b in boards) + 80, 3), 255, np.uint8)

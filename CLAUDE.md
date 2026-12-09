@@ -7,19 +7,24 @@
   - chess/   : 경량 보드 (FEN 검증, 공격 계산, 기물 득실). 합법수 생성은 하지 않음
   - engine/  : Stockfish UCI 연동, 프로세스 풀
   - grading/ : 채점 판정(GradingService, 허용 범위 상수), 전술 감지(TacticDetector)
-  - puzzles/ : 테마 연습 퍼즐(Lichess CC0, resources/puzzles/<theme>.json을 시작 시 읽음), `GET /api/puzzles/random`·`/{id}`
+  - puzzles/ : 테마 연습 퍼즐(Lichess CC0, resources/puzzles/<연습 종류>.json을 시작 시 읽음), `GET /api/puzzles/random`·`/{id}`.
+    연습 종류 `PracticeKind` = 전술 5개 + MATE(메이트 1~4수, 채점 theme 없음) — 채점 enum `Theme`에 MATE를 넣지 않는다
   - web/     : 컨트롤러, 에러 응답
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
 - recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)
   - app/recognize.py: 판 찾기·칸 분류·방향 추정, app/main.py: `POST /recognize`
   - app/book.py: 책 다이어그램 칸 읽기, app/turn.py: 책 판 옆 ● → 흑, ● 확실히 없음 → 백 차례(`turn`)
+  - 작은 책 판(칸 < 14px)은 `notices`(풀이 안 막는 안내). 칸 크기별 정확도 experiments/book_check/eval_cellsize.py
   - tests/fixtures/: 렌더·UI 캡쳐 이미지 + expected.json
+- .github/   : CI (GitHub Actions) — **구현됨** (workflows/ci.yml, actions/{install-stockfish,setup-playwright}, scripts/check_junit.py)
 - docker-compose로 전체 실행 — **구현됨** (Windows Docker Desktop 수동 확인 + 클라우드 컨테이너에서 e2e 17/17 — 클라우드 빌드는 experiments/docker_cloud_build.sh) (docker-compose.yml, backend/Dockerfile, recognizer/Dockerfile). 외부 공개는 backend 8080만, recognizer는 내부망
 
 ## 명령
 - 테스트: `cd backend && ./gradlew test`
-- 테마 연습 퍼즐 다시 만들기: experiments/build_theme_puzzles.py (candidates → build, theme 하나씩, 서버 필요), 끝까지 풀기 검증 experiments/theme_puzzle_flow.py
+- CI: `.github/workflows/ci.yml` — push(main, claude/**)·PR(main)·수동 실행마다 backend test·recognizer pytest·e2e(직접)·docker compose(e2e) (문서만 바뀐 커밋은 안 돎).
+  건너뛴 테스트가 있으면 실패. 결과 `gh api "repos/olaseo/chess-puzzle/actions/runs?branch=<브랜치>"`, 로그 `.../actions/jobs/{id}/logs`, 재실행 `gh api -X POST .../actions/workflows/ci.yml/dispatches -f ref=<브랜치>`
+- 테마 연습 퍼즐 다시 만들기: experiments/build_theme_puzzles.py (candidates → build, theme 하나씩, 서버 필요. MATE는 `--bin 0~3` → assemble), 끝까지 풀기 검증 experiments/theme_puzzle_flow.py
 - 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`, `POST /api/recognize`(multipart image → 인식 서버 중계, 꺼져 있으면 503 RECOGNIZER_UNAVAILABLE)
 - 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`. 8080이 이미 쓰이면 `HOST_PORT=18080 docker compose up`, 영구로는 저장소 루트 `.env`에 `HOST_PORT=18080` (git 제외) (e2e는 `node frontend/e2e/recognize_flow.cjs http://localhost:18080/`)
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
@@ -27,7 +32,7 @@
 - 인식 정확도 검증: experiments/recognizer_check.py (저장소 루트 정적 서버 8765 + node playwright 필요)
 - 설정: backend/src/main/resources/application.yml (엔진 경로, 풀 크기, 분석 시간 상한·노드 한도)
 - Stockfish: **19 고정** (공식 릴리스 sf_19 universal, sha256 고정) → /usr/games/stockfish 링크, 다른 경로는 STOCKFISH_PATH.
-  설치는 클라우드 환경 setup script·backend/Dockerfile과 같은 절차 (docs/DECISIONS.md "Stockfish 버전 고정"). apt 판은 16이라 EngineVersionTest 실패
+  설치는 클라우드 환경 setup script·backend/Dockerfile·CI(.github/actions/install-stockfish)와 같은 절차 (docs/DECISIONS.md "Stockfish 버전 고정"). apt 판은 16이라 EngineVersionTest 실패
 
 ## 규칙
 - 채점은 "엔진 1순위 수 일치"가 아니다. 퍼즐 목표(MATE / WIN_MATERIAL / BEST)별 규칙으로 판정한다
@@ -37,7 +42,7 @@
 - Stockfish 분석 시간에 상한을 둔다 (기본 1초). 분석량은 노드 한도(기본 50만)로 고정해 같은 요청은 같은 결과 — 노드 한도를 바꾸면 experiments/node_limit_check.sh·long_mate_boundary.py로 확인
 - 합법수·메이트 판정은 Stockfish(`go perft 1`)에 맡긴다. 체스 규칙을 Java로 다시 구현하지 않는다
 - 엔진 결과는 실행마다 흔들린다: 엔진 관련 변경 후에는 Stockfish 테스트를 여러 번 돌려 확인한다
-- Stockfish 버전을 바꿀 때는 세 곳(클라우드 setup script·backend/Dockerfile·EngineVersionTest)을 함께, setup script 변경은 사용자 승인 후
+- Stockfish 버전을 바꿀 때는 네 곳(클라우드 setup script·backend/Dockerfile·EngineVersionTest·.github/actions/install-stockfish/action.yml)을 함께, setup script 변경은 사용자 승인 후
 - 엔진 테스트는 Stockfish가 없으면 건너뛴다 → "통과"가 아니라 "건너뜀"이 아닌지 확인한다
 - 화면 변경은 브라우저(Playwright)로 직접 확인한다. 기물 그림은 CC BY-SA 3.0 → 화면 하단 출처 표기 유지
 - 라이브러리 추가 시 라이선스 확인 (GPL 제외: chessground 등)
@@ -47,7 +52,8 @@
 ## 우선순위
 - 메인 흐름(화면 캡쳐 → 인식 → 사용자 확인 → 풀이·채점)을 끝까지 동작시키는 것이 1순위
 - 전술 감지 확장·퍼즐 DB 테마 연습은 메인 흐름이 동작한 뒤(둘 다 구현됨). "다음 할 일"을 정할 때 이 순서를 지킨다
-- 테마 연습 퍼즐은 "Lichess 정답 첫 수가 우리 채점으로 theme CORRECT"인 것만 넣는다 — 판정·감지 정의를 바꾸면 리소스를 다시 생성하고 theme_puzzle_flow.py로 정답 수순 끝까지 CORRECT인지 검증 (화면은 MATE 아닌 퍼즐도 수순 끝까지 둠, movesLeft)
+- 테마 연습 퍼즐은 "Lichess 정답 첫 수가 우리 채점으로 theme CORRECT"인 것만 넣는다 — 판정·감지 정의를 바꾸면 리소스를 다시 생성하고 theme_puzzle_flow.py로 정답 수순 끝까지 CORRECT인지 검증 (화면은 MATE 아닌 퍼즐도 수순 끝까지 둠, movesLeft).
+  메이트 연습(mate.json)은 "정답 수순 전체가 goal=MATE로 모든 수 CORRECT + 체크메이트"인 것만 (구간 4 × mateIn 1~4 × 25)
 
 ## 세션 시작 시
 1. docs/HANDOFF.md를 먼저 읽는다

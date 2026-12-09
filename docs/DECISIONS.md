@@ -627,3 +627,128 @@
 - 넣은 1,000개를 이 흐름으로 끝까지 풀어 보니 **1000/1000이 모든 수 CORRECT** (이후 수 1,382개 WRONG·ACCEPTED 0, 2회 판정 차이 0 — VERIFICATION 같은 날)
 - 그래서 "정답 수순 전체 CORRECT"를 고르기 기준에 넣어도 빠지는 퍼즐이 없음 → build 스크립트·리소스 변경 없음. 판정·감지 정의를 바꾸면 theme_puzzle_flow.py로 다시 확인
 - 서버 응수와 Lichess 응수가 19%에서 달라 "Lichess 수순 위면 Lichess 응수" 규칙이 필요함을 확인
+
+## 2026-12-09 — CI (GitHub Actions) — 설계
+로컬 컨테이너에서만 하던 검증(backend 테스트·recognizer 테스트·e2e)을 push·PR마다 저장소에 남긴다. 파일: `.github/workflows/ci.yml`,
+Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), 건너뜀 검사는 `.github/scripts/check_junit.py`.
+
+### 트리거
+- `push`: `main`, `claude/**` — 작업 브랜치 push로도 돌아야 세션 안에서 결과를 볼 수 있음(PR을 만들지 않는 작업 방식)
+- `pull_request`: `main` 대상. `workflow_dispatch`: 같은 커밋 재실행(흔들림 확인)용
+- `paths-ignore: docs/**, **/*.md` — 세션 일지(HANDOFF) 커밋이 잦아 문서만 바뀐 커밋까지 돌리면 결과 목록이 묻힘. 문서만 바꾼 뒤 확인이 필요하면 workflow_dispatch
+- `concurrency`: 같은 ref의 이전 실행은 취소(빠르게 연속 push할 때 오래된 결과를 기다리지 않음)
+- 저장소가 public → 표준 러너(ubuntu-24.04, 4 vCPU)·분 제한 없음. private으로 바뀌면 2 vCPU·월 분 한도 → docker job부터 줄일 것
+
+### job 나누기 (서로 독립, 병렬)
+| job | 내용 | 왜 따로 |
+|---|---|---|
+| `backend` | JDK 21(temurin) + Stockfish 19 + 노드 한도 확인 + `./gradlew test` + 건너뜀 0 검사 | 엔진 테스트가 핵심. 실패 원인이 가장 많이 나올 곳 |
+| `recognizer` | Python 3.13 + `pytest` + 건너뜀 0 검사 | Java·Stockfish 불필요, 가장 빨리 끝남 |
+| `e2e` | jar 빌드(`bootJar`, 테스트 제외) + 인식 서버(uvicorn) + backend(java -jar) 직접 띄움 + Playwright(Chromium)로 `recognize_flow.cjs` | 화면 흐름 전체. 로컬·HANDOFF 명령과 같은 방식 |
+| `docker` | `docker compose build` → `up` → 이미지 안 Stockfish 버전·노드 한도 확인 → 같은 e2e를 compose에 대고 실행 | Dockerfile(Stockfish 설치 절차 포함)·compose가 깨지지 않았는지. HANDOFF "Docker 전체 실행으로 연습 화면 확인" |
+- e2e를 **직접 띄움 vs compose** 비교: 직접 = 빌드 1~2분, 로그를 바로 파일로, 개발 명령과 같음. compose = 이미지 빌드 수 분, 배포 형태 그대로.
+  → 주 신호는 직접(e2e), compose는 별도 job(docker)으로 둘 다 돌린다. 병렬이라 전체 시간은 가장 긴 job으로 정해짐
+- `needs`로 묶지 않음: 한 job이 실패해도 나머지 결과를 같이 봄
+
+### Stockfish 19: backend/Dockerfile과 같은 절차
+- 공식 릴리스 `sf_19` `stockfish-linux-x86-64-universal.tar.gz` → sha256 고정값 확인 → `/opt/stockfish/sf_19/`에 풀기 → `/usr/games/stockfish` 링크 → `stockfish compiler` 첫 줄 출력.
+  backend·e2e 두 job이 쓰므로 composite action 하나로. tar는 `actions/cache`(키에 태그·sha256 포함)로 캐시하되 **캐시에서 온 파일도 매번 sha256 확인**
+- 버전을 바꿀 때 고칠 곳이 **네 곳**: ① 클라우드 setup script(사용자 승인) ② backend/Dockerfile ③ EngineVersionTest ④ `.github/actions/install-stockfish/action.yml` (CLAUDE.md 규칙도 네 곳으로)
+
+### "건너뜀"을 실패로
+- 엔진 테스트는 Stockfish가 없으면 건너뜀(assumption) → 설치가 조용히 깨지면 CI가 초록으로 보일 수 있다. JUnit XML(Gradle `build/test-results/test/*.xml`, pytest `--junitxml`)의
+  tests·skipped·failures·errors를 합산해 **skipped ≠ 0 또는 tests = 0이면 실패**. 합계는 job 요약(GITHUB_STEP_SUMMARY)에 적음
+- 기대 개수(125 등)를 박아 두지 않은 이유: 테스트를 추가할 때마다 워크플로를 고쳐야 함. 개수는 요약에서 보고 VERIFICATION에 기록
+
+### 엔진 흔들림: 러너 CPU에서 노드 한도가 먼저 닿는지
+- backend job에서 테스트 전에 `experiments/node_limit_check.sh 500000`(8개 포지션, 서버와 같은 옵션)을 돌려 요약에 남긴다. 8/8이 아니면 **경고(annotation)만** —
+  엔진 설정은 바꾸지 않는 것이 규칙이고, 러너 CPU는 실행마다 다를 수 있어 실패로 만들면 무관한 커밋이 빨갛게 됨. 결과는 VERIFICATION, 8/8이 아니면 HANDOFF 질문
+- docker job도 이미지 안에서 같은 스크립트를 돌림(배포 형태 기준)
+
+### 캐시·액션
+- Gradle: `actions/setup-java`의 `cache: gradle`. pip: `actions/setup-python`의 `cache: pip`. Stockfish tar·Playwright Chromium: `actions/cache`
+- 액션은 GitHub 공식(`actions/*`, MIT)만. **커밋 SHA로 고정**(태그는 옮겨질 수 있음), 옆 주석에 버전. Docker는 러너에 깔린 docker compose 사용(추가 액션 없음)
+- Playwright는 로컬 개발 환경과 같은 **1.63.0**(Apache-2.0)을 npm으로 임시 폴더에 설치 → `NODE_PATH`로 e2e가 찾게 함(저장소에 package.json을 만들지 않음)
+- 권한: `permissions: contents: read`만
+
+### 실패했을 때 남기는 것
+- e2e·docker: 서버 로그(backend·recognizer 또는 compose logs)와 스크린샷 폴더를 artifact로(실패 시만, 7일). e2e 스크립트는 스크린샷 폴더를 주면 실패한 단계마다 화면을 저장
+- backend: Gradle 테스트 보고서(HTML·XML)를 실패 시 artifact로
+
+## 2026-12-09 — 메이트 연습 모드 (Lichess mateIn1~4) — 설계
+"테마 연습" 목록에 **메이트 (1~4수)** 를 더한다. 사용자 선택(HANDOFF "사용자 판단 필요" 1 → 이번 세션 지시). 수치 근거는 VERIFICATION "메이트 연습 모드".
+
+### 연습 종류와 채점 theme 분리: `PracticeKind` (FORK·PIN·SKEWER·DISCOVERED_ATTACK·HANGING_PIECE·MATE)
+- 지금 연습 API·리소스는 채점 enum `Theme`(TacticDetector 전술)을 키로 쓴다. 메이트는 전술 감지 대상이 아니므로 **`Theme`에 MATE를 넣지 않는다**
+  (넣으면 `POST /api/grade` theme 값이 늘고, "theme 지정 + 감지 지원 + 미사용 → ACCEPTED" 규칙에 감지 없는 값이 섞임 — TacticDetector 정의 변경 금지)
+- 연습 쪽만 `puzzles.PracticeKind`를 쓴다: 전술 5개는 같은 이름의 `Theme`에 대응, MATE는 대응 theme 없음.
+  메이트 퍼즐의 채점 요청은 **theme 없이 goal=MATE, mateIn**(기존 MATE 흐름 그대로)
+- API 하위 호환: 쿼리 이름 `theme`를 **그대로** 두고 값에 `MATE`를 더한다(기존 화면·e2e·스크립트 무변경). 응답에 `kind`(연습 종류)를 더하고,
+  `theme`(첫 채점 요청에 넣을 값)는 MATE면 `null`. 전술 퍼즐은 `kind` = `theme`이라 기존 클라이언트에 변화 없음
+  - 대안: 새 쿼리 `kind` + `theme` 별칭 → 같은 뜻의 이름 두 개, 둘 다 오면 규칙이 필요. 값 하나 늘리는 편이 단순
+  - 대안: 응답 `theme: "MATE"` → 화면이 그대로 `POST /api/grade`에 넣으면 400. 받는 쪽이 매번 걸러야 함 → null이 안전
+
+### 데이터: `puzzles/mate.json` (파일의 `theme` 필드 = 연습 종류 "MATE")
+- 후보: 기존과 같은 DB 앞 60만 행, Popularity ≥ 80, NbPlays ≥ 300, equality 제외, `mate` 태그 + `mateIn1~4` 태그 + 태그 수 = 정답 수순의 내 수 개수
+  (보장 범위 4수 — "메이트 퍼즐 보장 범위", mateIn5 이상 제외). 전술 태그와 무관
+- 후보 분포(구간별 mateIn 1/2/3/4): ~1199 = 31,800/25,320/4,613/164, 1200–1599 = 6,584/12,407/4,247/690, 1600–1999 = 1,512/5,179/2,889/743, 2000~ = 37/789/1,059/586
+  → 레이팅 구간 × 50을 무작위로 뽑으면 mateIn이 구간에 따라 크게 치우침(입문 50개 중 mateIn4 기대 0.1개, 고급 중 mateIn1 기대 0.7개, 전체 mateIn4 약 17개)
+- **결정: 레이팅 4구간 × mateIn 4칸 × 15개 = 240개** (같은 날 후속 결정으로 **칸당 25 = 400개** — 아래 "후속 결정"), 화면에서 **"몇 수 메이트"(전체/1/2/3/4)를 난이도와 함께** 고른다
+  - 이유: 메이트 연습은 "몇 수"가 난이도만큼 중요한 축(Lichess도 mateIn1~4를 따로 둠). 구간 × 50 무작위면 "입문 + 4수"·"고급 + 1수"가 비어 404가 남
+  - 16칸 모두 후보가 37개 이상이라 15개는 채울 수 있음(통과율에 따라 — VERIFICATION). 칸당 15개는 최근 30개 제외(exclude)를 다 쓰지는 못하지만
+    "전체" 난이도·"전체" 수로 고르면 섞임. 크기 약 65KB → 리소스 합계 1MB 안
+  - 고르는 순서: 기존과 같이 **구간 후보를 seed 고정(SEED + 5)으로 섞은 순서**대로 보며 mateIn 칸이 15개 찰 때까지(찬 칸의 후보는 채점하지 않고 넘김)
+- API: `GET /api/puzzles/random`에 선택 쿼리 `mateIn`(1~4) — 그 수의 메이트 퍼즐만. 종류와 무관한 필터(전술 퍼즐 중 목표 MATE인 것에도 적용)
+
+### 고르기 기준: Lichess 정답 수순 **전체**를 goal=MATE로 채점해 모든 수 CORRECT + 체크메이트로 끝남
+- 화면 흐름 그대로: 루트 = Lichess FEN + 상대 첫 수, 첫 요청 goal=MATE·mateIn=N(theme 없음), 이후 응답 goal + mateIn − 1, 상대 응수는 Lichess 수순(사용자가 수순대로 둠)
+- 마지막 수에서 서버가 `puzzleFinished=true`이고 그 포지션이 체크메이트(Stockfish `d`의 Checkers 있음 + `go perft 1` = 0)여야 통과
+- 기존 테마 퍼즐의 메이트 95/95가 끝까지 체크메이트였음 — 같은 기준. 통과율·탈락 유형(어느 수에서 WRONG·ACCEPTED·끝나지 않음)을 VERIFICATION에
+
+### 화면
+- 전술 목록에 "메이트 (1~4수)" 추가. 메이트를 고르면 "몇 수" 선택이 보임. 연습 세부의 "연습 전술" 줄은 메이트면 "연습: 메이트 · N수"
+- 풀이는 기존 MATE 흐름(mateIn − 1로 이어 감)과 Lichess 응수 우선 규칙 그대로. 상태 줄에서 "연습 전술"은 theme이 있을 때만
+
+### 구현 결과 (2026-12-09, 수치는 VERIFICATION "메이트 연습 모드")
+- mate.json 240개(16칸 × 15) 63,647 bytes, 채점한 240개 모두 통과(탈락 0) — 4수 이하 Lichess 메이트는 지금 판정·노드 한도에서 모두 CORRECT. 재생성 sha256 동일
+- 화면 흐름 그대로 끝까지 2회: 240/240 모든 수 CORRECT + 체크메이트, 차이 0
+- 화면: "전술" 목록 끝에 "메이트 (1~4수)", 고르면 "몇 수 메이트"(전체/1~4수) 선택. 세부 "연습 메이트 · N수", 상태 줄은 theme이 있을 때만 "연습 전술"
+- 채점 결과 패널의 "감지된 전술"은 메이트 연습에서도 그대로 보임(서버가 늘 감지해 돌려줌 — 판정에는 쓰지 않음, theme이 없으므로). 숨길지는 바꾸지 않음
+
+### CI 결과 (2026-12-09, VERIFICATION "CI")
+- 4회 실행(push 3 + workflow_dispatch 1): 첫 회 docker job SIGPIPE 실패를 고친 뒤 3회 연속 4 job 초록. 건너뜀 0, 러너 3종 CPU 모두 노드 한도 8/8(최대 702ms)
+
+## 2026-12-09 — 후속 결정 (사용자: "확인해 줄 수 없으니 판단해서 진행", 근거를 여기 남김)
+### 메이트 연습 칸당 15 → 25개 (mate.json 400개)
+- 칸당 15개면 "입문 + 2수"처럼 한 칸을 고정해 풀 때 15번 안에 반복되고, 화면의 최근 30개 제외(exclude)가 다 쓰이지 못함(칸이 30보다 작으면 제외를 무시하고 고름)
+- 25개: 후보가 가장 적은 칸(2000~ 1수, 37개)도 채움(통과율 100%), 크기 105,630 bytes(합계 377KB, 상한 1MB). 같은 seed·순서라 **기존 240개는 그대로 포함**(e2e 퍼즐 4Lt5I 유지)
+- 30 이상은 2000~ 1수 칸 후보가 37개뿐이라 여유가 없고, 반복 줄이기 효과도 exclude 30과 같아짐 → 25
+
+### 메이트 연습 결과 패널에서 "감지된 전술" 숨김
+- 메이트 연습은 채점 theme이 없어 감지 결과가 판정에 쓰이지 않음. 보이면 "PIN" 같은 값이 목표와 무관하게 나와 헷갈림(스크린샷 practice-mate-2에서 확인)
+- 숨기는 곳은 메이트 연습뿐. 자유 풀이(theme 없음)는 그대로 보임 — 사용자가 어떤 전술이었는지 참고로 쓰는 값이라
+
+### CI docker job은 모든 push에서 그대로
+- 저장소 public → 분 제한 없음. 병렬이라 전체 시간에 더해지는 것은 가장 긴 job과의 차이뿐(관측 132~281s, e2e 직접 76~307s와 비슷)
+- Dockerfile·compose·Stockfish 설치 절차가 깨지는 것을 작업 브랜치 단계에서 잡는 가치가 큼. private으로 바뀌면 `if: github.event_name != 'push' || github.ref == 'refs/heads/main'`으로 줄일 것
+
+## 2026-12-09 — 작은 책 판 안내 (`notices`, recognizer/app/recognize.py `SMALL_BOOK_CELL = 14`)
+- 약점 (a)(저해상도 책 판의 옅은 흰 폰 → 빈 칸)는 지금 특징으로 고칠 수 없음("책 페이지 판 찾기 보강") → 대안으로 남겨 둔 "작은 판 경고"의 형식을 정함
+- **형식: `warnings`가 아닌 새 필드 `notices`(풀이를 막지 않음)**. `warnings`는 화면이 오류로 보여 풀이를 막는데, 작은 판이라도 다 맞게 읽은 경우가 많아(12~14px 47% 완전 일치)
+  막으면 안 됨. 화면은 확인 목록에 주황 "인식 안내:"로 보이고, 배치를 고친 뒤에도 남김(원본과 비교하라는 뜻이라). 판 목록 버튼에 ⚠
+- **기준 14px**: 책 4장을 배율 0.4~2.0(14종)으로 바꿔 판 310개 측정(experiments/book_check/eval_cellsize.py, VERIFICATION) — 판당 틀린 칸 <12px 2.5~4.3, 12~14px 0.96,
+  14~24px 0.3~0.75, ≥24px 약 0.1. 14px 미만 판이 틀린 칸의 약 80%. 원본 책 사진은 칸 18~25px라 안내가 뜨지 않음
+- 책 경로만: 화면 캡쳐 경로의 작은 판은 측정하지 않았음. 한계: 책 2종 4장 기준(과적합 위험 — 다른 책 이미지가 생기면 eval_cellsize.py로 다시 확인)
+
+## 2026-12-09 — WIN_MATERIAL 평가 붕괴 (발견 → **사용자 결정으로 적용**, 같은 날)
+- 측정(VERIFICATION 같은 날 "WIN_MATERIAL 판정 점검"): 전술 연습 1,000개 첫 수에서 Lichess 수 말고 "결과 OK"로 인정된 139개 수가 **전부** 최선보다 2.6폰 이상 나쁨
+  (124개는 둔 뒤 평가 ≤ 0). Lichess 정답 824개는 최대 0.78폰 차이
+- 원인: 결과 축이 PV 12반수 기물 득실만 봄(평가는 안 봄). 기물을 얻고 지는 수도 인정(theme 없으면 CORRECT/ACCEPTED). 화면에서 "다른 정답: …"으로 나쁜 수를 보여 주기도 함
+- **적용**(사용자: "채점 수정 적용해"): WIN_MATERIAL 결과 OK에 "둔 뒤 평가 ≥ 최선 평가 − 150cp" 추가 (`GradingService.MATERIAL_EVAL_DROP_CP`, `evalHolds`).
+  - 150cp: 측정 경계 0.78폰(Lichess 정답 최대) / 2.60폰(나쁜 인정 수 최소)의 가운데. BEST 허용 50cp보다 넓은 이유: 기물 목표라 평가 미세 차이는 무시(기존 원칙)하되 붕괴만 잡음
+  - 제외: 엔진 최선수(둔 뒤 재분석 평가가 루트와 흔들려도 최선수를 떨어뜨리지 않음 — BEST "최선수면 결과 OK"와 같은 원칙), 메이트 평가가 낀 경우(메이트는 기존 규칙:
+    이기는 메이트면 OK, 지는 메이트면 WRONG)
+  - 정답 인정 수(acceptedMoves)도 같은 검사(루트 후보 평가 ≥ 최선 − 150cp)
+  - WRONG 피드백: "기물은 얻지만(+N) 그 뒤 형세가 크게 나빠집니다 (평가가 최선보다 크게 낮음)."
+  - 대가: 둔 뒤 분석과 루트 분석은 따로 하므로 평가가 흔들림 — 최선이 아닌 좋은 수가 재분석에서 150cp 넘게 낮게 나오면 떨어질 수 있음(측정한 Lichess 정답에서는 0건)
+- 검증 수치는 VERIFICATION "WIN_MATERIAL 평가 붕괴 검사 적용"

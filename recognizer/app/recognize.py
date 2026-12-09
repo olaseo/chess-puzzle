@@ -33,6 +33,7 @@ MIN_CONTOUR = 64  # 윤곽선 판 후보의 최소 변(px). _checker_score가 �
 SEARCH_BLUR = 1.5  # 판 찾기에 함께 쓰는 흐린 이미지의 가우시안 sigma (책 다이어그램 빗금 칸용)
 OUTER_LINES = False  # 경계선 맞추기에 판 바깥 테두리도 포함
 BOOK_MISFIT = 20.0  # cburnett 맞춤 오차(_cburnett_misfit)가 이보다 크고
+SMALL_BOOK_CELL = 14.0  # 책 판 칸이 이 크기(px) 미만이면 notices에 안내 (판 약 112px). 근거: DECISIONS "작은 책 판 안내"
 BOOK_MAX_SATURATION = 12.0  # 칸 색이 무채색(채도 중앙값 이하)이면 책 다이어그램 방식(app/book.py)으로 읽는다
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -50,6 +51,8 @@ class Result:
     uncertain: list[str] = field(default_factory=list)  # 판정이 애매한 칸 (예: "e4")
     warnings: list[str] = field(default_factory=list)
     turn: str | None = None  # 책 판: "b"(● 있음)·"w"(확실히 없음). None: 애매함·화면 캡쳐·뒤집힌 판 (app/turn.py)
+    book: bool = False  # 책·PDF 다이어그램 방식(app/book.py)으로 읽었는가
+    notices: list[str] = field(default_factory=list)  # 풀이를 막지 않는 안내 (작은 책 판 등). warnings와 달리 확인만 권함
 
 
 # ---------- 템플릿 ----------
@@ -485,7 +488,8 @@ def _read_board(img: np.ndarray, board: tuple[float, float, float], orientation:
     placement = "/".join(rows)
     # 차례(● = 흑, ● 없음 = 백)는 책에서만 읽고(화면 캡쳐의 다른 표시를 오인하지 않게), 판이 뒤집혔으면 위쪽 옆이 백 진영이라 애매 → 안 읽음
     side = turn.read_turn(img, board, others)[0] if is_book and not flipped else None
-    return Result(placement, flipped, (round(x), round(y), round(s)), uncertain, _warnings(placement), side)
+    return Result(placement, flipped, (round(x), round(y), round(s)), uncertain, _warnings(placement), side,
+                  is_book, _notices(is_book, s))
 
 
 def _is_book(warped: np.ndarray, cells, full) -> bool:
@@ -537,6 +541,15 @@ def _looks_flipped(screen: list[list[str]]) -> bool:
     if w is None or b is None or w == b:
         return False
     return w < b
+
+
+def _notices(is_book: bool, size: float) -> list[str]:
+    """작은 책 판 안내 (docs/DECISIONS.md "작은 책 판 안내"): 책 경로이고 칸이 SMALL_BOOK_CELL px 미만이면 기물 읽기 오류가 많다."""
+    cell = size / 8
+    if is_book and cell < SMALL_BOOK_CELL:
+        return [f"판이 작습니다(칸 약 {cell:.0f}px) — 옅은 흰 폰·빈 칸을 잘못 읽었을 수 있으니 원본과 칸마다 비교하세요. "
+                f"더 크게(확대해서) 캡쳐하면 정확해집니다"]
+    return []
 
 
 def _warnings(placement: str) -> list[str]:
