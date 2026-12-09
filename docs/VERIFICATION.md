@@ -994,3 +994,7 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
   응수 계산 코드는 바뀌지 않았고 이전 세션에도 같은 종류 차이(PIN 0XP2X) 기록 → 이번 변경과 무관한 기존 흔들림
 ### 다른 인정 수 다시 점검 (theme_puzzle_flow.py alt-evals)
 - 전술 1,000개 첫 수의 다른 인정 수: **139 → 0** (나쁜 수가 "다른 정답"으로 안내되던 것도 사라짐)
+### CI (6a6c9ed)
+- pull_request 실행 48330234899: 4 job 초록(backend 136·recognizer 88 건너뜀 0, e2e 23/23 직접·compose, 노드 한도 8/8)
+- push 실행 48330223664: docker job만 실패 — Docker 빌드 안 Gradle이 Maven Central에서 **429 Too Many Requests**(같은 커밋 push·PR 실행이 동시에, 이미지 빌드는 캐시 없이 의존성 전부 받음).
+  실패 job 재실행(attempt 2)으로 초록, compose e2e 23/23. 코드 문제 아님 — 되풀이되면 docker job을 PR·main에서만 돌리거나 빌드 캐시를 둘 것(HANDOFF)
