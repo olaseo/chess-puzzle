@@ -8,6 +8,10 @@
   러너 Xeon 6975P-C 4 vCPU, 노드 한도 8/8 먼저(최대 480ms). 다음 → docker 결과 확인, B 빌드(구간별)
 - B① 설계(DECISIONS "메이트 연습 모드", API.md): PracticeKind, mate.json = 구간 4 × mateIn 4 × 15 = 240, 수순 전체 기준
 - B② build 구간 0: 60/60 통과(이후 수 90 CORRECT). 로그 /home/user/lichess/mate_b0.json. 다음 → 구간 1~3, assemble
+- A③ 재실행(f685273) 4 job 초록: docker = 이미지 빌드 + compose e2e 21/21, 이미지 안 노드 한도 8/8
+- B② 구간 1~3도 각 60/60 → mate.json 240개 63,647 bytes(합계 335,447), 탈락 0. 4구간 다시 돌려 sha256 동일(6f999bfd…), HANGING_PIECE 재생성도 바이트 동일
+- B③④⑤ backend 131(건너뜀 0), 화면 "몇 수 메이트", e2e 22/22, 스크린샷 docs/screenshots/practice-mate-*.png. 커밋 9343090 → CI 초록(e2e 22/22 직접·compose)
+- B⑥ theme_puzzle_flow MATE 2회: 240/240 모든 수 CORRECT + 체크메이트, 2회 차이 0. 다음 → 기존 5개 전술 1회씩, workflow_dispatch 결과
 
 ## 사용자 판단 필요
 1. (선택) 메이트 연습 모드(Lichess mateIn1~4만 고르기)를 전술 목록에 추가할까?
