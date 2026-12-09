@@ -37,7 +37,8 @@ jobs:
       - name: 러너 CPU와 노드 한도 확인 (기록용 — 8/8이 아니면 경고만)
         run: |
           set -euo pipefail
-          cpu="$(lscpu | sed -n 's/^Model name: *//p' | head -1), $(nproc) vCPU"
+          # 파이프 뒤쪽이 먼저 끝나면(head) 앞 명령이 SIGPIPE → pipefail로 실패하므로 끝까지 읽는 awk·sed만 씀
+          cpu="$(lscpu | awk -F': *' '/^Model name/ && !s {print $2; s=1}'), $(nproc) vCPU"
           out=$(sh experiments/node_limit_check.sh 500000)
           echo "$cpu"; echo "$out"
           { echo "### 노드 한도 50만이 1초 상한보다 먼저 닿는지 (러너: $cpu)"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -144,7 +145,7 @@ jobs:
       - name: 이미지 안 Stockfish 버전·노드 한도 (기록용)
         run: |
           set -euo pipefail
-          v=$(docker compose exec -T backend stockfish compiler | head -1)
+          v=$(docker compose exec -T backend stockfish compiler | sed -n 1p)   # head -1은 SIGPIPE로 exec가 255
           echo "$v"
           case "$v" in "Stockfish 19 "*) ;; *) echo "::error::이미지 안 Stockfish가 19가 아님: $v"; exit 1 ;; esac
           docker compose cp experiments/node_limit_check.sh backend:/tmp/node_limit_check.sh

@@ -31,4 +31,4 @@ runs:
         sudo tar -xzf "$DL" -C "/opt/stockfish/$SF_TAG"
         sudo ln -sf "/opt/stockfish/$SF_TAG/stockfish/$SF" /usr/games/stockfish
         sudo ln -sf /usr/games/stockfish /usr/local/bin/stockfish
-        /usr/games/stockfish compiler | head -1
+        /usr/games/stockfish compiler | sed -n 1p   # head -1은 pipefail에서 SIGPIPE로 실패할 수 있음
