@@ -3,6 +3,8 @@
 서버 먼저: cd backend && java -jar build/libs/*.jar  (Stockfish `d`·`go`도 로컬에서 씀, python-chess 안 씀)
 
 python3 experiments/theme_puzzle_flow.py run <THEME> <결과.json>
+  THEME = 연습 종류: FORK | PIN | SKEWER | DISCOVERED_ATTACK | HANGING_PIECE | MATE
+  (MATE = 메이트 연습 puzzles/mate.json: 응답 theme이 null이라 채점 요청에 theme 없이 goal=MATE·mateIn — 화면과 같음)
   - backend 리소스 puzzles/<theme>.json의 퍼즐 전부를 GET /api/puzzles/{id}?theme=로 받아
     1) Lichess FEN에 opponentFirstMove를 둔 포지션에서 Lichess 정답 첫 수를 goal·mateIn·theme 그대로 채점 (화면과 같음)
     2) puzzleFinished가 아니면 상대 응수를 두고 다음 내 수를 채점 (화면과 같음, DECISIONS "정답 수순 끝까지"):
@@ -135,6 +137,10 @@ def summary(path, other=None):
     lich = [s for s in later if s["src"] == "lichess"]
     full = sum(all(s["verdict"] == "CORRECT" for s in r["steps"]) and r["end"] in ("체크메이트", "수순 끝까지", "목표 WIN_MATERIAL 첫 수로 끝", "목표 BEST 첫 수로 끝") for r in rows)
     mate = [r for r in rows if r["goal"] == "MATE"]
+    if mate:
+        by_n = Counter(r["mateIn"] for r in mate)
+        ok_n = Counter(r["mateIn"] for r in mate if r["end"] == "체크메이트" and all(s["verdict"] == "CORRECT" for s in r["steps"]))
+        print(f"  mateIn별 모든 수 CORRECT + 체크메이트: " + ", ".join(f"{n}수 {ok_n[n]}/{by_n[n]}" for n in sorted(by_n)))
     print(f"{d['theme']}: 퍼즐 {len(rows)} (메이트 {len(mate)}), 첫 수 {dict(first)}, "
           f"이후 수 {len(later)} {dict(Counter(s['verdict'] for s in later))}, "
           f"엔진으로 이어 둔 수 {sum(s['src'] == 'engine' for s in later)}, 끝 {dict(Counter(r['end'] for r in rows))}, "

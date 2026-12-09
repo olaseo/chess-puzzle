@@ -502,6 +502,67 @@ async function step(name, fn) {
         assert.equal(await fen(), editFenBefore)
     })
 
+    // ---------- 메이트 연습 (Lichess mateIn1~4, DECISIONS "메이트 연습 모드") ----------
+    // MATE_PRACTICE: puzzles/mate.json의 4Lt5I(레이팅 1120, mateIn2) — Lichess 정답 Ne7+ Qxe7 Qxh7#. 채점 theme 없이 goal=MATE
+    const MATE_PRACTICE = {id: "4Lt5I", mateIn: 2}
+    let mateData = null, mateQuery = null
+    const waitMateReady = () => page.waitForFunction(() => /목표: \d수 메이트\./.test(document.querySelector("#status").textContent))
+
+    await step("메이트 연습: 메이트 고르면 '몇 수' 선택 → 새 퍼즐(theme 없음) → 정답 수순 끝까지 → 체크메이트·퍼즐 완료", async () => {
+        assert.equal(await page.isVisible("#practiceMateIn"), false, "전술 연습에서는 '몇 수' 숨김")
+        await page.selectOption("#practiceTheme", "MATE")
+        assert.equal(await page.isVisible("#practiceMateIn"), true)
+        await page.route("**/api/puzzles/random?*", async (route) => {
+            mateQuery = new URL(route.request().url()).searchParams
+            const res = await route.fetch({url: new URL(`api/puzzles/${MATE_PRACTICE.id}?theme=MATE`, BASE).href})
+            mateData = await res.json()
+            await route.fulfill({response: res})
+        })
+        const grades = []
+        page.on("request", r => { if (r.url().endsWith("/api/grade")) grades.push(JSON.parse(r.postData())) })
+        await page.selectOption("#practiceLevel", "0-1199")
+        await page.selectOption("#practiceMateIn", String(MATE_PRACTICE.mateIn))
+        await page.click("#practiceNew")
+        await waitMateReady()
+        assert.equal(mateQuery.get("theme"), "MATE")
+        assert.equal(mateQuery.get("mateIn"), "2")
+        assert.equal(mateQuery.get("maxRating"), "1199")
+        assert.equal(mateData.kind, "MATE")
+        assert.equal(mateData.theme, null)
+        assert.equal(mateData.solution.length, 3)
+        const details = await page.textContent("#practiceDetails")
+        assert.match(details, new RegExp(`Lichess ${MATE_PRACTICE.id} · 레이팅 ${mateData.rating}`))
+        assert.match(details, /연습메이트 · 2수/)
+        assert.doesNotMatch(details, /연습 전술/)
+        const status = await page.textContent("#status")
+        assert.match(status, /목표: 2수 메이트\. 한 수를 두세요\./)
+        assert.doesNotMatch(status, /연습 전술|undefined|null/)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-mate-1-start.png"), fullPage: true})
+        // 첫 수: goal=MATE·mateIn 2, theme 없음
+        for (const sq of solveSquares(mateData.solution[0])) await clickSquare(sq)
+        await waitVerdict(1)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
+        assert.deepEqual([grades[0].goal, grades[0].mateIn, grades[0].theme, grades[0].movesLeft], ["MATE", 2, undefined, undefined])
+        // Lichess 응수 뒤 둘째 수 (1수 이내 메이트)
+        await page.waitForFunction(() => /2번째 수를 두세요 \(1수 이내 메이트\)/.test(document.querySelector("#status").textContent))
+        await waitPieceOn(mateData.solution[1].slice(2, 4), "bq")
+        assert.equal(await page.isVisible("#practiceSolution"), false)
+        for (const sq of solveSquares(mateData.solution[2])) await clickSquare(sq)
+        await waitVerdict(2)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
+        assert.deepEqual([grades[1].goal, grades[1].mateIn, grades[1].theme], ["MATE", 1, undefined])
+        await page.waitForFunction(() => /2수 만에 메이트했습니다/.test(document.querySelector("#status").textContent))
+        assert.equal(await page.isVisible("#practiceSolution"), true)
+        assert.equal(await page.getAttribute("#practicePuzzleLink", "href"), `https://lichess.org/training/${MATE_PRACTICE.id}`)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "practice-mate-2-checkmate.png"), fullPage: true})
+        await page.unroute("**/api/puzzles/random?*")
+        await page.click("#practiceExit")
+        await page.waitForFunction(() => !document.body.classList.contains("solving"))
+        assert.equal(await fen(), editFenBefore)
+        await page.selectOption("#practiceTheme", "FORK")
+        assert.equal(await page.isVisible("#practiceMateIn"), false)
+    })
+
     await step("콘솔 오류·경고 0건", async () => {
         assert.deepEqual(consoleProblems, [])
     })

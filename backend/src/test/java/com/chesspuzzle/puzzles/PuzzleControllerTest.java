@@ -43,6 +43,31 @@ class PuzzleControllerTest {
     }
 
     @Test
+    void tacticPuzzleKindEqualsTheme() throws Exception {
+        JsonNode p = getJson("/api/puzzles/random?theme=FORK");
+        assertEquals("FORK", p.get("kind").asText());
+        assertEquals("FORK", p.get("theme").asText());
+    }
+
+    @Test
+    void matePuzzleHasNoThemeAndFiltersMateIn() throws Exception {
+        for (int n = 1; n <= 4; n++) {
+            for (int i = 0; i < 5; i++) {
+                JsonNode p = getJson("/api/puzzles/random?theme=MATE&minRating=1600&maxRating=1999&mateIn=" + n);
+                assertEquals("MATE", p.get("kind").asText());
+                assertTrue(p.get("theme").isNull(), "메이트 연습은 채점 theme 없음");
+                assertEquals("MATE", p.get("goal").asText());
+                assertEquals(n, p.get("mateIn").asInt());
+                assertEquals(2 * n - 1, p.get("solution").size());
+                int r = p.get("rating").asInt();
+                assertTrue(r >= 1600 && r <= 1999, "rating " + r);
+            }
+        }
+        JsonNode p = getJson("/api/puzzles/random?theme=MATE");
+        assertEquals(p, getJson("/api/puzzles/" + p.get("id").asText() + "?theme=MATE"));
+    }
+
+    @Test
     void byIdReturnsSamePuzzle() throws Exception {
         JsonNode p = getJson("/api/puzzles/random?theme=FORK");
         JsonNode q = getJson("/api/puzzles/" + p.get("id").asText() + "?theme=FORK");
@@ -59,12 +84,13 @@ class PuzzleControllerTest {
 
     @Test
     void badQueriesAre400() throws Exception {
-        for (String url : new String[]{"/api/puzzles/random", "/api/puzzles/random?theme=MATE", "/api/puzzles/random?theme=fork",
+        for (String url : new String[]{"/api/puzzles/random", "/api/puzzles/random?theme=MATE_IN_2", "/api/puzzles/random?theme=fork",
                 "/api/puzzles/random?theme=FORK&minRating=abc", "/api/puzzles/random?theme=FORK&minRating=1600&maxRating=1200",
+                "/api/puzzles/random?theme=MATE&mateIn=0", "/api/puzzles/random?theme=MATE&mateIn=5", "/api/puzzles/random?theme=MATE&mateIn=x",
                 "/api/puzzles/abcde"}) {
             mvc.perform(get(url)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_REQUEST"));
         }
-        mvc.perform(get("/api/puzzles/random?theme=MATE")).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("FORK")));
+        mvc.perform(get("/api/puzzles/random?theme=fork")).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("MATE")));
     }
 
     @Test
