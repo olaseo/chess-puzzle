@@ -627,3 +627,50 @@
 - 넣은 1,000개를 이 흐름으로 끝까지 풀어 보니 **1000/1000이 모든 수 CORRECT** (이후 수 1,382개 WRONG·ACCEPTED 0, 2회 판정 차이 0 — VERIFICATION 같은 날)
 - 그래서 "정답 수순 전체 CORRECT"를 고르기 기준에 넣어도 빠지는 퍼즐이 없음 → build 스크립트·리소스 변경 없음. 판정·감지 정의를 바꾸면 theme_puzzle_flow.py로 다시 확인
 - 서버 응수와 Lichess 응수가 19%에서 달라 "Lichess 수순 위면 Lichess 응수" 규칙이 필요함을 확인
+
+## 2026-12-09 — CI (GitHub Actions) — 설계
+로컬 컨테이너에서만 하던 검증(backend 테스트·recognizer 테스트·e2e)을 push·PR마다 저장소에 남긴다. 파일: `.github/workflows/ci.yml`,
+Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), 건너뜀 검사는 `.github/scripts/check_junit.py`.
+
+### 트리거
+- `push`: `main`, `claude/**` — 작업 브랜치 push로도 돌아야 세션 안에서 결과를 볼 수 있음(PR을 만들지 않는 작업 방식)
+- `pull_request`: `main` 대상. `workflow_dispatch`: 같은 커밋 재실행(흔들림 확인)용
+- `paths-ignore: docs/**, **/*.md` — 세션 일지(HANDOFF) 커밋이 잦아 문서만 바뀐 커밋까지 돌리면 결과 목록이 묻힘. 문서만 바꾼 뒤 확인이 필요하면 workflow_dispatch
+- `concurrency`: 같은 ref의 이전 실행은 취소(빠르게 연속 push할 때 오래된 결과를 기다리지 않음)
+- 저장소가 public → 표준 러너(ubuntu-24.04, 4 vCPU)·분 제한 없음. private으로 바뀌면 2 vCPU·월 분 한도 → docker job부터 줄일 것
+
+### job 나누기 (서로 독립, 병렬)
+| job | 내용 | 왜 따로 |
+|---|---|---|
+| `backend` | JDK 21(temurin) + Stockfish 19 + 노드 한도 확인 + `./gradlew test` + 건너뜀 0 검사 | 엔진 테스트가 핵심. 실패 원인이 가장 많이 나올 곳 |
+| `recognizer` | Python 3.13 + `pytest` + 건너뜀 0 검사 | Java·Stockfish 불필요, 가장 빨리 끝남 |
+| `e2e` | jar 빌드(`bootJar`, 테스트 제외) + 인식 서버(uvicorn) + backend(java -jar) 직접 띄움 + Playwright(Chromium)로 `recognize_flow.cjs` | 화면 흐름 전체. 로컬·HANDOFF 명령과 같은 방식 |
+| `docker` | `docker compose build` → `up` → 이미지 안 Stockfish 버전·노드 한도 확인 → 같은 e2e를 compose에 대고 실행 | Dockerfile(Stockfish 설치 절차 포함)·compose가 깨지지 않았는지. HANDOFF "Docker 전체 실행으로 연습 화면 확인" |
+- e2e를 **직접 띄움 vs compose** 비교: 직접 = 빌드 1~2분, 로그를 바로 파일로, 개발 명령과 같음. compose = 이미지 빌드 수 분, 배포 형태 그대로.
+  → 주 신호는 직접(e2e), compose는 별도 job(docker)으로 둘 다 돌린다. 병렬이라 전체 시간은 가장 긴 job으로 정해짐
+- `needs`로 묶지 않음: 한 job이 실패해도 나머지 결과를 같이 봄
+
+### Stockfish 19: backend/Dockerfile과 같은 절차
+- 공식 릴리스 `sf_19` `stockfish-linux-x86-64-universal.tar.gz` → sha256 고정값 확인 → `/opt/stockfish/sf_19/`에 풀기 → `/usr/games/stockfish` 링크 → `stockfish compiler` 첫 줄 출력.
+  backend·e2e 두 job이 쓰므로 composite action 하나로. tar는 `actions/cache`(키에 태그·sha256 포함)로 캐시하되 **캐시에서 온 파일도 매번 sha256 확인**
+- 버전을 바꿀 때 고칠 곳이 **네 곳**: ① 클라우드 setup script(사용자 승인) ② backend/Dockerfile ③ EngineVersionTest ④ `.github/actions/install-stockfish/action.yml` (CLAUDE.md 규칙도 네 곳으로)
+
+### "건너뜀"을 실패로
+- 엔진 테스트는 Stockfish가 없으면 건너뜀(assumption) → 설치가 조용히 깨지면 CI가 초록으로 보일 수 있다. JUnit XML(Gradle `build/test-results/test/*.xml`, pytest `--junitxml`)의
+  tests·skipped·failures·errors를 합산해 **skipped ≠ 0 또는 tests = 0이면 실패**. 합계는 job 요약(GITHUB_STEP_SUMMARY)에 적음
+- 기대 개수(125 등)를 박아 두지 않은 이유: 테스트를 추가할 때마다 워크플로를 고쳐야 함. 개수는 요약에서 보고 VERIFICATION에 기록
+
+### 엔진 흔들림: 러너 CPU에서 노드 한도가 먼저 닿는지
+- backend job에서 테스트 전에 `experiments/node_limit_check.sh 500000`(8개 포지션, 서버와 같은 옵션)을 돌려 요약에 남긴다. 8/8이 아니면 **경고(annotation)만** —
+  엔진 설정은 바꾸지 않는 것이 규칙이고, 러너 CPU는 실행마다 다를 수 있어 실패로 만들면 무관한 커밋이 빨갛게 됨. 결과는 VERIFICATION, 8/8이 아니면 HANDOFF 질문
+- docker job도 이미지 안에서 같은 스크립트를 돌림(배포 형태 기준)
+
+### 캐시·액션
+- Gradle: `actions/setup-java`의 `cache: gradle`. pip: `actions/setup-python`의 `cache: pip`. Stockfish tar·Playwright Chromium: `actions/cache`
+- 액션은 GitHub 공식(`actions/*`, MIT)만. **커밋 SHA로 고정**(태그는 옮겨질 수 있음), 옆 주석에 버전. Docker는 러너에 깔린 docker compose 사용(추가 액션 없음)
+- Playwright는 로컬 개발 환경과 같은 **1.63.0**(Apache-2.0)을 npm으로 임시 폴더에 설치 → `NODE_PATH`로 e2e가 찾게 함(저장소에 package.json을 만들지 않음)
+- 권한: `permissions: contents: read`만
+
+### 실패했을 때 남기는 것
+- e2e·docker: 서버 로그(backend·recognizer 또는 compose logs)와 스크린샷 폴더를 artifact로(실패 시만, 7일). e2e 스크립트는 스크린샷 폴더를 주면 실패한 단계마다 화면을 저장
+- backend: Gradle 테스트 보고서(HTML·XML)를 실패 시 artifact로
