@@ -935,3 +935,48 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 | HANGING_PIECE | 200 | 254 CORRECT | 수순 끝 158 · 체크메이트 42 | 200/200 |
 - 2026-12-08 표와 이후 수 개수·적용 goal·끝 분포까지 같음 → 연습 종류 분리(PracticeKind)가 기존 전술 연습을 바꾸지 않음
 - 측정 JSON은 저장소 밖(/home/user/lichess/: mate_b*.json, regen/, flow_*.json — 컨테이너와 함께 사라짐)
+
+## 2026-12-09 (후반) — 메이트 칸당 25, 다른 수 경로, WIN_MATERIAL 판정 점검
+### 메이트 연습 칸당 15 → 25 (build MATE --bin 0~3 --per-cell 25 → assemble)
+- 채점 400, 통과 400 (16칸 모두 25/25), 이후 수 600 CORRECT, 서버 응수 ≠ Lichess 9/600. mate.json 400개 **105,630 bytes**(합계 377,430), 기존 240개 모두 포함
+- 흐름 2회(theme_puzzle_flow run MATE): **400/400 모든 수 CORRECT + 체크메이트**(mateIn 1~4 각 100/100), 2회 수별 차이 0
+- backend 131(건너뜀 0) — PuzzleResourcesTest 칸당 25로
+
+### 다른 수 경로 (theme_puzzle_flow run-alt: 첫 수를 Lichess가 아닌 정답 인정 수로 → 응수는 서버, 이후 내 수는 로컬 Stockfish 최선수)
+| 종류 | 퍼즐 | 다른 인정 수 있음 | 첫 수 | 이후 수 | WRONG 없이 끝까지 |
+|---|---|---|---|---|---|
+| FORK | 200 | 23 | ACCEPTED 23 | 28 CORRECT · 3 WRONG | 20/23 |
+| PIN | 200 | 18 | ACCEPTED 18 | 25 · 1 WRONG | 17/18 |
+| SKEWER | 200 | 20 | ACCEPTED 20 | 29 · 1 WRONG | 19/20 |
+| DISCOVERED_ATTACK | 200 | 13 | ACCEPTED 10 · CORRECT 3 | 19 · 1 WRONG | 12/13 |
+| HANGING_PIECE | 200 | 27 | ACCEPTED 26 · CORRECT 1 | 30 · 4 WRONG | 23/27 |
+| MATE | 400 | 3 | CORRECT 3 (다른 1수 메이트) | — | 3/3 체크메이트 |
+- 흐름 자체(서버 응수로 이어 가기·movesLeft로 끝내기)는 모두 정상 동작 — 끝나지 않음·오류 0
+- WRONG 10건의 원인: 첫 "다른 인정 수"가 사실 **지는 수**라 그 뒤 포지션에서 엔진 수도 최선과 50cp 넘게 차이(예 3t7rC a2a4, 00jdm h5h4), 또는 WIN_MATERIAL이
+  무승부 끝내기에서 득실만 봄(3wjc6 h1b1 뒤 b1f1: 평가 같음 0.00/0.05인데 득실 +1 < 최선 +4). 4t0rT는 로컬 엔진(MultiPV 1)과 서버(MultiPV 5) 최선이 달라 50cp 밖
+
+### WIN_MATERIAL 판정 점검 (theme_puzzle_flow alt-evals: 전술 1,000개의 첫 수 정답 인정 수 전부 채점, 평가는 **둔 쪽 기준**으로 환산)
+- 다른 인정 수(acceptedMoves 중 Lichess 수 아님) **139개(101퍼즐), 전부 최선보다 2.6폰 이상 낮음**(2~4폰 13, 4폰 이상 126). 둔 뒤 평가 ≤ 0이 124개(이기던 판이 지거나 비김)
+- Lichess 정답 첫 수 824개(WIN_MATERIAL): 최선보다 최대 **0.78폰** 낮음, 1폰 이상 낮은 것 0 (메이트 평가 3개 제외)
+- 원인: WIN_MATERIAL 결과 축은 PV 12반수 기물 득실만 보고 평가값을 보지 않음 → 기물을 얻은 뒤 지는 수(뒤늦은 반격·메이트 위협)도 "결과 OK"(theme 없으면 ACCEPTED/CORRECT)
+  - e2e의 4IENT c2d3("결과는 좋지만 포크가 아닌 수")도 이 경우: 평가 -2.75(둔 쪽 기준) / 최선 +5.00
+- 제안(적용 안 함 — 판정 규칙 변경은 사용자 결정, HANDOFF 질문): "둔 뒤 평가 ≥ 최선 평가 − 150cp"(메이트 평가는 제외)를 WIN_MATERIAL 결과 OK 조건에 추가.
+  이 데이터에서 Lichess 정답 0개, 다른 인정 수 139개 전부가 갈림(경계 0.78 / 2.60 사이 가운데)
+- 측정 JSON 저장소 밖 /home/user/lichess/alt/
+
+### 작은 책 판 안내 (experiments/book_check/eval_cellsize.py, 책 4장 × 배율 0.4~2.0 14종, recognizer/local/ = tmp-images 브랜치)
+| 칸 px | 판 | 완전 일치 | 틀린 칸 | 판당 | 틀렸는데 불확실 표시 없음 |
+|---|---|---|---|---|---|
+| <10 | 27 | 4 | 116 | 4.30 | 9 |
+| 10~12 | 56 | 15 | 142 | 2.54 | 30 |
+| 12~14 | 47 | 22 | 45 | 0.96 | 13 |
+| 14~16 | 25 | 16 | 16 | 0.64 | 2 |
+| 16~18 | 32 | 16 | 24 | 0.75 | 4 |
+| 18~20 | 32 | 19 | 18 | 0.56 | 6 |
+| 20~24 | 24 | 18 | 8 | 0.33 | 3 |
+| 24~30 | 33 | 30 | 3 | 0.09 | 2 |
+| ≥30 | 34 | 31 | 3 | 0.09 | 0 |
+- 판 310(책 경로 299), 판 수 불일치로 뺀 페이지 1(0.4배 064919). 원본 칸: 064901·image 24.5, 064919 18, 064926 20
+- → 기준 14px. recognizer 88개(+2: 작은 합성 책 판 12px 안내·24px 없음, 화면 캡쳐 경로 없음), API 응답 `notices`
+- e2e **23/23**(새 단계: book_synth_turn.png 0.5배 붙여넣기 → 판 3개 ⚠, 주황 "인식 안내: 판이 작습니다(칸 약 12px)", 오류 아님. 실제로 흰 폰이 빠지게 읽힘 — 안내가 필요한 사례).
+  스크린샷 docs/screenshots/recognize-8-small-book.png. 메이트 연습 결과 패널 "감지된 전술" 숨김도 e2e에서 확인(practice-mate-2 갱신)

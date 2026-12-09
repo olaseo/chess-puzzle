@@ -21,7 +21,7 @@ python-chess(GPL)는 쓰지 않는다: 상대 첫 수 뒤 FEN은 Stockfish `d`�
 
    --bin N: 구간 N(0~3)만 채점해 로그(고른 퍼즐 포함)만 쓴다 — 백그라운드 30분 제한 때문에 나눠 돌릴 때. 4개를 만든 뒤
    python3 experiments/build_theme_puzzles.py assemble <후보.json> <THEME> <로그0> <로그1> <로그2> <로그3>  → 리소스 (구간 순서로 합침)
-   MATE(메이트 연습, DECISIONS "메이트 연습 모드"): 구간마다 mateIn 1~4 칸별 앞 --per-cell개(기본 15). 기준은 첫 수가 아니라
+   MATE(메이트 연습, DECISIONS "메이트 연습 모드"): 구간마다 mateIn 1~4 칸별 앞 --per-cell개(기본 25). 기준은 첫 수가 아니라
    Lichess 정답 수순 전체(goal=MATE, 이후 mateIn − 1, 응수는 Lichess 수)가 모든 수 CORRECT + 마지막 수 뒤 체크메이트
    예: DB_NOTE="lichess_db_puzzle.csv.zst, 2026-12-09 다운로드" python3 experiments/build_theme_puzzles.py build cand.json MATE mate_b0.json --bin 0
 
@@ -257,7 +257,7 @@ def write_resource(theme, cand, chosen, per_bin, goal_mode, per_cell):
     print(f"{path}: {len(chosen)}개, {os.path.getsize(path)} bytes")
 
 
-def build(cand_path, theme, log_path, per_bin=50, goal_mode="win", only_bin=None, per_cell=15):
+def build(cand_path, theme, log_path, per_bin=50, goal_mode="win", only_bin=None, per_cell=25):
     """전술: 구간마다 첫 수 theme CORRECT 앞 per_bin개. MATE: 구간마다 mateIn 1~4 칸별로 수순 전체 통과 앞 per_cell개.
     only_bin을 주면 그 구간만 채점해 로그(chosen 포함)만 쓴다 → assemble로 리소스를 만든다 (30분 제한 때문에 나눠 돌릴 때)."""
     cand = json.load(open(cand_path))
@@ -297,7 +297,7 @@ def build(cand_path, theme, log_path, per_bin=50, goal_mode="win", only_bin=None
     stats_build(log, theme)
 
 
-def assemble(cand_path, theme, log_paths, per_bin=50, goal_mode="win", per_cell=15):
+def assemble(cand_path, theme, log_paths, per_bin=50, goal_mode="win", per_cell=25):
     """--bin으로 나눠 만든 build 로그들(구간 0..3 각 하나)을 구간 순서로 합쳐 리소스를 쓴다."""
     logs = {d["_bin"]: d for d in (json.load(open(x)) for x in log_paths)}
     assert sorted(logs) == list(range(len(BINS))) and all(d["_theme"] == theme for d in logs.values()), "구간 0..3 로그가 하나씩 필요"
@@ -384,10 +384,10 @@ if __name__ == "__main__":
         probe(pos[0], pos[1], pos[2], per_bin=int(opt.get("per_bin", 25)))
     elif cmd == "build":
         build(pos[0], pos[1], pos[2], per_bin=int(opt.get("per_bin", 50)), goal_mode=opt.get("goal", "win"),
-              only_bin=int(opt["bin"]) if "bin" in opt else None, per_cell=int(opt.get("per_cell", 15)))
+              only_bin=int(opt["bin"]) if "bin" in opt else None, per_cell=int(opt.get("per_cell", 25)))
     elif cmd == "assemble":
         assemble(pos[0], pos[1], pos[2:], per_bin=int(opt.get("per_bin", 50)), goal_mode=opt.get("goal", "win"),
-                 per_cell=int(opt.get("per_cell", 15)))
+                 per_cell=int(opt.get("per_cell", 25)))
     elif cmd == "stats":
         stats(pos[0])
     elif cmd == "rejects":

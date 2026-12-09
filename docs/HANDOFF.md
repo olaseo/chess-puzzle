@@ -1,16 +1,22 @@
 # HANDOFF — 마지막 갱신: 2026-12-09 (CI + 메이트 연습 모드)
 
 ## 사용자 판단 필요
-1. (선택) 메이트 연습 240개 = 레이팅 4구간 × 1~4수 × 15. 칸당 15개가 적은지(반복이 잦으면 늘리기 — 스크립트 `--per-cell`만 바꾸면 됨, 1MB 안 여유 많음)
-2. (선택) 메이트 연습 결과 패널에 "감지된 전술"(판정엔 안 쓰임)이 그대로 보임 — 숨길까?
-3. (선택) CI의 docker job(이미지 빌드, 2~5분)을 PR·main에서만 돌릴까? 지금은 모든 push. 저장소가 public이라 분 제한 없음(private으로 바꾸면 줄여야 함)
-4. (선택, 이전) theme당 200개·난이도 4구간이 적당한지 / ●를 다른 위치에 찍는 책 이미지 한 장
+1. **(중요) WIN_MATERIAL 판정이 나쁜 수를 인정함** — 전술 연습 1,000개 첫 수의 "다른 인정 수" 139개가 전부 최선보다 2.6폰 이상 나쁨(124개는 이기던 판을 지거나 비기게 함),
+   Lichess 정답은 최대 0.78폰. 원인: 결과 축이 기물 득실만 봄. 제안: "둔 뒤 평가 ≥ 최선 − 150cp" 추가(정답 0개, 나쁜 수 139개 전부 걸러짐). 판정 규칙 변경이라 적용 안 함 —
+   적용할까? (근거 VERIFICATION·DECISIONS "WIN_MATERIAL 평가 붕괴", 적용 절차 DECISIONS 같은 절)
+2. (확인) 아래 "이번 세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
 ## 현재 상태
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + **메이트 1~4수**, 정답 수순 끝까지)
 - **CI**: .github/workflows/ci.yml — push(main, claude/**)·PR·수동마다 backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **131개**(건너뜀 0, 로컬 3회 + CI), recognizer 86, e2e **22/22**(로컬 2회 + CI 직접·compose). Stockfish 19
+- backend **131개**(건너뜀 0), recognizer **88**, e2e **23/23**. Stockfish 19
 - 작업 브랜치 claude/relaxed-dirac-wlg793 (awesome-thompson c665b94 위). PR 없음, main 미병합
+
+## 이번 세션 후반 (2026-12-09, 사용자: "7~9 빼고 마음대로 — 확인 불가")
+- 메이트 연습 칸당 15 → **25**(mate.json 400, 흐름 2회 400/400·차이 0), 메이트 결과 패널 "감지된 전술" 숨김, CI docker job 모든 push 유지(근거 DECISIONS "후속 결정")
+- **다른 수 경로 측정**(theme_puzzle_flow run-alt): 흐름은 정상, WRONG 10건은 첫 "다른 인정 수"가 지는 수였기 때문 → 위 질문 1(alt-evals로 전수 확인)
+- **작은 책 판 안내**: 인식 응답 `notices`(풀이 안 막음), 책 판 칸 < 14px. eval_cellsize.py(판 310) 근거. recognizer 88, e2e 23/23
+- PR 생성(병합 안 함)
 
 ## 이번 세션에서 한 일 (2026-12-09)
 - **A. CI**: 설계 DECISIONS "CI (GitHub Actions)". Stockfish 설치 composite action(Dockerfile과 같은 절차, sha256), 건너뜀 검사(.github/scripts/check_junit.py),
@@ -26,9 +32,8 @@
 - README는 저장소에 없어 CI 설명은 CLAUDE.md 명령에만 넣음
 
 ## 바로 다음 할 일
-1. 위 "사용자 판단 필요" 결정 후 반영
-2. (검증 보강) 연습 퍼즐에서 Lichess와 다른 수를 둔 뒤 서버 응수로 이어 가는 경로 측정 (지금은 e2e 1건만)
-3. 그 뒤 후보: 작은 책 판 경고(형식 결정 필요)
+1. 위 "사용자 판단 필요" 1 결정 후 반영 (적용이면 DECISIONS "WIN_MATERIAL 평가 붕괴"의 적용 절차)
+2. 남은 일은 모두 자료가 필요함(아래 "남은 할 일")
 
 ## 남은 할 일
 - [ ] 다른 책의 ● 위치·모양 확인 (이미지 필요)

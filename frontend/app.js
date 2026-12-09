@@ -437,7 +437,8 @@ function renderResult(rootFen, entry, r, reply) {
     if (r.materialGain !== null && r.materialGain !== undefined) {
         rows.push(["기물 득실", `둔 수 ${signed(r.materialGain)} / 최선 ${signed(r.bestMaterialGain)} (폰=1)`])
     }
-    rows.push(["감지된 전술", r.themesFound?.length ? r.themesFound.join(", ") : "없음"])
+    // 메이트 연습은 전술 연습이 아니라 판정에 쓰지 않는 감지 결과를 보이지 않음 (DECISIONS "메이트 연습 모드")
+    if (puzzle.lichess?.kind !== "MATE") rows.push(["감지된 전술", r.themesFound?.length ? r.themesFound.join(", ") : "없음"])
     if (reply) {
         const from = reply === r.opponentReply ? "" : " — Lichess 수순"
         rows.push(["상대 응수", `${toSan(game.fen(), reply)} (${reply}) — 판에 둡니다${from}`])
@@ -720,6 +721,8 @@ function positionProblems(fen) {
         return out
     }
     // 인식 서버 경고(킹 개수 등)는 사용자가 배치를 바꾸기 전까지 그대로 보여 주고, 바꾼 뒤에는 현재 배치로 다시 검사
+    // 인식 서버 안내(작은 책 판 등)는 풀이를 막지 않음 — 배치를 고친 뒤에도 원본 비교를 권하므로 계속 보임
+    if (recog) (recog.boards[recog.selected].notices || []).forEach(n => out.push({level: "warn", text: "인식 안내: " + n}))
     const serverWarnings = recog && !editor.edited ? recog.boards[recog.selected].warnings : []
     serverWarnings.forEach(w => out.push({level: "error", text: "인식 결과: " + w}))
     if (!serverWarnings.length) {
@@ -896,7 +899,7 @@ function renderBoardList() {
         c.width = c.height = 144
         drawCrop(c, b)
         const label = document.createElement("span")
-        label.textContent = `판 ${i + 1}` + (b.turn === "b" ? " ●흑" : b.turn === "w" ? " 백" : "") + (b.uncertain.length || b.warnings.length ? " ⚠" : "")
+        label.textContent = `판 ${i + 1}` + (b.turn === "b" ? " ●흑" : b.turn === "w" ? " 백" : "") + (b.uncertain.length || b.warnings.length || b.notices?.length ? " ⚠" : "")
         btn.append(c, label)
         btn.addEventListener("click", () => selectBoard(i))
         return btn

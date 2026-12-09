@@ -13,6 +13,12 @@ python3 experiments/theme_puzzle_flow.py run <THEME> <결과.json>
        - 내 수: Lichess 수순 위면 Lichess 다음 수, 벗어났으면(서버 응수를 둔 뒤) 로컬 Stockfish 최선수 (go nodes 500000, ucinewgame)
        (FLOW=old 환경 변수: 이전 흐름 — movesLeft 없이 MATE 아닌 퍼즐은 첫 수로 끝, 응수는 항상 서버)
   - 기록: 수별 verdict·goal·mateIn·내 수 출처(lichess/engine), 끝난 이유(체크메이트/MATE 아닌 목표 첫 수/WRONG/오류)
+python3 experiments/theme_puzzle_flow.py run-alt <THEME> <결과.json>   (다른 수 경로)
+  - 첫 수를 Lichess 정답이 아닌 다른 정답 인정 수(acceptedMoves 중 첫 번째)로 두고 끝까지: 응수는 서버, 이후 내 수는 로컬 Stockfish 최선수.
+    다른 수를 둔 사용자가 엔진처럼 계속 잘 두면 WRONG 없이 끝나는지(수순 끝까지·체크메이트) 확인. 첫 수 ACCEPTED(theme 미사용)는 정상
+  - python3 experiments/theme_puzzle_flow.py summary-alt <결과.json> [<비교할 결과.json>]
+python3 experiments/theme_puzzle_flow.py alt-evals <THEME> <결과.json>   (판정 규칙 점검)
+  - 첫 수의 정답 인정 수 전부를 채점해 평가값 비교. summary-alt-evals <결과.json...>로 여러 theme 합계
 python3 experiments/theme_puzzle_flow.py summary <결과.json> [<비교할 결과.json>]
   - theme 표 한 줄 + 두 결과의 수별 차이 (반복 흔들림 확인)
 """
@@ -72,14 +78,15 @@ def http(method, path, body=None):
     return r
 
 
-def play(theme, pid):
-    p = http("GET", f"/api/puzzles/{pid}?theme={theme}")
+def play(theme, pid, first=None, p=None):
+    """first를 주면 첫 수를 Lichess 정답 대신 그 수로 둔다 → 처음부터 수순 밖: 응수는 서버, 이후 내 수는 엔진 최선수 (run-alt)"""
+    p = p or http("GET", f"/api/puzzles/{pid}?theme={theme}")
     sol = p["solution"]
     fen = fen_after(p["fen"], [p["opponentFirstMove"]])
     old = os.environ.get("FLOW") == "old"
     left = None if old or p["goal"] == "MATE" else (len(sol) + 1) // 2
     step = {"goal": p["goal"], "mateIn": p["mateIn"], "theme": p["theme"], "movesLeft": left}
-    move, src, li = sol[0], "lichess", 0
+    move, src, li = (sol[0], "lichess", 0) if first is None else (first, "alt", 0)
     steps, end = [], None
     while True:
         body = {"fen": fen, "move": move, **{k: v for k, v in step.items() if v is not None}}
@@ -114,7 +121,59 @@ def play(theme, pid):
         step = {"goal": p["goal"], "mateIn": None, "theme": None, "movesLeft": step["movesLeft"] - 1} if step["movesLeft"] else \
             {"goal": r["goal"], "mateIn": r["mateIn"] - 1 if r.get("mateIn") else None, "theme": None, "movesLeft": None}
     return {"id": pid, "rating": p["rating"], "goal": p["goal"], "mateIn": p["mateIn"], "solutionLen": len(sol),
-            "end": end, "steps": steps}
+            "end": end, "steps": steps, "first": first}
+
+
+def run_alt(theme, out):
+    """다른 수 경로 (HANDOFF "다음 할 일"): Lichess 정답 첫 수를 화면과 같은 요청으로 채점해 acceptedMoves 중 Lichess 수가 아닌 첫 수를 고르고,
+    그 수로 처음부터 다시 풀어 끝까지 간다 (응수 = 서버 opponentReply, 이후 내 수 = 로컬 Stockfish 최선수).
+    다른 정답 인정 수가 없는 퍼즐은 "다른 수 없음"으로 기록만 한다."""
+    sf_start()
+    res = json.load(open(os.path.join(ROOT, "backend/src/main/resources/puzzles", theme.lower() + ".json")))
+    t0, rows = time.time(), []
+    for i, e in enumerate(res["puzzles"]):
+        p = http("GET", f"/api/puzzles/{e['id']}?theme={theme}")
+        sol = p["solution"]
+        fen = fen_after(p["fen"], [p["opponentFirstMove"]])
+        body = {"fen": fen, "move": sol[0], "goal": p["goal"]}
+        if p["mateIn"]: body["mateIn"] = p["mateIn"]
+        if p["theme"]: body["theme"] = p["theme"]
+        if p["goal"] != "MATE": body["movesLeft"] = (len(sol) + 1) // 2
+        r = http("POST", "/api/grade", body)
+        alts = [m for m in (r.get("acceptedMoves") or []) if m != sol[0]]
+        if not alts:
+            rows.append({"id": e["id"], "rating": p["rating"], "goal": p["goal"], "mateIn": p["mateIn"], "end": "다른 수 없음", "steps": [], "first": None})
+        else:
+            rows.append(play(theme, e["id"], first=alts[0], p=p))
+        print(f"{theme} alt {i + 1}/{len(res['puzzles'])} {time.time() - t0:.0f}s", file=sys.stderr, flush=True)
+    json.dump({"theme": theme, "mode": "alt", "puzzles": rows}, open(out, "w"), indent=1)
+    summary_alt(out)
+
+
+def summary_alt(path, other=None):
+    d = json.load(open(path))
+    rows = d["puzzles"]
+    tried = [r for r in rows if r["first"]]
+    first = Counter(r["steps"][0]["verdict"] for r in tried)
+    later = [s for r in tried for s in r["steps"][1:]]
+    clean = [r for r in tried if all(s["verdict"] in ("CORRECT", "ACCEPTED") for s in r["steps"])
+             and r["end"] in ("체크메이트", "수순 끝까지", "목표 WIN_MATERIAL 첫 수로 끝", "목표 BEST 첫 수로 끝")]
+    print(f"{d['theme']} 다른 수: 퍼즐 {len(rows)}, 다른 정답 인정 수 있음 {len(tried)}, 첫 수 {dict(first)}, "
+          f"이후 수 {len(later)} {dict(Counter(s['verdict'] for s in later))}, 끝 {dict(Counter(r['end'] for r in tried))}, "
+          f"WRONG·오류 없이 끝까지 {len(clean)}/{len(tried)}")
+    mate = [r for r in tried if r["goal"] == "MATE"]
+    if mate:
+        print(f"  메이트 퍼즐 {len(mate)}: 체크메이트로 끝 {sum(r['end'] == '체크메이트' for r in mate)}, "
+              f"Lichess보다 길어진 것 {sum(len(r['steps']) > r['mateIn'] for r in mate)}")
+    for r in tried:
+        if r not in clean:
+            print("   ", r["id"], r["rating"], r["goal"], r["mateIn"], r["end"],
+                  [(s["move"], s["src"], s["verdict"], s["goal"], s["mateIn"]) for s in r["steps"]])
+    if other:
+        o = {r["id"]: r for r in json.load(open(other))["puzzles"]}
+        key = lambda r: [(s["move"], s["verdict"], s["goal"], s["mateIn"], s["reply"]) for s in r["steps"]]
+        diff = [r["id"] for r in rows if key(r) != key(o[r["id"]])]
+        print(f"  비교 {other}: 수별 차이 퍼즐 {len(diff)} {diff[:10]}")
 
 
 def run(theme, out):
@@ -159,6 +218,60 @@ def summary(path, other=None):
         print(f"  비교 {other}: 수별 차이 퍼즐 {len(diff)} {diff[:10]}")
 
 
+def pawns(ev):
+    """평가 문자열(+1.23, -0.50, M3, M-2) → 폰 단위 (메이트는 ±100)"""
+    if ev is None: return None
+    if ev.startswith("M"): return 100.0 if not ev[1:].startswith("-") else -100.0
+    return float(ev)
+
+
+def alt_evals(theme, out):
+    """첫 수의 정답 인정 수(acceptedMoves) 전부를 화면과 같은 요청으로 채점해 평가값을 본다 (판정 규칙 점검, VERIFICATION "다른 수 경로").
+    WIN_MATERIAL은 득실만 보고 평가값을 보지 않으므로, 인정됐지만 평가가 크게 떨어지는 수가 얼마나 있는지 센다."""
+    sf_start()
+    res = json.load(open(os.path.join(ROOT, "backend/src/main/resources/puzzles", theme.lower() + ".json")))
+    t0, rows = time.time(), []
+    for i, e in enumerate(res["puzzles"]):
+        p = http("GET", f"/api/puzzles/{e['id']}?theme={theme}")
+        sol = p["solution"]
+        fen = fen_after(p["fen"], [p["opponentFirstMove"]])
+        base = {"fen": fen, "goal": p["goal"]}
+        if p["mateIn"]: base["mateIn"] = p["mateIn"]
+        if p["theme"]: base["theme"] = p["theme"]
+        if p["goal"] != "MATE": base["movesLeft"] = (len(sol) + 1) // 2
+        r0 = http("POST", "/api/grade", {**base, "move": sol[0]})
+        alts = []
+        for m in [m for m in (r0.get("acceptedMoves") or []) if m != sol[0]]:
+            r = http("POST", "/api/grade", {**base, "move": m})
+            alts.append({"move": m, "verdict": r.get("verdict"), "goal": r.get("goal"), "playedEval": r.get("playedEval"),
+                         "bestEval": r.get("bestEval"), "materialGain": r.get("materialGain"), "bestMaterialGain": r.get("bestMaterialGain")})
+        rows.append({"id": e["id"], "rating": p["rating"], "goal": p["goal"], "lichess": {"move": sol[0], "goal": r0.get("goal"),
+                     "playedEval": r0.get("playedEval"), "bestEval": r0.get("bestEval")}, "alts": alts})
+        print(f"{theme} alt-evals {i + 1}/{len(res['puzzles'])} {time.time() - t0:.0f}s", file=sys.stderr, flush=True)
+    json.dump({"theme": theme, "puzzles": rows}, open(out, "w"), indent=1)
+    summary_alt_evals(out)
+
+
+def summary_alt_evals(*paths):
+    """여러 결과를 합쳐: 인정된 다른 수의 (최선 평가 − 둔 수 평가) 분포, 둔 수 평가가 0 이하(이득 사라짐)인 비율"""
+    alts = [(d["theme"], r, a) for path in paths for d in [json.load(open(path))] for r in d["puzzles"] for a in r["alts"]]
+    puzzles = sum(len(json.load(open(path))["puzzles"]) for path in paths)
+    drop = lambda a: pawns(a["bestEval"]) - pawns(a["playedEval"])
+    print(f"퍼즐 {puzzles}, 다른 인정 수 있는 퍼즐 {len({(t, r['id']) for t, r, a in alts})}, 다른 인정 수 {len(alts)} "
+          f"(적용 goal {dict(Counter(a['goal'] for t, r, a in alts))})")
+    for lo, hi in ((0, 0.5), (0.5, 1), (1, 2), (2, 4), (4, 1000)):
+        n = sum(lo <= drop(a) < hi for t, r, a in alts)
+        print(f"  최선보다 {lo}~{hi} 폰 낮음: {n}")
+    bad = [(t, r, a) for t, r, a in alts if pawns(a["playedEval"]) <= 0 < pawns(a["bestEval"])]
+    print(f"  최선은 이기는데(>0) 둔 수 평가 ≤ 0: {len(bad)}")
+    for t, r, a in sorted(bad, key=lambda x: -drop(x[2])):
+        print(f"    {t} {r['id']} {r['rating']} {a['move']} {a['goal']} 평가 {a['playedEval']} / 최선 {a['bestEval']} 득실 {a['materialGain']} / {a['bestMaterialGain']}")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "run": run(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "run-alt": run_alt(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "alt-evals": alt_evals(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "summary-alt-evals": summary_alt_evals(*sys.argv[2:])
+    elif sys.argv[1] == "summary-alt": summary_alt(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     elif sys.argv[1] == "summary": summary(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)

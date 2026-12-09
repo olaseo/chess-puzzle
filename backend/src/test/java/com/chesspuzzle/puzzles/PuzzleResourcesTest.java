@@ -22,8 +22,8 @@ class PuzzleResourcesTest {
     static final int[][] BINS = {{0, 1199}, {1200, 1599}, {1600, 1999}, {2000, 4000}};
     static final int PER_BIN = 50;
 
-    /** DECISIONS "메이트 연습 모드": 레이팅 구간 × mateIn 1~4 칸마다 15개 */
-    static final int MATE_PER_CELL = 15;
+    /** DECISIONS "메이트 연습 모드": 레이팅 구간 × mateIn 1~4 칸마다 25개 (2026-12-09 15 → 25) */
+    static final int MATE_PER_CELL = 25;
 
     @Test
     void everyThemeHas50PerRatingBin() {
@@ -50,7 +50,7 @@ class PuzzleResourcesTest {
     }
 
     @Test
-    void mateHas15PerRatingBinAndMateIn() {
+    void mateHas25PerRatingBinAndMateIn() {
         List<PracticePuzzle> ps = PuzzleLibrary.loadAll(new ObjectMapper()).get(PracticeKind.MATE);
         assertEquals(BINS.length * PuzzleLibrary.MAX_MATE_IN * MATE_PER_CELL, ps.size(), "MATE 개수");
         for (int[] b : BINS) {

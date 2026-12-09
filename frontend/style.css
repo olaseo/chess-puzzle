@@ -169,6 +169,7 @@ body.solving .edit-only { display: none; }
 .checks li.error { color: var(--wrong); }
 .checks li.uncertain::marker { color: #ff7a00; }
 .checks li.auto::marker { color: #2563eb; }
+.checks li.warn::marker { color: #b45309; }
 /* 이미지의 ● 표시로 미리 고른 차례: 자동으로 채웠음을 라디오 옆에 보여 줌 (사용자가 바꾸면 사라짐) */
 .turn-auto { font-size: .85rem; color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; padding: 1px 6px; align-self: center; }
 

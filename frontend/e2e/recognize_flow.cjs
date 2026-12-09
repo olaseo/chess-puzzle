@@ -377,6 +377,31 @@ async function step(name, fn) {
         await page.waitForFunction(() => !document.body.classList.contains("solving"))
     })
 
+    await step("작은 책 판(칸 12px): 인식 안내(풀이 막지 않음) + 판 목록 ⚠", async () => {
+        // book_synth_turn.png를 0.5배로 줄여 붙여넣기 → 책 판 칸 12px < 14px (DECISIONS "작은 책 판 안내")
+        await page.evaluate(async (b64png) => {
+            const img = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = "data:image/png;base64," + b64png })
+            const c = document.createElement("canvas")
+            c.width = Math.round(img.width / 2); c.height = Math.round(img.height / 2)
+            const ctx = c.getContext("2d")
+            ctx.imageSmoothingQuality = "high"
+            ctx.drawImage(img, 0, 0, c.width, c.height)
+            const blob = await new Promise(res => c.toBlob(res, "image/png"))
+            const dt = new DataTransfer()
+            dt.items.add(new File([blob], "small.png", {type: "image/png"}))
+            document.dispatchEvent(new ClipboardEvent("paste", {clipboardData: dt, bubbles: true}))
+        }, b64("book_synth_turn.png"))
+        await page.waitForFunction(() => /판 3개 중/.test(document.querySelector("#recogStatus").textContent)
+            && !document.querySelector("#recogStatus").classList.contains("busy"))
+        const labels = await page.$$eval("#boardList button span", s => s.map(x => x.textContent))
+        assert.ok(labels.every(l => l.includes("⚠")), labels.join(" | "))
+        const c = await checks()
+        const notice = c.filter(x => x.startsWith("warn") && x.includes("인식 안내: 판이 작습니다"))
+        assert.equal(notice.length, 1, c.join(" | "))
+        assert.ok(!c.some(x => x.startsWith("error") && x.includes("판이 작습니다")), "안내는 오류(풀이 막음)가 아님")
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "recognize-8-small-book.png"), fullPage: true})
+    })
+
     await step("판 없는 이미지 → BOARD_NOT_FOUND 안내, 기존 판 유지", async () => {
         const before = await fen()
         await upload("partial_board.png")
@@ -551,6 +576,7 @@ async function step(name, fn) {
         await waitVerdict(2)
         assert.match(await page.textContent("#verdict"), /CORRECT/)
         assert.deepEqual([grades[1].goal, grades[1].mateIn, grades[1].theme], ["MATE", 1, undefined])
+        assert.doesNotMatch(await page.textContent("#details"), /감지된 전술/, "메이트 연습은 감지된 전술 숨김")
         await page.waitForFunction(() => /2수 만에 메이트했습니다/.test(document.querySelector("#status").textContent))
         assert.equal(await page.isVisible("#practiceSolution"), true)
         assert.equal(await page.getAttribute("#practicePuzzleLink", "href"), `https://lichess.org/training/${MATE_PRACTICE.id}`)

@@ -15,6 +15,7 @@
 - recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)
   - app/recognize.py: 판 찾기·칸 분류·방향 추정, app/main.py: `POST /recognize`
   - app/book.py: 책 다이어그램 칸 읽기, app/turn.py: 책 판 옆 ● → 흑, ● 확실히 없음 → 백 차례(`turn`)
+  - 작은 책 판(칸 < 14px)은 `notices`(풀이 안 막는 안내). 칸 크기별 정확도 experiments/book_check/eval_cellsize.py
   - tests/fixtures/: 렌더·UI 캡쳐 이미지 + expected.json
 - .github/   : CI (GitHub Actions) — **구현됨** (workflows/ci.yml, actions/{install-stockfish,setup-playwright}, scripts/check_junit.py)
 - docker-compose로 전체 실행 — **구현됨** (Windows Docker Desktop 수동 확인 + 클라우드 컨테이너에서 e2e 17/17 — 클라우드 빌드는 experiments/docker_cloud_build.sh) (docker-compose.yml, backend/Dockerfile, recognizer/Dockerfile). 외부 공개는 backend 8080만, recognizer는 내부망
@@ -52,7 +53,7 @@
 - 메인 흐름(화면 캡쳐 → 인식 → 사용자 확인 → 풀이·채점)을 끝까지 동작시키는 것이 1순위
 - 전술 감지 확장·퍼즐 DB 테마 연습은 메인 흐름이 동작한 뒤(둘 다 구현됨). "다음 할 일"을 정할 때 이 순서를 지킨다
 - 테마 연습 퍼즐은 "Lichess 정답 첫 수가 우리 채점으로 theme CORRECT"인 것만 넣는다 — 판정·감지 정의를 바꾸면 리소스를 다시 생성하고 theme_puzzle_flow.py로 정답 수순 끝까지 CORRECT인지 검증 (화면은 MATE 아닌 퍼즐도 수순 끝까지 둠, movesLeft).
-  메이트 연습(mate.json)은 "정답 수순 전체가 goal=MATE로 모든 수 CORRECT + 체크메이트"인 것만 (구간 4 × mateIn 1~4 × 15)
+  메이트 연습(mate.json)은 "정답 수순 전체가 goal=MATE로 모든 수 CORRECT + 체크메이트"인 것만 (구간 4 × mateIn 1~4 × 25)
 
 ## 세션 시작 시
 1. docs/HANDOFF.md를 먼저 읽는다
