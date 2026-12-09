@@ -1,0 +1,34 @@
+# Stockfish 19 설치 (CI). backend/Dockerfile·클라우드 환경 setup script와 같은 절차:
+#   공식 릴리스 sf_19 universal tar → sha256 고정값 확인 → /opt/stockfish/sf_19/ 에 풀기 → /usr/games/stockfish 링크
+# 버전을 바꿀 때 고칠 곳 네 곳: 클라우드 setup script(사용자 승인)·backend/Dockerfile·EngineVersionTest·이 파일
+# (docs/DECISIONS.md "Stockfish 버전 고정", "CI (GitHub Actions)")
+name: Stockfish 19 설치
+description: 공식 릴리스 sf_19 x86-64-universal 바이너리를 sha256 확인 후 /usr/games/stockfish로 설치
+runs:
+  using: composite
+  steps:
+    - name: Stockfish tar 캐시
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/stockfish-dl
+        key: stockfish-sf_19-x86-64-universal-9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f
+    - name: Stockfish 19 설치
+      shell: bash
+      run: |
+        set -euo pipefail
+        SF_TAG=sf_19
+        SF=stockfish-linux-x86-64-universal
+        SHA=9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f
+        [ "$(uname -m)" = x86_64 ] || { echo "::error::x86_64 러너만 지원 (지금 $(uname -m))"; exit 1; }
+        DL="$HOME/.cache/stockfish-dl/$SF_TAG-$SF.tar.gz"
+        mkdir -p "$(dirname "$DL")"
+        if [ ! -f "$DL" ]; then
+          curl -fsSL --retry 3 -o "$DL" "https://github.com/official-stockfish/Stockfish/releases/download/$SF_TAG/$SF.tar.gz"
+        fi
+        # 캐시에서 온 파일도 매번 확인
+        echo "$SHA  $DL" | sha256sum -c -
+        sudo mkdir -p "/opt/stockfish/$SF_TAG" /usr/games
+        sudo tar -xzf "$DL" -C "/opt/stockfish/$SF_TAG"
+        sudo ln -sf "/opt/stockfish/$SF_TAG/stockfish/$SF" /usr/games/stockfish
+        sudo ln -sf /usr/games/stockfish /usr/local/bin/stockfish
+        /usr/games/stockfish compiler | head -1

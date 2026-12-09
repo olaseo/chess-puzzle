@@ -2,6 +2,7 @@
 // 준비: recognizer (cd recognizer && python3 -m uvicorn app.main:app --port 8001)
 //       backend    (cd backend && ./gradlew bootRun)  — /api/recognize 중계 + /api/grade 채점(Stockfish)
 // 실행: node frontend/e2e/recognize_flow.cjs [기본 URL, 생략 시 http://localhost:8080/] [스크린샷 폴더]
+//       E2E_FAIL_DIR=<폴더> 를 주면 실패한 단계 화면을 fail-<단계 번호>.png로 저장 (CI)
 // 입력 이미지는 recognizer/tests/fixtures/ 만 쓴다 (책 이미지는 저장소에 넣지 않음).
 const {chromium} = require("playwright")
 const fs = require("fs")
@@ -15,6 +16,7 @@ const expected = JSON.parse(fs.readFileSync(path.join(FIX, "expected.json"), "ut
 const b64 = (name) => fs.readFileSync(path.join(FIX, name)).toString("base64")
 
 const results = []
+let onFail = null   // 환경 변수 E2E_FAIL_DIR가 있으면 실패한 단계의 화면을 그 폴더에 저장 (CI artifact용)
 async function step(name, fn) {
     try {
         await fn()
@@ -23,6 +25,7 @@ async function step(name, fn) {
     } catch (e) {
         results.push(["FAIL", name])
         console.log("FAIL", name, "\n  ", e.message.split("\n").slice(0, 6).join("\n   "))
+        if (onFail) await onFail(results.length).catch(() => {})
     }
 }
 
@@ -35,6 +38,11 @@ async function step(name, fn) {
         if (["error", "warning"].includes(m.type()) && !/status of 422/.test(m.text())) consoleProblems.push(m.text())
     })
     page.on("pageerror", e => consoleProblems.push(e.message))
+    const FAIL_DIR = process.env.E2E_FAIL_DIR
+    if (FAIL_DIR) {
+        fs.mkdirSync(FAIL_DIR, {recursive: true})
+        onFail = (n) => page.screenshot({path: path.join(FAIL_DIR, `fail-${String(n).padStart(2, "0")}.png`), fullPage: true})
+    }
     await page.goto(BASE)
     await page.waitForSelector("#board rect[data-square=e4]")
 
