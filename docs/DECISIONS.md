@@ -674,3 +674,37 @@ Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), �
 ### 실패했을 때 남기는 것
 - e2e·docker: 서버 로그(backend·recognizer 또는 compose logs)와 스크린샷 폴더를 artifact로(실패 시만, 7일). e2e 스크립트는 스크린샷 폴더를 주면 실패한 단계마다 화면을 저장
 - backend: Gradle 테스트 보고서(HTML·XML)를 실패 시 artifact로
+
+## 2026-12-09 — 메이트 연습 모드 (Lichess mateIn1~4) — 설계
+"테마 연습" 목록에 **메이트 (1~4수)** 를 더한다. 사용자 선택(HANDOFF "사용자 판단 필요" 1 → 이번 세션 지시). 수치 근거는 VERIFICATION "메이트 연습 모드".
+
+### 연습 종류와 채점 theme 분리: `PracticeKind` (FORK·PIN·SKEWER·DISCOVERED_ATTACK·HANGING_PIECE·MATE)
+- 지금 연습 API·리소스는 채점 enum `Theme`(TacticDetector 전술)을 키로 쓴다. 메이트는 전술 감지 대상이 아니므로 **`Theme`에 MATE를 넣지 않는다**
+  (넣으면 `POST /api/grade` theme 값이 늘고, "theme 지정 + 감지 지원 + 미사용 → ACCEPTED" 규칙에 감지 없는 값이 섞임 — TacticDetector 정의 변경 금지)
+- 연습 쪽만 `puzzles.PracticeKind`를 쓴다: 전술 5개는 같은 이름의 `Theme`에 대응, MATE는 대응 theme 없음.
+  메이트 퍼즐의 채점 요청은 **theme 없이 goal=MATE, mateIn**(기존 MATE 흐름 그대로)
+- API 하위 호환: 쿼리 이름 `theme`를 **그대로** 두고 값에 `MATE`를 더한다(기존 화면·e2e·스크립트 무변경). 응답에 `kind`(연습 종류)를 더하고,
+  `theme`(첫 채점 요청에 넣을 값)는 MATE면 `null`. 전술 퍼즐은 `kind` = `theme`이라 기존 클라이언트에 변화 없음
+  - 대안: 새 쿼리 `kind` + `theme` 별칭 → 같은 뜻의 이름 두 개, 둘 다 오면 규칙이 필요. 값 하나 늘리는 편이 단순
+  - 대안: 응답 `theme: "MATE"` → 화면이 그대로 `POST /api/grade`에 넣으면 400. 받는 쪽이 매번 걸러야 함 → null이 안전
+
+### 데이터: `puzzles/mate.json` (파일의 `theme` 필드 = 연습 종류 "MATE")
+- 후보: 기존과 같은 DB 앞 60만 행, Popularity ≥ 80, NbPlays ≥ 300, equality 제외, `mate` 태그 + `mateIn1~4` 태그 + 태그 수 = 정답 수순의 내 수 개수
+  (보장 범위 4수 — "메이트 퍼즐 보장 범위", mateIn5 이상 제외). 전술 태그와 무관
+- 후보 분포(구간별 mateIn 1/2/3/4): ~1199 = 31,800/25,320/4,613/164, 1200–1599 = 6,584/12,407/4,247/690, 1600–1999 = 1,512/5,179/2,889/743, 2000~ = 37/789/1,059/586
+  → 레이팅 구간 × 50을 무작위로 뽑으면 mateIn이 구간에 따라 크게 치우침(입문 50개 중 mateIn4 기대 0.1개, 고급 중 mateIn1 기대 0.7개, 전체 mateIn4 약 17개)
+- **결정: 레이팅 4구간 × mateIn 4칸 × 15개 = 240개**, 화면에서 **"몇 수 메이트"(전체/1/2/3/4)를 난이도와 함께** 고른다
+  - 이유: 메이트 연습은 "몇 수"가 난이도만큼 중요한 축(Lichess도 mateIn1~4를 따로 둠). 구간 × 50 무작위면 "입문 + 4수"·"고급 + 1수"가 비어 404가 남
+  - 16칸 모두 후보가 37개 이상이라 15개는 채울 수 있음(통과율에 따라 — VERIFICATION). 칸당 15개는 최근 30개 제외(exclude)를 다 쓰지는 못하지만
+    "전체" 난이도·"전체" 수로 고르면 섞임. 크기 약 65KB → 리소스 합계 1MB 안
+  - 고르는 순서: 기존과 같이 **구간 후보를 seed 고정(SEED + 5)으로 섞은 순서**대로 보며 mateIn 칸이 15개 찰 때까지(찬 칸의 후보는 채점하지 않고 넘김)
+- API: `GET /api/puzzles/random`에 선택 쿼리 `mateIn`(1~4) — 그 수의 메이트 퍼즐만. 종류와 무관한 필터(전술 퍼즐 중 목표 MATE인 것에도 적용)
+
+### 고르기 기준: Lichess 정답 수순 **전체**를 goal=MATE로 채점해 모든 수 CORRECT + 체크메이트로 끝남
+- 화면 흐름 그대로: 루트 = Lichess FEN + 상대 첫 수, 첫 요청 goal=MATE·mateIn=N(theme 없음), 이후 응답 goal + mateIn − 1, 상대 응수는 Lichess 수순(사용자가 수순대로 둠)
+- 마지막 수에서 서버가 `puzzleFinished=true`이고 그 포지션이 체크메이트(Stockfish `d`의 Checkers 있음 + `go perft 1` = 0)여야 통과
+- 기존 테마 퍼즐의 메이트 95/95가 끝까지 체크메이트였음 — 같은 기준. 통과율·탈락 유형(어느 수에서 WRONG·ACCEPTED·끝나지 않음)을 VERIFICATION에
+
+### 화면
+- 전술 목록에 "메이트 (1~4수)" 추가. 메이트를 고르면 "몇 수" 선택이 보임. 연습 세부의 "연습 전술" 줄은 메이트면 "연습: 메이트 · N수"
+- 풀이는 기존 MATE 흐름(mateIn − 1로 이어 감)과 Lichess 응수 우선 규칙 그대로. 상태 줄에서 "연습 전술"은 theme이 있을 때만

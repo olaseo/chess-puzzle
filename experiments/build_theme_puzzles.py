@@ -25,6 +25,7 @@ from collections import Counter
 
 TAGS = {"FORK": "fork", "PIN": "pin", "SKEWER": "skewer",
         "DISCOVERED_ATTACK": "discoveredAttack", "HANGING_PIECE": "hangingPiece"}
+KINDS = list(TAGS) + ["MATE"]   # 연습 종류 (순서 = seed 오프셋, 기존 5개 그대로 두고 MATE를 뒤에)
 BINS = [(0, 1199), (1200, 1599), (1600, 1999), (2000, 4000)]   # 화면 난이도 선택과 같음
 SEED = 20261208
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -51,7 +52,7 @@ def mate_in(row):
 
 def candidates(db, out, rows=600000):
     import zstandard
-    pools = {t: [[] for _ in BINS] for t in TAGS}
+    pools = {t: [[] for _ in BINS] for t in KINDS}
     skipped = Counter()
     with open(db, "rb") as fh:
         reader = io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(fh), encoding="utf-8")
@@ -60,6 +61,7 @@ def candidates(db, out, rows=600000):
             if int(row["Popularity"]) < 80 or int(row["NbPlays"]) < 300: continue
             th = row["Themes"].split()
             themes = [t for t, tag in TAGS.items() if tag in th]
+            if "mate" in th: themes.append("MATE")    # 메이트 연습: 전술 태그와 무관하게 mate 태그 전부
             if not themes: continue
             if "equality" in th: skipped["equality"] += 1; continue
             m = mate_in(row)
@@ -69,7 +71,8 @@ def candidates(db, out, rows=600000):
     meta = {"rows": rows, "filter": "Popularity>=80, NbPlays>=300, equality 제외, mate는 mateIn1~4(내 수 개수 일치)",
             "bins": BINS, "skipped": dict(skipped)}
     json.dump({"_meta": meta, "pools": pools}, open(out, "w"))
-    for t in TAGS: print(t, [len(b) for b in pools[t]])
+    for t in KINDS: print(t, [len(b) for b in pools[t]])
+    print("MATE mateIn별", {n: [sum(mate_in(p) == n for p in b) for b in pools["MATE"]] for n in range(1, 5)})
     print("제외", dict(skipped))
 
 
