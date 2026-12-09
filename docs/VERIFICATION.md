@@ -874,3 +874,64 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - 합계: **1000/1000 모든 수 CORRECT로 끝까지**, 이후 수 1,382개 WRONG·ACCEPTED 0, 엔진으로 이어 둔 수 0
 - 서버 응수 ≠ Lichess 응수: 263/1,382 (19%, FORK 49 · PIN 58 · SKEWER 69 · DA 38 · HP 49) → 화면이 Lichess 응수를 우선하지 않으면 5번에 1번꼴로 Lichess 수순에서 벗어남
 - 측정 JSON은 저장소 밖(/home/user/lichess/full_*.json, r2/)
+
+## 2026-12-09 — CI (GitHub Actions) (DECISIONS "CI (GitHub Actions)")
+### 시작 전 확인 (환경 chess-puzzle, Stockfish 19, 브랜치 claude/relaxed-dirac-wlg793 = awesome-thompson c665b94 위)
+- backend 125(건너뜀 0), recognizer 86, e2e 21/21 — 로컬 컨테이너
+- 워크플로 문법: actionlint 1.7.12(MIT) 오류 0. 액션 6개(checkout v7.0.1, setup-java v6.3.0, setup-python v7.1.0, setup-node v7.2.0, cache v6.1.0,
+  upload-artifact v7.0.2) 모두 MIT, node24, 커밋 SHA 고정(git ls-remote로 태그 → SHA). push가 workflow 권한으로 거부되지 않음
+- 건너뜀 검사 스크립트: 가짜 XML(skipped 1, tests 0)로 실패(exit 1) 확인
+
+### 실행 결과 (job별 소요 시간, ubuntu-24.04 4 vCPU)
+| run | 커밋·이벤트 | backend | recognizer | e2e (직접) | docker (빌드 + compose e2e) | 러너 CPU (backend) · 노드 한도 1초 전 도달 · 최대 시간 |
+|---|---|---|---|---|---|---|
+| 48246080116 | 9a424db push | 성공 85s | 성공 71s | 성공 138s (21/21) | **실패** 230s | Xeon 6975P-C · 8/8 · 480ms |
+| 48246784360 | f685273 push | 성공 69s | 성공 124s | 성공 307s (21/21) | 성공 132s (21/21) | EPYC 7763 · 8/8 · 702ms |
+| 48249399693 | 9343090 push | 성공 67s (131) | 성공 93s (86) | 성공 76s (22/22) | 성공 141s (22/22) | Xeon 6975P-C · 8/8 · 484ms |
+| 48250238250 | 9343090 **workflow_dispatch** | 성공 61s (131) | 성공 91s (86) | 성공 95s (22/22) | 성공 281s (22/22) | Xeon Platinum 8573C · 8/8 · 551ms |
+- 첫 실패: docker job `docker compose exec backend stockfish compiler | head -1` — head가 먼저 닫혀 exec가 SIGPIPE로 255, `pipefail`로 실패 → 끝까지 읽는 `sed -n 1p`로 고침
+  (composite action의 같은 줄과 lscpu 줄도 같은 위험이라 함께 고침)
+- 건너뜀: 모든 실행 backend·recognizer 건너뜀 0. 노드 수는 로컬 컨테이너와 포지션마다 같음(500483 등) → 노드 한도 덕분에 CPU가 달라도 같은 분석
+- **러너 CPU는 실행마다 다름**(Intel 2종·AMD 1종). 가장 느린 EPYC 7763에서도 최대 702ms(1초 상한의 70%) → 지금은 흔들림 없음. 더 느린 러너가 걸리면
+  워크플로가 경고(annotation)를 남김(실패 아님)
+- docker job: 이미지 안 Stockfish 19 확인, 컨테이너 안 노드 한도 8/8, compose(backend 8080 + 내부망 recognizer)에 대고 e2e 전부 통과 → HANDOFF "Docker 전체 실행으로 연습 화면 확인" 해결
+- 소요: 전체(가장 긴 job) 약 2~5분. e2e 76~307s, docker 132~281s로 러너·캐시에 따라 차이 큼
+
+## 2026-12-09 — 메이트 연습 모드 (DECISIONS "메이트 연습 모드")
+### 후보 (experiments/build_theme_puzzles.py candidates, DB 2026-12-09 받은 앞 32MB = 63.8만 행 중 앞 60만 행)
+| 레이팅 구간 | mateIn1 | mateIn2 | mateIn3 | mateIn4 | 계 |
+|---|---|---|---|---|---|
+| ~1199 | 31,800 | 25,320 | 4,613 | 164 | 61,897 |
+| 1200–1599 | 6,584 | 12,407 | 4,247 | 690 | 23,928 |
+| 1600–1999 | 1,512 | 5,179 | 2,889 | 743 | 10,323 |
+| 2000~ | 37 | 789 | 1,059 | 586 | 2,471 |
+- 제외: mate 범위 밖·태그 불일치 506, equality 22 (전술 후보와 합친 수). 기존 전술 5개 후보 수는 이전과 같음
+- → 구간 × 50 무작위면 mateIn이 크게 치우침 → **구간 × mateIn 칸마다 15개**로 결정 (DECISIONS)
+
+### 생성 (build MATE --bin 0~3 → assemble, 구간 하나씩 백그라운드)
+- **채점 240, 통과 240 (100%), 탈락 0** — 16칸 모두 15/15. 구간당 약 90초(채점 요청 약 0.6초)
+- 이후 수 360개 모두 CORRECT. 서버 응수 ≠ Lichess 응수 6/360 (구간 0: 0, 1~3: 각 2) — 화면은 Lichess 응수 우선이라 영향 없음
+- 결과: puzzles/mate.json 240개 **63,647 bytes**, 리소스 합계 335,447 bytes (상한 1MB)
+- 재현: 4구간을 다시 돌려 assemble → **sha256 동일**(6f999bfd…). 바뀐 스크립트로 HANGING_PIECE 다시 생성 → 기존 파일과 바이트 동일(전술 5개 고르기에 영향 없음)
+- 해석: 4수 이하 Lichess 메이트는 노드 50만에서 모든 수가 CORRECT로 판정됨(이전 "메이트 퍼즐 보장 범위"·테마 퍼즐 메이트 95/95와 같은 결과). 고르기 기준이 걸러 낸 것은 없음 —
+  기준은 앞으로 판정·엔진 설정이 바뀌었을 때를 위한 안전장치
+
+### API·화면·테스트
+- backend **131개**(+6: PracticeKind 대응·메이트 파일 검사·mateIn 필터, 리소스 16칸 × 15, API kind·theme null·mateIn 필터·400), 실패 0·건너뜀 0 — 로컬 3회 + CI 2회
+- e2e **22/22** (새 단계: 메이트 고르면 "몇 수" 보임 → 4Lt5I mateIn2 Ne7+ CORRECT(goal MATE·mateIn 2, theme 없음) → Lichess 응수 Qxe7 → Qh7# CORRECT(mateIn 1) → "2수 만에 메이트" →
+  판 수정으로 편집 상태 그대로). 스크린샷 docs/screenshots/practice-mate-1-start.png, practice-mate-2-checkmate.png (Playwright로 직접 확인)
+
+### 넣은 240개를 화면 흐름대로 끝까지 (experiments/theme_puzzle_flow.py run MATE, 2회)
+- 2회 모두: 첫 수 CORRECT 240, 이후 수 360 CORRECT, **240/240 모든 수 CORRECT + 체크메이트** (mateIn 1~4 각 60/60), 응수 출처 Lichess 360, **2회 수별 차이 0**. 1회 341초
+- e2e 22/22 로컬 2회 + CI 4회(직접 2·compose 2, 9343090)
+
+### 기존 5개 전술 다시 끝까지 (theme_puzzle_flow.py, 1회, 바뀐 API·코드에서)
+| theme | 첫 수 CORRECT | 이후 수 | 끝 | 모든 수 CORRECT로 끝까지 |
+|---|---|---|---|---|
+| FORK | 200 | 296 CORRECT | 수순 끝 182 · 체크메이트 18 | 200/200 |
+| PIN | 200 | 277 CORRECT | 수순 끝 180 · 체크메이트 20 | 200/200 |
+| SKEWER | 200 | 288 CORRECT | 수순 끝 200 | 200/200 |
+| DISCOVERED_ATTACK | 200 | 267 CORRECT | 수순 끝 185 · 체크메이트 15 | 200/200 |
+| HANGING_PIECE | 200 | 254 CORRECT | 수순 끝 158 · 체크메이트 42 | 200/200 |
+- 2026-12-08 표와 이후 수 개수·적용 goal·끝 분포까지 같음 → 연습 종류 분리(PracticeKind)가 기존 전술 연습을 바꾸지 않음
+- 측정 JSON은 저장소 밖(/home/user/lichess/: mate_b*.json, regen/, flow_*.json — 컨테이너와 함께 사라짐)
