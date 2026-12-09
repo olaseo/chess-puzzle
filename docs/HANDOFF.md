@@ -2,6 +2,12 @@
 
 ## 진행 중 (세션 작업 일지, 2026-12-09 — CI + 메이트 연습 모드)
 - 0 시작: origin/claude/awesome-thompson-cu24oz(c665b94) 위, 브랜치 claude/relaxed-dirac-wlg793. 다음 → 시작 전 확인(테스트 125·pytest·e2e 21)
+- 1 시작 전 확인: 환경 chess-puzzle·Stockfish 19, backend 125(건너뜀 0), recognizer 86, e2e 21/21, Lichess DB 앞 32MB(63.8만 행) → /home/user/lichess/
+- A①② CI 설계(DECISIONS "CI (GitHub Actions)")·.github/{workflows/ci.yml,actions/*,scripts/check_junit.py}, actionlint 1.7.12 오류 0. push 거부 없음(workflow 권한 OK)
+- A③ 첫 실행(run 48246080116, 9a424db): backend·recognizer·e2e 성공, docker 실패(stockfish compiler | head -1 SIGPIPE → 255) → sed -n 1p로 고쳐 재푸시(f685273).
+  러너 Xeon 6975P-C 4 vCPU, 노드 한도 8/8 먼저(최대 480ms). 다음 → docker 결과 확인, B 빌드(구간별)
+- B① 설계(DECISIONS "메이트 연습 모드", API.md): PracticeKind, mate.json = 구간 4 × mateIn 4 × 15 = 240, 수순 전체 기준
+- B② build 구간 0: 60/60 통과(이후 수 90 CORRECT). 로그 /home/user/lichess/mate_b0.json. 다음 → 구간 1~3, assemble
 
 ## 사용자 판단 필요
 1. (선택) 메이트 연습 모드(Lichess mateIn1~4만 고르기)를 전술 목록에 추가할까?
