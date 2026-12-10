@@ -41,6 +41,7 @@
 - 결과는 정답(CORRECT) / 인정(ACCEPTED) / 오답(WRONG) 3단계
 - 인식 결과는 항상 사용자가 확인/수정한 뒤 시작 (차례·캐슬링·앙파상은 사용자 입력)
 - Stockfish 분석 시간에 상한을 둔다 (기본 1초). 분석량은 노드 한도(기본 50만)로 고정해 같은 요청은 같은 결과 — 노드 한도를 바꾸면 experiments/node_limit_check.sh·long_mate_boundary.py로 확인
+  - 단, 50만 노드에 1초 넘게 걸리는 순간(느린 포지션·부하)에는 시간 상한이 먼저 닿아 결과가 실행마다 달라진다 → 서버 WARN "시간 상한에 닿음" (docs/DECISIONS.md "서버 응수가 실행마다 바뀌는 원인"). 재현: experiments/reply_repro.sh
 - 합법수·메이트 판정은 Stockfish(`go perft 1`)에 맡긴다. 체스 규칙을 Java로 다시 구현하지 않는다
 - 엔진 결과는 실행마다 흔들린다: 엔진 관련 변경 후에는 Stockfish 테스트를 여러 번 돌려 확인한다
 - Stockfish 버전을 바꿀 때는 네 곳(클라우드 setup script·backend/Dockerfile·EngineVersionTest·.github/actions/install-stockfish/action.yml)을 함께, setup script 변경은 사용자 승인 후

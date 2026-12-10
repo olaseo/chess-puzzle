@@ -21,6 +21,13 @@ python3 experiments/theme_puzzle_flow.py alt-evals <THEME> <결과.json>   (판�
   - 첫 수의 정답 인정 수 전부를 채점해 평가값 비교. summary-alt-evals <결과.json...>로 여러 theme 합계
 python3 experiments/theme_puzzle_flow.py summary <결과.json> [<비교할 결과.json>]
   - theme 표 한 줄 + 두 결과의 수별 차이 (반복 흔들림 확인)
+python3 experiments/theme_puzzle_flow.py replies <결과.json> [--rounds 10] [--warm THEME:K] [--concurrent] [--label 이름] THEME:ID ...
+  (서버 응수 재현, docs/VERIFICATION.md "서버 응수 결정성")
+  - THEME:ID 퍼즐마다 run과 같은 흐름으로 한 번 풀어 요청 본문(fen·move·goal·mateIn·theme·movesLeft)을 모은 뒤,
+    같은 본문을 --rounds번 다시 보내 수별 opponentReply·bestEval·verdict를 센다 (Lichess 수순 위라 본문은 서버 응수와 무관)
+  - --warm THEME:K: 처음에 그 연습 리소스의 앞 K퍼즐 첫 수를 채점해 "다른 요청 뒤" 상태를 만든다 (본문 모으기보다 먼저)
+  - --concurrent: 매 요청을 두 개씩 동시에 보냄 (풀의 엔진 2개가 같이 분석) — 두 응답 모두 기록
+  - 결과 파일이 있으면 rounds를 이어 붙인다(같은 파일에 서버 재시작 회차를 모음). summary-replies <결과.json...>로 수별 서로 다른 응수 집계
 """
 import json, os, subprocess, sys, time, urllib.error, urllib.request
 from collections import Counter
@@ -91,8 +98,9 @@ def play(theme, pid, first=None, p=None):
     while True:
         body = {"fen": fen, "move": move, **{k: v for k, v in step.items() if v is not None}}
         r = http("POST", "/api/grade", body)
-        s = {"fen": fen, "move": move, "src": src, "verdict": r.get("verdict"), "goal": r.get("goal"),
+        s = {"body": body, "fen": fen, "move": move, "src": src, "verdict": r.get("verdict"), "goal": r.get("goal"),
              "mateIn": r.get("mateIn"), "themesFound": r.get("themesFound"), "reply": r.get("opponentReply"),
+             "playedEval": r.get("playedEval"), "bestEval": r.get("bestEval"),
              "finished": r.get("puzzleFinished"), "error": r.get("error"), "replySrc": None}
         steps.append(s)
         if s["error"]: end = "오류"; break
@@ -268,10 +276,78 @@ def summary_alt_evals(*paths):
         print(f"    {t} {r['id']} {r['rating']} {a['move']} {a['goal']} 평가 {a['playedEval']} / 최선 {a['bestEval']} 득실 {a['materialGain']} / {a['bestMaterialGain']}")
 
 
+def replies(args):
+    """서버 응수 재현 (VERIFICATION "서버 응수 결정성"). 사용법은 파일 맨 위."""
+    import argparse, threading
+    ap = argparse.ArgumentParser(prog="replies")
+    ap.add_argument("out"); ap.add_argument("specs", nargs="+")
+    ap.add_argument("--rounds", type=int, default=10); ap.add_argument("--warm", default="")
+    ap.add_argument("--concurrent", action="store_true"); ap.add_argument("--label", default="")
+    a = ap.parse_args(args)
+    sf_start()
+    warmed = 0
+    if a.warm:
+        wt, wk = a.warm.split(":")
+        res = json.load(open(os.path.join(ROOT, "backend/src/main/resources/puzzles", wt.lower() + ".json")))
+        for e in res["puzzles"][:int(wk)]:
+            p = http("GET", f"/api/puzzles/{e['id']}?theme={wt}")
+            body = {"fen": fen_after(p["fen"], [p["opponentFirstMove"]]), "move": p["solution"][0], "goal": p["goal"]}
+            if p["mateIn"]: body["mateIn"] = p["mateIn"]
+            if p["theme"]: body["theme"] = p["theme"]
+            http("POST", "/api/grade", body); warmed += 1
+    bodies, rnd0 = [], {}   # (key, body), 본문 모으기 풀이 자체의 결과 = 0회차 (새 서버면 첫 요청들)
+    for spec in a.specs:
+        theme, pid = spec.split(":")
+        r = play(theme, pid)
+        for i, s in enumerate(r["steps"]):
+            bodies.append((f"{pid}#{i + 1}", s["body"]))
+            rnd0[f"{pid}#{i + 1}"] = [{"reply": s["reply"], "verdict": s["verdict"], "goal": s["goal"],
+                                       "playedEval": s["playedEval"], "bestEval": s["bestEval"], "ms": None}]
+    rounds = [rnd0]
+    for k in range(a.rounds):
+        rnd = {}
+        for key, body in bodies:
+            outs = [None, None] if a.concurrent else [None]
+            def send(j, body=body, outs=outs):
+                t = time.time(); r = http("POST", "/api/grade", body)
+                outs[j] = {"reply": r.get("opponentReply"), "verdict": r.get("verdict"), "goal": r.get("goal"),
+                           "playedEval": r.get("playedEval"), "bestEval": r.get("bestEval"), "ms": round((time.time() - t) * 1000)}
+            ths = [threading.Thread(target=send, args=(j,)) for j in range(len(outs))]
+            for t in ths: t.start()
+            for t in ths: t.join()
+            rnd[key] = outs
+        rounds.append(rnd)
+        print(f"round {k + 1}: " + " ".join(f"{key}={'/'.join(str(o['reply']) for o in v)}" for key, v in rnd.items()), flush=True)
+    prev = json.load(open(a.out)) if os.path.exists(a.out) else {"runs": []}
+    prev["runs"].append({"label": a.label, "warm": a.warm, "warmed": warmed, "concurrent": a.concurrent,
+                         "bodies": dict(bodies), "rounds": rounds})
+    json.dump(prev, open(a.out, "w"), indent=1)
+    summary_replies(a.out)
+
+
+def summary_replies(*paths):
+    """수별 서로 다른 응수(와 평가값) 개수 — run(서버 실행)·조건(label)별"""
+    tot = Counter()
+    for path in paths:
+        for run in json.load(open(path))["runs"]:
+            per = {}
+            for rnd in run["rounds"]:
+                for key, outs in rnd.items():
+                    for o in outs:
+                        per.setdefault(key, Counter())[(o["reply"], o["bestEval"], o["playedEval"])] += 1
+            print(f"{path} [{run['label']}] warm={run['warm'] or '-'} concurrent={run['concurrent']} rounds={len(run['rounds'])}: "
+                  + "; ".join(f"{k} {dict(v)}" for k, v in per.items() if len(v) > 1 or k.endswith("#1")))
+            for k, v in per.items():
+                for (rep, be, pe), n in v.items(): tot[(k, rep)] += n
+    print("전체 (수, 응수) 횟수:", dict(sorted(tot.items())))
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "run": run(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "run-alt": run_alt(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "alt-evals": alt_evals(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "summary-alt-evals": summary_alt_evals(*sys.argv[2:])
     elif sys.argv[1] == "summary-alt": summary_alt(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    elif sys.argv[1] == "replies": replies(sys.argv[2:])
+    elif sys.argv[1] == "summary-replies": summary_replies(*sys.argv[2:])
     elif sys.argv[1] == "summary": summary(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
