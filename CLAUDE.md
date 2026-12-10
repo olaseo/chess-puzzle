@@ -25,6 +25,7 @@
 - CI: `.github/workflows/ci.yml` — push(main, claude/**)·PR(main)·수동 실행마다 backend test·recognizer pytest·e2e(직접)·docker compose(e2e) (문서만 바뀐 커밋은 안 돎).
   건너뛴 테스트가 있으면 실패. 결과 `gh api "repos/olaseo/chess-puzzle/actions/runs?branch=<브랜치>"`, 로그 `.../actions/jobs/{id}/logs`, 재실행 `gh api -X POST .../actions/workflows/ci.yml/dispatches -f ref=<브랜치>`
 - 테마 연습 퍼즐 다시 만들기: experiments/build_theme_puzzles.py (candidates → build, theme 하나씩, 서버 필요. MATE는 `--bin 0~3` → assemble), 끝까지 풀기 검증 experiments/theme_puzzle_flow.py
+- 판정 점검: experiments/theme_puzzle_flow.py run-alt·alt-evals(연습 퍼즐의 다른 수), experiments/win_material_guard_check.py(퍼즐 밖 포지션 좋은 수·수정안 simulate)
 - 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`, `POST /api/recognize`(multipart image → 인식 서버 중계, 꺼져 있으면 503 RECOGNIZER_UNAVAILABLE)
 - 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`. 8080이 이미 쓰이면 `HOST_PORT=18080 docker compose up`, 영구로는 저장소 루트 `.env`에 `HOST_PORT=18080` (git 제외) (e2e는 `node frontend/e2e/recognize_flow.cjs http://localhost:18080/`)
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)

@@ -752,3 +752,10 @@ Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), �
   - WRONG 피드백: "기물은 얻지만(+N) 그 뒤 형세가 크게 나빠집니다 (평가가 최선보다 크게 낮음)."
   - 대가: 둔 뒤 분석과 루트 분석은 따로 하므로 평가가 흔들림 — 최선이 아닌 좋은 수가 재분석에서 150cp 넘게 낮게 나오면 떨어질 수 있음(측정한 Lichess 정답에서는 0건)
 - 검증 수치는 VERIFICATION "WIN_MATERIAL 평가 붕괴 검사 적용"
+
+## 2026-12-10 — 크게 이기는 포지션에서 좋은 수가 WRONG (발견, **적용 안 함** — 사용자 결정 필요)
+- 퍼즐 밖 포지션 측정(VERIFICATION 같은 날): 루트 평가로 최선과 0.5폰 이내인 수의 8%(26/311)가 WRONG. BEST 50cp 허용은 +5폰 이상 이기는 포지션에서 둔 뒤 재분석
+  흔들림(0.6~0.8폰)보다 좁고, WIN_MATERIAL은 평가가 같아도 PV 득실이 기준 미달이면 WRONG
+- 후보: A1 허용 = max(50cp, 최선의 10%) / A2 "최선·둔 수 모두 +3 이상" / B WIN_MATERIAL에 "평가 0.5폰 이내면 OK". 나쁜 수 139개는 셋 다 0개 받아들임
+- 추천: **BEST에 A1 + WIN_MATERIAL에 B**(가장 보수적 — 좋은 수 20/26 구함, 중간 수는 일부만). A2는 "이기기만 하면 OK"라 퍼즐 목표(기물 이득·최선)를 흐림
+- 적용하면: GradingService(closeToBest·WIN_MATERIAL ok), API.md 판정 표, 리소스 재생성·theme_puzzle_flow 전체·alt-evals·win_material_guard_check 재검증
