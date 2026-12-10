@@ -11,6 +11,8 @@ import com.chesspuzzle.engine.EnginePool;
 import com.chesspuzzle.engine.EngineUnavailableException;
 import com.chesspuzzle.engine.PvLine;
 import com.chesspuzzle.engine.Score;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -48,6 +50,8 @@ public class GradingService {
      */
     static final int MATERIAL_EVAL_DROP_CP = 150;
 
+    private static final Logger log = LoggerFactory.getLogger(GradingService.class);
+
     private final EnginePool pool;
     private final TacticDetector tactics;
 
@@ -81,12 +85,25 @@ public class GradingService {
             boolean noReply = engine.legalMoves(fen, List.of(move)).isEmpty();
             Analysis afterAnalysis = noReply ? null : engine.analyse(fen, List.of(move), 1, time, nodes);
             if (!noReply && afterAnalysis.best() == null) throw new EngineUnavailableException("엔진 분석 결과가 없습니다");
+            warnIfStoppedByTime("루트", rootAnalysis, fen, move, nodes, time);
+            warnIfStoppedByTime("둔 뒤", afterAnalysis, fen, move, nodes, time);
 
             // feedback 문장의 수 표기(SAN): 구분 표기는 루트 합법수, 메이트(#)는 둔 뒤 응수 합법수 유무로 판단
             UnaryOperator<String> san = m -> m == null || !legal.contains(m) ? m : San.of(root, m, legal,
                     m.equals(move) ? !noReply : !engine.legalMoves(fen, List.of(m)).isEmpty());
             return judge(req, root, move, rootAnalysis, afterAnalysis, san);
         });
+    }
+
+    /**
+     * 분석이 노드 한도 전에 시간 상한에 닿았으면 경고 로그. 이때 결과는 CPU 속도·부하에 따라 실행마다 달라질 수 있다
+     * (docs/DECISIONS.md "서버 응수가 실행마다 바뀌는 원인"). 판정은 바꾸지 않는다.
+     */
+    private static void warnIfStoppedByTime(String which, Analysis a, String fen, String move, long nodes, long time) {
+        if (a != null && a.stoppedByTime(nodes, time)) {
+            log.warn("분석이 노드 한도 전에 시간 상한에 닿음 — 결과가 실행마다 다를 수 있음: {} nodes={} / {} time={}ms fen=\"{}\" move={}",
+                    which, a.nodes(), nodes, a.timeMs(), fen, move);
+        }
     }
 
     /** 엔진 분석 결과로 판정한다 (엔진 호출 없음). feedback의 수는 UCI 그대로. */
