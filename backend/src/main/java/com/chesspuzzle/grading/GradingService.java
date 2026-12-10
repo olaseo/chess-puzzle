@@ -35,6 +35,11 @@ public class GradingService {
     static final int MIN_MATERIAL_GAIN = 2;
     /** BEST: 최선 평가값과 차이가 이 이내(센티폰)면 결과 OK. */
     static final int BEST_TOLERANCE_CP = 50;
+    /**
+     * BEST: 최선 평가가 양수면 허용 범위를 최선의 이 비율(%)까지 넓힌다 — max(BEST_TOLERANCE_CP, 최선 × 10%).
+     * 크게 이기는 포지션(+5폰 이상)에서 둔 뒤 재분석 흔들림(0.6~0.8폰)으로 좋은 수가 WRONG 되던 문제 — docs/DECISIONS.md "크게 이기는 포지션에서 좋은 수가 WRONG"
+     */
+    static final int BEST_RELATIVE_TOLERANCE_PCT = 10;
     /** 득실 계산 시 따라가는 수순 최대 길이 (반수). */
     static final int MAX_PV_PLIES = 12;
     /**
@@ -149,11 +154,12 @@ public class GradingService {
                 int need = Math.max(MIN_MATERIAL_GAIN, bestGain - ACCEPT_TOLERANCE);
                 // 최선수 자체는 검사하지 않음 (둔 뒤 재분석 평가가 루트 평가와 흔들려도 같은 수를 떨어뜨리지 않게 — BEST와 같은 원칙)
                 evalCollapsed = !played.isWinningMate() && !playedIsBest && !evalHolds(played, best);
-                ok = played.isWinningMate()
+                boolean sameEval = evalMatchesBest(played, best);
+                ok = played.isWinningMate() || sameEval
                         || (playedGain >= need && !isLosingMate(played) && !evalCollapsed);
-                full = played.isWinningMate()
+                full = played.isWinningMate() || sameEval
                         || (ok && (playedIsBest || playedGain >= bestGain - SAME_LEVEL_TOLERANCE));
-                lineOk = l -> l.score().isWinningMate()
+                lineOk = l -> l.score().isWinningMate() || evalMatchesBest(l.score(), best)
                         || (materialGain(root, l.moves()) >= need && !isLosingMate(l.score()) && evalHolds(l.score(), best));
             }
             default -> {
@@ -222,6 +228,20 @@ public class GradingService {
         if (s.isWinningMate()) return true;
         if (s.isMate()) return false;
         if (best.isMate()) return true; // 최선도 메이트 당하는 포지션: 메이트 당하지 않으면 OK
+        return s.cp() >= best.cp() - bestTolerance(best);
+    }
+
+    /** BEST 허용 범위(센티폰): max(BEST_TOLERANCE_CP, 최선 평가 × BEST_RELATIVE_TOLERANCE_PCT%) — 최선이 0 이하면 고정 50cp */
+    static int bestTolerance(Score best) {
+        return Math.max(BEST_TOLERANCE_CP, best.cp() * BEST_RELATIVE_TOLERANCE_PCT / 100);
+    }
+
+    /**
+     * WIN_MATERIAL: 득실이 기준에 못 미쳐도 평가가 최선과 BEST_TOLERANCE_CP 이내면 같은 수준으로 본다 (메이트 평가가 끼면 아님).
+     * PV 12반수 안에 기물을 덜 얻어도 평가가 같은 수(나중에 얻음·더 나은 형세)가 WRONG 되던 문제 — docs/DECISIONS.md 같은 절
+     */
+    static boolean evalMatchesBest(Score s, Score best) {
+        if (s.isMate() || best.isMate()) return false;
         return s.cp() >= best.cp() - BEST_TOLERANCE_CP;
     }
 
