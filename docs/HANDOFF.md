@@ -11,6 +11,7 @@
 - [(c) 재측정 1초] 응수 55/55 같음, 평가 흔들림 2수, WARN 7. 다음: 같은 조건 2초(SERVER_ARGS, 대안 근거) → ⑤ 검증
 - [대안 A 근거] (c) 같은 조건 `--engine.analysis-time-ms=2000`: 55회 흔들린 수 **0**, WARN 0, 응답 평균 1,387ms(1초 설정 1,393~1,426) /home/user/lichess/rep/c3_conc_2s.json
 - [⑤ 리소스 재생성] 6개 **바이트 동일**(채점 수 FORK 349·PIN 574·SKEWER 548·DA 403·HP 200·MATE 구간별 100/100). 재생성 중 WARN 5(루트 1초 먼저, 결과 영향 없음) /home/user/lichess/ver/. 다음: flow 2회(재시작 사이)
+- [⑤ flow 2회] 전술 1000/1000·메이트 400/400 두 번, 수별 차이(수·판정·goal·mateIn·**응수**·전술) **0**. 평가값만 3/3,382수 다름(FORK 57vKZ g8g7, PIN 4Lovf h4h3·25u8W g5f5) = 셋 다 1회차 WARN 요청. WARN 1회차 5·2회차 3 /home/user/lichess/ver/flow{1,2}_*.json. 다음: win_material_guard_check(offset 0·150·300)
 
 ## 사용자 판단 필요
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
