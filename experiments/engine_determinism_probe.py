@@ -258,15 +258,15 @@ def make_history(a):
     eng = Engine(os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish"))
     out = []
     for p in res["puzzles"][:int(k)]:
-        eng.send(f"position fen {p['fen']} moves {p['moves'][0] if 'moves' in p else p['opponentFirstMove']}"); eng.send("d")
+        mv = p["moves"].split()   # 리소스: Lichess Moves 문자열 (상대 첫 수, 내 수, ...)
+        eng.send(f"position fen {p['fen']} moves {mv[0]}"); eng.send("d")
         fen = None
         for line in eng.p.stdout:
             if line.startswith("Fen:"):
                 fen = line[5:].strip()
             if line.startswith("Checkers"):
                 break
-        sol = p["moves"][1:] if "moves" in p else p["solution"]
-        out.append({"label": p["id"], "fen": fen, "move": sol[0]})
+        out.append({"label": p["id"], "fen": fen, "move": mv[1]})
     eng.send("quit")
     json.dump(out, open(a.positions, "w"), indent=1)
     print(f"이력 {len(out)}개 → {a.positions}")

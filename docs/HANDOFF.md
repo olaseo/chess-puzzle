@@ -3,6 +3,7 @@
 ## 진행 중 (세션 작업 일지, 2026-12-10~ 서버 응수 결정성 — 프롬프트 docs/prompts/next-session-reply-determinism.md)
 - [시작] 브랜치 claude/sweet-darwin-mj413h = main e532165 (relaxed-dirac는 main과 같음). 다음: 시작 전 확인(환경·테스트·e2e·Lichess 후보)
 - [1 시작 전 확인] 환경 chess-puzzle, SF19(avx512icl), nproc 4, backend 139 통과·건너뜀 0, recognizer 88, e2e 23/23, Lichess 후보 /home/user/lichess/cand.json. 다음: ① 서버 재현
+- [① 재현 a·b] theme_puzzle_flow.py replies + reply_repro.sh. (a) 새 서버 10회×4 = 수마다 40회, (b) HP 150요청 뒤 5회×3 = 15회 → 응수·평가 차이 **0** (값: 5e7cj f6h7, 3gSgn f3h3, 2wnl4 c5d5, 0XP2X#2 d4f4 = 예전 1·3회차 값). 요청 평균 1.38s·최대 1.85s. 결과 /home/user/lichess/rep/. 다음: ② 엔진 직접(이력 k·nodes vs 1초), (c) 동시 요청
 
 ## 사용자 판단 필요
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
