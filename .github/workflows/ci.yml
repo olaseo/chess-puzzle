@@ -138,8 +138,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: docker compose build
-        run: docker compose build
+      - name: docker compose build (실패하면 60초 뒤 한 번 더)
+        # 이미지 안 Gradle이 의존성을 캐시 없이 받아 Maven Central이 429(요청 과다)로 거절할 때가 있음 — 2026-12-09 push·PR 동시 실행에서 1회.
+        # 재시도는 BuildKit이 이미 끝낸 층을 재사용. 코드 오류면 두 번째도 실패하므로 가려지지 않음 (docs/VERIFICATION.md "CI (6a6c9ed)")
+        run: |
+          docker compose build && exit 0
+          echo "::warning::docker compose build 실패 — 60초 뒤 다시 시도 (Maven Central 429 등 일시 오류 대비)"
+          sleep 60
+          docker compose build
       - name: docker compose up (healthy까지)
         run: docker compose up -d --wait --wait-timeout 180
       - name: 이미지 안 Stockfish 버전·노드 한도 (기록용)

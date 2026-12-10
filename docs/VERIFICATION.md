@@ -998,3 +998,4 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - pull_request 실행 48330234899: 4 job 초록(backend 136·recognizer 88 건너뜀 0, e2e 23/23 직접·compose, 노드 한도 8/8)
 - push 실행 48330223664: docker job만 실패 — Docker 빌드 안 Gradle이 Maven Central에서 **429 Too Many Requests**(같은 커밋 push·PR 실행이 동시에, 이미지 빌드는 캐시 없이 의존성 전부 받음).
   실패 job 재실행(attempt 2)으로 초록, compose e2e 23/23. 코드 문제 아님 — 되풀이되면 docker job을 PR·main에서만 돌리거나 빌드 캐시를 둘 것(HANDOFF)
+- 재발 방지(같은 날): docker job의 `docker compose build`가 실패하면 경고를 남기고 60초 뒤 한 번 더 시도 (일시 오류만 넘김, 코드 오류는 두 번째도 실패)
