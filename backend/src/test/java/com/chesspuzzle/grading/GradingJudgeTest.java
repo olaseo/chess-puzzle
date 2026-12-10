@@ -119,6 +119,38 @@ class GradingJudgeTest {
         assertThat(GradingService.evalHolds(Score.centipawns(350), Score.centipawns(500))).isTrue();
     }
 
+    // ---- 크게 이기는 포지션의 좋은 수 (docs/DECISIONS.md "크게 이기는 포지션에서 좋은 수가 WRONG")
+
+    @Test
+    void bestToleranceGrowsWithWinningEval() {
+        assertThat(GradingService.bestTolerance(Score.centipawns(800))).isEqualTo(80);
+        assertThat(GradingService.bestTolerance(Score.centipawns(300))).isEqualTo(50);
+        assertThat(GradingService.bestTolerance(Score.centipawns(-600))).isEqualTo(50);
+        // 최선 +8.00: +7.20은 OK(80cp 이내), +7.19는 아님. 최선 +3.00은 50cp 그대로
+        assertThat(GradingService.closeToBest(Score.centipawns(720), Score.centipawns(800))).isTrue();
+        assertThat(GradingService.closeToBest(Score.centipawns(719), Score.centipawns(800))).isFalse();
+        assertThat(GradingService.closeToBest(Score.centipawns(249), Score.centipawns(300))).isFalse();
+    }
+
+    @Test
+    void materialShortButSameEvalIsCorrect() {
+        // Ke2는 12반수 안 득실 0이지만 둔 뒤 평가 +8.70 (최선 +9.00, 50cp 이내) → 같은 수준으로 CORRECT
+        GradeResponse r = judge(FORK_FEN, "e1e2", Goal.WIN_MATERIAL, null, null, forkRoot(),
+                analysis(Score.centipawns(-870), "a8a2"));
+        assertThat(r.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(r.materialGain()).isEqualTo(0);
+        // +8.49(51cp 낮음)는 득실 기준으로 돌아가 WRONG
+        assertThat(judge(FORK_FEN, "e1e2", Goal.WIN_MATERIAL, null, null, forkRoot(),
+                analysis(Score.centipawns(-849), "a8a2")).verdict()).isEqualTo(Verdict.WRONG);
+    }
+
+    @Test
+    void evalMatchesBestIgnoresMateScores() {
+        assertThat(GradingService.evalMatchesBest(Score.centipawns(900), Score.mateIn(3))).isFalse();
+        assertThat(GradingService.evalMatchesBest(Score.mateIn(-2), Score.centipawns(500))).isFalse();
+        assertThat(GradingService.evalMatchesBest(Score.centipawns(450), Score.centipawns(500))).isTrue();
+    }
+
     @Test
     void notWinningMaterialIsWrong() {
         GradeResponse r = judge(FORK_FEN, "e1e2", Goal.WIN_MATERIAL, null, null, forkRoot(),
