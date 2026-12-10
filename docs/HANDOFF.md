@@ -9,6 +9,8 @@
 - [영향 범위] 연습 리소스 첫 수 1,400요청 probe `--go "nodes 500000"`: 50만 노드까지 분석 2,663회 중앙 602ms·99% 914ms·최대 1,153ms, ≥1s 5회(FORK 4·PIN 1요청). 같은 요청 반복 시간 ±30%(2wnl4 루트 729~1,172ms), 새 프로세스 첫 분석이 체계적으로 느리진 않음. /home/user/lichess/rep/scan_*.json
 - [③ 원인·결정] DECISIONS "서버 응수가 실행마다 바뀌는 원인": 원인 = 1초 상한(H3). 지킬 선이라 판정·명령 그대로, **WARN 로그만 추가**(Analysis.stoppedByTime). backend 141(+2) 통과. 대안 A(2초)·B(노드만) → HANDOFF 질문
 - [(c) 재측정 1초] 응수 55/55 같음, 평가 흔들림 2수, WARN 7. 다음: 같은 조건 2초(SERVER_ARGS, 대안 근거) → ⑤ 검증
+- [대안 A 근거] (c) 같은 조건 `--engine.analysis-time-ms=2000`: 55회 흔들린 수 **0**, WARN 0, 응답 평균 1,387ms(1초 설정 1,393~1,426) /home/user/lichess/rep/c3_conc_2s.json
+- [⑤ 리소스 재생성] 6개 **바이트 동일**(채점 수 FORK 349·PIN 574·SKEWER 548·DA 403·HP 200·MATE 구간별 100/100). 재생성 중 WARN 5(루트 1초 먼저, 결과 영향 없음) /home/user/lichess/ver/. 다음: flow 2회(재시작 사이)
 
 ## 사용자 판단 필요
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
