@@ -13,6 +13,14 @@
     (--keys 없이 --from-pin이면 모든 서로 다른 루트 포지션; --limit K로 앞에서 K개만, --stride S로 S개마다 하나)
   --multipv 5 (기본, 서버 루트 분석과 같음)
 
+서버 요청 순서 재현 (docs/VERIFICATION.md "서버 응수 결정성"):
+  python3 experiments/engine_determinism_probe.py HIST.json - --make-history FORK:300   (이력 파일 만들기: 연습 리소스 앞 300퍼즐 첫 수)
+  python3 experiments/engine_determinism_probe.py REQ.json OUT.json --server-order --go "nodes 500000 movetime 1000" \
+      --history HIST.json --ks 0,1,10,100 --repeat 3 [--vary-history] [--reuse-passes 2]
+  REQ.json: [{"label", "fen", "move"}, ...] (채점 요청의 fen·move). 회차마다 새 프로세스(UciEngine 생성자와 같은 초기화) →
+  이력 요청 k개 → 대상 요청들. 요청마다 서버와 같은 명령 순서(ucinewgame+isready → perft → MultiPV 5 루트 → perft → MultiPV 1 둔 뒤).
+  기록: 루트·둔 뒤 분석의 bestmove, 마지막 info nodes·depth·seldepth·time, 점수·PV (time < 1000이고 nodes ≥ N이면 노드 한도에 먼저 닿음)
+
 출력: 포지션마다 회차별 {nodes, depth, seldepth, time, bestmove, pv, 점수, bestGain, goal, 후보 첫 수들},
   요약 줄: nodes 최소/중앙/최대, depth 범위, goal·bestGain·bestmove·후보 집합의 서로 다른 값 수,
   "nodes 한도에 먼저 닿은 비율"(--go에 nodes가 있을 때: 최종 nodes ≥ N 이면 nodes, 아니면 movetime이 먼저).
@@ -24,6 +32,7 @@ import statistics
 import subprocess
 import sys
 import time
+from collections import Counter
 
 VALUE = {"p": 1, "n": 3, "b": 3, "r": 5, "q": 9, "k": 0}
 MAX_PV_PLIES = 12
@@ -31,12 +40,31 @@ MIN_MATERIAL_GAIN = 2
 
 
 class Engine:
-    def __init__(self, path):
+    def __init__(self, path, server_init=False):
         self.p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.send("uci"); self.until("uciok")
         self.send("setoption name Threads value 1")
         self.send("setoption name Hash value 16")
         self.multipv = None
+        self.fresh = False
+        if server_init:   # UciEngine 생성자와 같은 순서: MultiPV 1 → ucinewgame + isready
+            self.send("setoption name MultiPV value 1"); self.multipv = 1
+            self.newgame(); self.fresh = True
+
+    def grade_request(self, fen, move, go, multipv=5):
+        """GradingService.grade + EnginePool.withEngine과 같은 명령 순서 (서버 한 요청):
+        (재사용 프로세스면 ucinewgame+isready) → perft 루트 → MultiPV 5 루트 분석 → perft 둔 뒤 → MultiPV 1 둔 뒤 분석 → (최선수 SAN용 perft).
+        새 프로세스(server_init 직후)의 첫 요청은 생성자에서 이미 newGame을 했으므로 다시 하지 않는다 — 서버와 같음."""
+        if not self.fresh:
+            self.newgame()
+        self.fresh = False
+        self.perft(fen, [])
+        root = self.analyse(fen, [], multipv, go, newgame=False)
+        no_reply = not self.perft(fen, [move])
+        after = None if no_reply else self.analyse(fen, [move], 1, go, newgame=False)
+        if root["bestmove"] != move:
+            self.perft(fen, [root["bestmove"]])
+        return root, after
 
     def send(self, s):
         self.p.stdin.write(s + "\n"); self.p.stdin.flush()
@@ -46,10 +74,24 @@ class Engine:
             if line.startswith(prefix):
                 return line
 
-    def analyse(self, fen, moves, multipv, go):
+    def newgame(self):
+        self.send("ucinewgame"); self.send("isready"); self.until("readyok")
+
+    def perft(self, fen, moves):
+        """UciEngine.legalMoves와 같은 명령 (go perft 1) → 합법수 목록"""
+        self.send(f"position fen {fen}" + (" moves " + " ".join(moves) if moves else "")); self.send("go perft 1")
+        out = []
+        for line in self.p.stdout:
+            if line.startswith("Nodes searched"):
+                return out
+            if ":" in line and line.split(":")[1].strip().isdigit():
+                out.append(line.split(":")[0].strip())
+
+    def analyse(self, fen, moves, multipv, go, newgame=True):
         if multipv != self.multipv:
             self.send(f"setoption name MultiPV value {multipv}"); self.multipv = multipv
-        self.send("ucinewgame"); self.send("isready"); self.until("readyok")
+        if newgame:
+            self.newgame()
         self.send(f"position fen {fen}" + (" moves " + " ".join(moves) if moves else ""))
         t0 = time.time()
         self.send("go " + go)
@@ -157,6 +199,79 @@ def positions_from_pin(path, keys, limit, stride):
     return out[:limit] if limit else out
 
 
+def brief(r):
+    """분석 결과 요약: bestmove, 마지막 info의 nodes·depth·seldepth·time, 1순위 점수·PV"""
+    if r is None:
+        return None
+    b = r["lines"][0] if r["lines"] else {"kind": None, "v": None, "pv": []}
+    return {"bestmove": r["bestmove"], "nodes": r["nodes"], "depth": r["depth"], "seldepth": r["seldepth"], "time": r["time"],
+            "wall_ms": r["wall_ms"], "score": f"{b['kind']} {b['v']}", "pv": " ".join(b["pv"]),
+            "cands": [f"{l['pv'][0] if l['pv'] else '-'}:{l['kind']} {l['v']}" for l in r["lines"]]}
+
+
+def server_order(a):
+    """--server-order: 서버 요청과 같은 명령 순서로 대상 요청을 분석하되, 앞서 이력 요청 k개를 먼저 처리한다 (H1·H2 가리기).
+    대상·이력 파일: [{"label", "fen", "move"}, ...]. 회차마다 새 프로세스(서버 생성자와 같은 초기화)에서 시작:
+      이력 k개 → 대상 전부 (--vary-history면 회차마다 이력 구간을 바꿔 서로 다른 이력, 아니면 같은 이력 앞 k개)
+    --reuse: 같은 프로세스로 대상 전부를 --repeat번 되풀이 (새 프로세스 첫 요청과 재사용 비교)"""
+    targets = json.load(open(a.positions))
+    hist = json.load(open(a.history)) if a.history else []
+    path = os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")
+    out = {"go": a.go, "mode": "server-order", "rows": []}
+    t = a.go.split()
+    limit = int(t[t.index("nodes") + 1]) if "nodes" in t else None
+    for k in [int(x) for x in a.ks.split(",")]:
+        for rep in range(a.repeat):
+            h = hist[rep * k:(rep + 1) * k] if a.vary_history else hist[:k]
+            if len(h) < k:
+                print(f"# 이력 부족: k={k} rep={rep} 이력 {len(h)}", flush=True)
+            eng = Engine(path, server_init=True)
+            for x in h:
+                eng.grade_request(x["fen"], x["move"], a.go)
+            passes = a.reuse_passes
+            for ps in range(passes):
+                for x in targets:
+                    root, after = eng.grade_request(x["fen"], x["move"], a.go)
+                    row = {"k": k, "rep": rep, "pass": ps, "label": x["label"], "root": brief(root), "after": brief(after)}
+                    out["rows"].append(row)
+                    hit = lambda r: (r["nodes"] >= limit) if (r and limit) else None
+                    print(f"k={k} rep={rep} pass={ps} {x['label']}: root {root['bestmove']} n={root['nodes']} d={root['depth']} t={root['time']} "
+                          f"| after {after and after['bestmove']} n={after and after['nodes']} d={after and after['depth']} "
+                          f"sd={after and after['seldepth']} t={after and after['time']} {row['after'] and row['after']['score']} "
+                          f"nodes먼저 {hit(root)}/{hit(after)}", flush=True)
+            eng.send("quit")
+            json.dump(out, open(a.out, "w"), indent=1)
+    # 요약: 대상별 after bestmove 서로 다른 값
+    agg = {}
+    for r in out["rows"]:
+        agg.setdefault(r["label"], Counter())[(r["after"] or {}).get("bestmove")] += 1
+    for lab, c in agg.items():
+        print(f"# {lab}: 둔 뒤 bestmove {dict(c)}", flush=True)
+
+
+def make_history(a):
+    """--make-history THEME K: backend 연습 리소스 앞 K퍼즐의 (상대 첫 수 뒤 FEN, Lichess 첫 수) → positions 파일 자리에 이력 JSON 저장.
+    FEN은 별도 Stockfish 프로세스의 `d`로 계산 (측정 프로세스와 무관)."""
+    theme, k = a.make_history.split(":")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    res = json.load(open(os.path.join(root, "backend/src/main/resources/puzzles", theme.lower() + ".json")))
+    eng = Engine(os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish"))
+    out = []
+    for p in res["puzzles"][:int(k)]:
+        eng.send(f"position fen {p['fen']} moves {p['moves'][0] if 'moves' in p else p['opponentFirstMove']}"); eng.send("d")
+        fen = None
+        for line in eng.p.stdout:
+            if line.startswith("Fen:"):
+                fen = line[5:].strip()
+            if line.startswith("Checkers"):
+                break
+        sol = p["moves"][1:] if "moves" in p else p["solution"]
+        out.append({"label": p["id"], "fen": fen, "move": sol[0]})
+    eng.send("quit")
+    json.dump(out, open(a.positions, "w"), indent=1)
+    print(f"이력 {len(out)}개 → {a.positions}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("positions"); ap.add_argument("out")
@@ -164,7 +279,14 @@ def main():
     ap.add_argument("--multipv", type=int, default=5)
     ap.add_argument("--from-pin", action="store_true"); ap.add_argument("--keys", default="")
     ap.add_argument("--limit", type=int, default=0); ap.add_argument("--stride", type=int, default=1)
+    ap.add_argument("--server-order", action="store_true"); ap.add_argument("--history", default="")
+    ap.add_argument("--ks", default="0"); ap.add_argument("--vary-history", action="store_true")
+    ap.add_argument("--reuse-passes", type=int, default=1); ap.add_argument("--make-history", default="")
     a = ap.parse_args()
+    if a.make_history:
+        return make_history(a)
+    if a.server_order:
+        return server_order(a)
     if a.from_pin:
         pos = positions_from_pin(a.positions, set(filter(None, a.keys.split(","))), a.limit, a.stride)
     else:
