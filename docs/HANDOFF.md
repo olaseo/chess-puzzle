@@ -6,6 +6,9 @@
 - [① 재현 a·b] theme_puzzle_flow.py replies + reply_repro.sh. (a) 새 서버 10회×4 = 수마다 40회, (b) HP 150요청 뒤 5회×3 = 15회 → 응수·평가 차이 **0** (값: 5e7cj f6h7, 3gSgn f3h3, 2wnl4 c5d5, 0XP2X#2 d4f4 = 예전 1·3회차 값). 요청 평균 1.38s·최대 1.85s. 결과 /home/user/lichess/rep/. 다음: ② 엔진 직접(이력 k·nodes vs 1초), (c) 동시 요청
 - [② 엔진 직접] probe --server-order, 이력 k=0·1·10·100 × 2(다른 이력) × 재사용 2 = 대상마다 16회: 둔 뒤 bestmove 1종(H1·H2 차이 0). 그러나 분석 시간 최대 760~1000ms, 5e7cj#1 루트 1회 **1000ms 먼저(nodes 489,743)** → 둔 뒤 평가 −735/−721. 노드 sweep 44만~49만이면 예전 "다른 응수"(g8h7·f3f7·c5d6·d4h4)가 그대로 나옴 → **H3 유력**. /home/user/lichess/rep/probe_server_order.json, sweep_*.json
 - [① (c) 동시 요청] 서버 5회 × (동시 4회 + 순차 4회): 2wnl4#1 **c5d6 2/55** 재현(동시 1, 동시 뒤 순차 1), 2wnl4#2 둔 뒤 평가도 흔들림. 응답 평균 1.41~1.47s·최대 1.9s. 다음: 리소스 전체 첫 수 분석 시간 분포(nodes만, 영향 범위)
+- [영향 범위] 연습 리소스 첫 수 1,400요청 probe `--go "nodes 500000"`: 50만 노드까지 분석 2,663회 중앙 602ms·99% 914ms·최대 1,153ms, ≥1s 5회(FORK 4·PIN 1요청). 같은 요청 반복 시간 ±30%(2wnl4 루트 729~1,172ms), 새 프로세스 첫 분석이 체계적으로 느리진 않음. /home/user/lichess/rep/scan_*.json
+- [③ 원인·결정] DECISIONS "서버 응수가 실행마다 바뀌는 원인": 원인 = 1초 상한(H3). 지킬 선이라 판정·명령 그대로, **WARN 로그만 추가**(Analysis.stoppedByTime). backend 141(+2) 통과. 대안 A(2초)·B(노드만) → HANDOFF 질문
+- [(c) 재측정 1초] 응수 55/55 같음, 평가 흔들림 2수, WARN 7. 다음: 같은 조건 2초(SERVER_ARGS, 대안 근거) → ⑤ 검증
 
 ## 사용자 판단 필요
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
