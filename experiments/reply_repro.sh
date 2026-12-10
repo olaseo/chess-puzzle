@@ -7,7 +7,7 @@
 # 저장소 루트에서 실행. jar는 미리 빌드(cd backend && ./gradlew bootJar). 서버 로그 <결과.json>.server.log (실행 전체를 이어 붙임 — WARN 줄 = 시간 상한에 먼저 닿은 분석)
 set -u
 N=$1; OUT=$2; shift 2
-JAR=backend/build/libs/chess-puzzle-backend-0.1.0.jar
+JAR=${JAR:-backend/build/libs/chess-puzzle-backend-0.1.0.jar}   # JAR=다른 빌드 (전후 비교)
 LOG="$OUT.server.log"
 : > "$LOG"
 for i in $(seq 1 "$N"); do

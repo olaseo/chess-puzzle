@@ -12,7 +12,8 @@
 # 서버와 같은 설정(Threads 1, Hash 16, MultiPV 5)으로, 이 컨테이너(클라우드 4코어)에서 1초 nodes가 가장 적었던
 # 포지션 6개 + 많았던 끝내기 2개를 각각 `go nodes N movetime 1000`으로 분석해 마지막 info의 nodes·time을 출력.
 #   판정: nodes ≥ N 이고 time < 1000 이면 "N 먼저"(결정적), nodes < N 이면 "1초 먼저"(이 기기에서는 다시 흔들릴 수 있음).
-# 다른 작업(채점 요청 등)을 하지 않을 때 돌릴 것. 약 10초.
+# 다른 작업(채점 요청 등)을 하지 않을 때 돌릴 것. 약 40초.
+#   포지션마다 go 뒤 5초 기다렸다 quit (2026-12-10: 2초였을 때 CPU가 바쁘면 엔진 시작이 늦어 quit이 탐색을 잘라 nodes가 작게 나온 적 있음 — VERIFICATION "서버 응수 결정성")
 N=${1:-500000}
 SF=${STOCKFISH:-stockfish}
 command -v "$SF" >/dev/null 2>&1 || SF=/usr/games/stockfish
@@ -27,7 +28,7 @@ for FEN in \
   "8/8/pp1p1Kp1/1P6/4k3/8/P7/8 w - - 0 46" \
   "8/8/p1Pp2p1/p2k4/8/1P6/5K2/8 w - - 0 50"
 do
-  line=$( (printf 'uci\nsetoption name Threads value 1\nsetoption name Hash value 16\nsetoption name MultiPV value 5\nucinewgame\nisready\nposition fen %s\ngo nodes %s movetime 1000\n' "$FEN" "$N"; sleep 2; printf 'quit\n') \
+  line=$( (printf 'uci\nsetoption name Threads value 1\nsetoption name Hash value 16\nsetoption name MultiPV value 5\nucinewgame\nisready\nposition fen %s\ngo nodes %s movetime 1000\n' "$FEN" "$N"; sleep 5; printf 'quit\n') \
     | "$SF" | grep '^info depth' | grep ' nodes ' | tail -1)
   nodes=$(echo "$line" | sed 's/.* nodes \([0-9]*\).*/\1/')
   ms=$(echo "$line" | sed 's/.* time \([0-9]*\).*/\1/')
