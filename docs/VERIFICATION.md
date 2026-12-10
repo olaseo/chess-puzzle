@@ -1083,3 +1083,5 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - node_limit_check.sh: 8/8 N 먼저, 최종 nodes 8개 기록과 같음 (time 244~882ms).
   첫 실행 1회에서 2번째 포지션이 500,320(기록 500,469)으로 나옴 → 원인: 스크립트가 `go` 뒤 2초만 기다리고 `quit`을 보내, CPU가 바쁜 순간(직전 서버 종료) 엔진 시작이 늦으면 탐색이 잘림.
   4코어 부하를 걸어 재현(10회 중 1회 nodes 360,673 time 804ms, 나머지 9회 500,469). 대기를 5초로 늘린 뒤 2회 8/8. Stockfish 탐색 자체는 노드 한도에 닿으면 부하와 무관하게 같은 nodes
+- 응답 시간 (대상 10요청 × 5회, 변경 전 main jar ↔ 변경 후 jar 번갈아 서버 3회씩, 각 150응답): 전 평균 1,311 / 중앙 1,307 / 최대 1,606 ms, 후 1,323 / 1,328 / 1,705 ms → 잡음 범위. 양쪽 흔들림 0
+- backend `./gradlew test --rerun-tasks` **3회 141개 통과·실패 0·건너뜀 0**, e2e **23/23 2회**
