@@ -6,6 +6,8 @@ const GAMES_URL = "api/games"
 const REVIEW_URL = "api/review"
 const LOAD_TIMEOUT_MS = 30000      // 사이트 응답 대기 (서버 쪽 20초 + 여유)
 const POLL_MS = 700                // 분석 진행률 조회 간격
+const FAST_POLL_MS = 120           // 처음 FAST_POLLS번은 이 간격 (저장된 분석은 바로 끝남)
+const FAST_POLLS = 3
 const MARK = {INACCURACY: "?!", MISTAKE: "?", BLUNDER: "??"}
 const JUDGMENT_TEXT = {INACCURACY: "부정확한 수", MISTAKE: "실수", BLUNDER: "블런더"}
 const TONE_TEXT = {good: "좋음", bad: "아쉬움", info: "참고"}
@@ -46,7 +48,7 @@ export function initReview(ctx) {
         detail: $("reviewDetail"), first: $("reviewFirst"), prev: $("reviewPrev"), next: $("reviewNext"),
         last: $("reviewLast"), nextError: $("reviewNextError"), moveTitle: $("reviewMoveTitle"),
         reasons: $("reviewReasons"), lines: $("reviewLines"), legend: $("reviewLegend"),
-        max: $("reviewMax"), allBox: $("reviewAllBox"), all: $("reviewAll"), stats: $("reviewStats"),
+        max: $("reviewMax"), allBox: $("reviewAllBox"), all: $("reviewAll"), stats: $("reviewStats"), quick: $("reviewQuick"),
         statsTitle: $("reviewStatsTitle"), statsTotals: $("reviewStatsTotals"), statsAdvice: $("reviewStatsAdvice"),
         statsGames: $("reviewStatsGames").tBodies[0], solve: $("reviewSolve"), solveBox: $("reviewSolveBox"),
         solveText: $("reviewSolveText"), solveBack: $("reviewSolveBack"), solveRetry: $("reviewSolveRetry"),
@@ -58,7 +60,7 @@ export function initReview(ctx) {
     let loaded = null      // 불러온 대국 목록: {user, site, games}
     let stats = null       // 여러 대국 요약: {user, site, summary, entries: [분석 data — summary.perGame과 같은 순서]}
     let paused = null      // 실수 포지션을 푸는 동안 접어 둔 view (돌아올 때 그 수로)
-    const done = new Map() // 끝난 분석 (PGN → data) — 같은 대국을 다시 고르면 바로 보여 줌
+    const done = new Map() // 끝난 분석 ((빠른 분석 여부 + PGN) → data) — 같은 대국을 다시 고르면 바로 보여 줌
 
     function setStatus(text, kind = "") {
         els.status.hidden = !text
@@ -130,7 +132,7 @@ export function initReview(ctx) {
     async function analyse(pgn, meta) {
         const mine = ++seq
         await cancelJob()
-        const data = await runReview(pgn, meta, mine, "")
+        const data = await runReview(pgn, meta, mine, "", false)   // 한 판을 볼 때는 항상 보통 분석
         if (!data || mine !== seq) return
         setStatus(null)
         await show(data)
@@ -138,8 +140,10 @@ export function initReview(ctx) {
 
     // 대국 하나를 분석해 {meta, fens, result, id}를 돌려준다. 실패하면 상태 줄에 이유를 쓰고 null.
     // mine: 시작할 때의 seq (그 사이 다른 일을 시작했으면 조용히 null). prefix: 진행 문구 앞에 붙일 말 ("3/10판 · ")
-    async function runReview(pgn, meta, mine, prefix) {
-        if (done.has(pgn)) return done.get(pgn)
+    // quick: 빠른 분석 (여러 판 요약용 — 엔진이 보는 양을 줄임)
+    async function runReview(pgn, meta, mine, prefix, quick) {
+        const key = (quick ? "Q" : "F") + pgn
+        if (done.has(key)) return done.get(key)
         let game
         try {
             game = new Chess()
@@ -162,7 +166,7 @@ export function initReview(ctx) {
             userColor: meta.userColor || null,
         }
         const fens = [history[0].before, ...history.map(m => m.after)]
-        const body = {fen: fens[0], moves: history.map(m => m.lan)}
+        const body = {fen: fens[0], moves: history.map(m => m.lan), quick}
 
         setStatus(`${prefix}분석을 시작합니다…`, "busy")
         let out
@@ -180,13 +184,14 @@ export function initReview(ctx) {
         jobId = out.data.id
         els.progressBox.hidden = false
         let st = out.data
-        let failures = 0
+        let failures = 0, polls = 0
         while (st.status === "QUEUED" || st.status === "RUNNING") {
             els.progress.max = st.total
             els.progress.value = st.done
             setStatus(prefix + (st.status === "QUEUED" ? "다른 대국 분석이 끝나기를 기다리는 중…"
                 : `Stockfish가 분석하는 중… ${st.done}/${st.total} 포지션`), "busy")
-            await new Promise(r => setTimeout(r, POLL_MS))
+            // 저장해 둔 분석은 바로 끝나므로 처음 몇 번은 짧게 기다린다
+            await new Promise(r => setTimeout(r, polls++ < FAST_POLLS ? FAST_POLL_MS : POLL_MS))
             if (mine !== seq) return null
             try {
                 const next = await getJson(`${REVIEW_URL}/${jobId}`)
@@ -209,8 +214,8 @@ export function initReview(ctx) {
                 : `${prefix}분석하지 못했습니다: ${st.message || ""} (${st.error || st.status})`, st.status === "CANCELLED" ? "" : "error")
             return null
         }
-        const data = {meta: info, fens, result: st.result, id}
-        done.set(pgn, data)
+        const data = {meta: info, fens, result: st.result, id, quick}
+        done.set(key, data)
         return data
     }
 
@@ -222,12 +227,13 @@ export function initReview(ctx) {
         await cancelJob()
         const {user, site} = loaded
         const games = loaded.games.filter(g => g.userColor)
+        const quick = els.quick.checked
         els.stats.hidden = true
         stats = null
         const entries = []
         let failed = 0
         for (let i = 0; i < games.length; i++) {
-            const data = await runReview(games[i].pgn, {...games[i], site}, mine, `${i + 1}/${games.length}판 · `)
+            const data = await runReview(games[i].pgn, {...games[i], site}, mine, `${i + 1}/${games.length}판 · `, quick)
             if (mine !== seq) return
             if (data) entries.push(data)
             else failed++
@@ -249,7 +255,7 @@ export function initReview(ctx) {
             setStatus(`요약하지 못했습니다: ${out.data?.message || out.res.statusText} (${out.data?.error || "HTTP_" + out.res.status})${out.data?.error === "REVIEW_NOT_FOUND" ? " — 다시 눌러 주세요." : ""}`, "error")
             return
         }
-        stats = {user, site, summary: out.data, entries}
+        stats = {user, site, summary: out.data, entries, quick}
         renderStats()
         els.stats.hidden = false
         setStatus(failed ? `${entries.length}판을 묶었습니다 (${failed}판은 분석하지 못함).` : null)
@@ -261,7 +267,7 @@ export function initReview(ctx) {
 
     function renderStats() {
         const s = stats.summary
-        els.statsTitle.textContent = `${stats.user}의 최근 ${s.games}판 요약 (${stats.site})`
+        els.statsTitle.textContent = `${stats.user}의 최근 ${s.games}판 요약 (${stats.site}${stats.quick ? " · 빠른 분석" : ""})`
         const rows = [
             ["둔 수", `${s.moves}수 (${s.games}판)`],
             ["실수", `부정확 ${s.inaccuracies} · 실수 ${s.mistakes} · 블런더 ${s.blunders}`],
@@ -328,6 +334,9 @@ export function initReview(ctx) {
         els.gameTitle.replaceChildren(el("strong", {textContent: title}))
         if (m.url) {
             els.gameTitle.append(" · ", el("a", {href: m.url, target: "_blank", rel: "noopener", textContent: `${m.site} 원본`}))
+        }
+        if (view.quick) {
+            els.gameTitle.append(el("span", {className: "hint quick-note", textContent: " · 빠른 분석 결과 (대국 목록에서 이 판을 고르면 보통 분석)"}))
         }
         renderMoves()
         renderGraph()

@@ -18,12 +18,16 @@ games:
   user-agent: chess-puzzle-game-review      # Lichess는 User-Agent가 없으면 404. 개인 정보는 넣지 않는다
   connect-timeout-ms: 5000
   read-timeout-ms: 20000
-  max-games: 20                             # 한 번에 불러오는 대국 수 상한
+  max-games: 50                             # 한 번에 불러오는 대국 수 상한
 
 review:
-  workers: 2             # 대국 분석이 동시에 쓰는 엔진 수 (engine.pool-size 이하)
+  engines: ${REVIEW_ENGINES:0}   # 대국 분석 전용 엔진 수. 0 = CPU 코어 수(최대 8). 채점용(engine.pool-size)과 별개
+  time-ms: 5000          # 포지션 하나의 시간 상한 (안전장치). 분석량은 노드 한도가 정함 — 코어를 다 써서 느려져도 결과가 같게 넉넉히
+  quick-nodes: 200000    # "빠른 분석"(여러 판 요약용) 노드 한도. 보통 분석은 engine.analysis-nodes — docs/DECISIONS.md "대국 분석 속도"
   max-queued: 4          # 분석을 기다리는 대국 수 상한 → 넘으면 503 REVIEW_BUSY
-  keep-minutes: 30       # 끝난 분석 결과를 메모리에 두는 시간
+  keep-minutes: 120      # 끝난 분석 결과를 메모리에 두는 시간
+  cache-dir: ${REVIEW_CACHE_DIR:${user.home}/.chess-puzzle/review-cache}   # 엔진 분석 저장 폴더 (비우면 저장 안 함)
+  cache-max-files: 3000  # 넘으면 오래된 것부터 지움 (대국 하나 약 10~20KB)
 
 spring:
   servlet:

@@ -1,10 +1,11 @@
 package com.chesspuzzle.review;
 
-import com.chesspuzzle.engine.EnginePool;
 import com.chesspuzzle.engine.EngineProperties;
 import com.chesspuzzle.grading.TacticDetector;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,21 +29,52 @@ class StockfishReviewTest {
         assumeTrue(Files.isExecutable(Path.of(PATH)), "Stockfish 없음: " + PATH);
     }
 
-    private static ReviewResult review(int engines) throws InterruptedException {
-        EnginePool pool = new EnginePool(new EngineProperties(PATH, engines, 5000, 1000, 5, 16, 500_000));
-        ReviewService service = new ReviewService(pool, new ReviewProperties(engines, 4, 30), new TacticDetector());
+    private static ReviewStatus run(int engines, String cacheDir, boolean quick) throws InterruptedException {
+        EngineProperties engine = new EngineProperties(PATH, 1, 5000, 1000, 5, 16, 500_000);
+        ReviewService service = new ReviewService(engine, new ReviewProperties(engines, 4, 30, 5000, 100_000, cacheDir, 100),
+                new TacticDetector(), new ObjectMapper());
         try {
-            ReviewStatus st = service.start(new ReviewRequest(null, BLACKBURNE_SHILLING));
+            ReviewStatus st = service.start(new ReviewRequest(null, BLACKBURNE_SHILLING, quick));
             for (int i = 0; i < 600 && !st.status().equals("DONE") && !st.status().equals("FAILED"); i++) {
                 Thread.sleep(100);
                 st = service.status(st.id());
             }
             assertThat(st.status()).as(String.valueOf(st.message())).isEqualTo("DONE");
-            return st.result();
+            return st;
         } finally {
             service.shutdown();
-            pool.shutdown();
         }
+    }
+
+    private static ReviewResult review(int engines) throws InterruptedException {
+        return run(engines, null, false).result();
+    }
+
+    @Test
+    void savedAnalysisIsReusedAndGivesTheSameResult(@TempDir Path dir) throws Exception {
+        ReviewStatus first = run(2, dir.toString(), false);
+        assertThat(first.cached()).isFalse();
+        try (var files = Files.list(dir)) {
+            assertThat(files.filter(p -> p.toString().endsWith(".json"))).hasSize(1);
+        }
+        // 새 서비스(= 서버를 다시 켠 것): 저장분을 읽어 엔진 분석 없이 같은 결과
+        long t0 = System.currentTimeMillis();
+        ReviewStatus second = run(2, dir.toString(), false);
+        long took = System.currentTimeMillis() - t0;
+        assertThat(second.cached()).isTrue();
+        assertThat(second.done()).isEqualTo(second.total());
+        assertThat(second.result()).isEqualTo(first.result());
+        assertThat(took).as("저장분을 쓰면 엔진 분석을 기다리지 않음").isLessThan(3000);
+
+        // 빠른 분석은 노드 한도가 달라 따로 저장되고(파일 2개), 보통 분석 저장분을 쓰지 않는다
+        ReviewStatus quick = run(2, dir.toString(), true);
+        assertThat(quick.quick()).isTrue();
+        assertThat(quick.cached()).isFalse();
+        assertThat(quick.result().moves()).hasSize(14);
+        try (var files = Files.list(dir)) {
+            assertThat(files.filter(p -> p.toString().endsWith(".json"))).hasSize(2);
+        }
+        assertThat(run(2, dir.toString(), true).cached()).isTrue();
     }
 
     @Test

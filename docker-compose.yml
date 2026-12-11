@@ -14,6 +14,9 @@ services:
       - "${HOST_PORT:-18080}:8080"   # 바깥(PC) 포트:컨테이너 포트. 컨테이너 안은 항상 8080
     environment:
       RECOGNIZER_URL: http://recognizer:8001
+      REVIEW_CACHE_DIR: /data/review-cache   # 대국 분석 저장 (아래 볼륨 — 이미지를 다시 빌드해도 남음)
+    volumes:
+      - review-cache:/data/review-cache
     networks: [public, internal]
     depends_on:
       recognizer:
@@ -28,6 +31,9 @@ services:
     image: chess-puzzle-recognizer
     networks: [internal]   # ports 없음 → 호스트에서 접근 불가
     restart: unless-stopped
+
+volumes:
+  review-cache: {}   # 분석해 둔 대국 (지우기: docker compose down -v)
 
 networks:
   public: {}

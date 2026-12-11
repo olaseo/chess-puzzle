@@ -10,7 +10,8 @@
   - puzzles/ : 테마 연습 퍼즐(Lichess CC0, resources/puzzles/<연습 종류>.json을 시작 시 읽음), `GET /api/puzzles/random`·`/{id}`.
     연습 종류 `PracticeKind` = 전술 5개 + MATE(메이트 1~4수, 채점 theme 없음) — 채점 enum `Theme`에 MATE를 넣지 않는다
   - games/   : 아이디로 최근 대국 불러오기(Lichess·Chess.com 공개 API, 키 없음), `GET /api/games`
-  - review/  : 대국 분석 — 수마다 기대 승률 손실로 부정확·실수·블런더, 규칙 기반 이유·좋은 수(ReviewJudge)·충고(ReviewAdvisor)·판 전체 총평(ReviewOverview), 작업+진행률(`POST/GET /api/review`), 여러 대국 묶기(`POST /api/review/summary`)
+  - review/  : 대국 분석 — 수마다 기대 승률 손실로 부정확·실수·블런더, 규칙 기반 이유·좋은 수(ReviewJudge)·충고(ReviewAdvisor)·판 전체 총평(ReviewOverview), 작업+진행률(`POST/GET /api/review`), 여러 대국 묶기(`POST /api/review/summary`).
+    분석 전용 엔진 풀(코어 수), 엔진 분석 파일 저장(ReviewCache, `review.cache-dir`), 빠른 분석(`quick`, 여러 판 요약 기본)
   - web/     : 컨트롤러, 에러 응답
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
@@ -49,7 +50,8 @@
 - Stockfish 분석 시간에 상한을 둔다 (기본 1초). 분석량은 노드 한도(기본 50만)로 고정해 같은 요청은 같은 결과 — 노드 한도를 바꾸면 experiments/node_limit_check.sh·long_mate_boundary.py로 확인
 - 합법수·메이트 판정은 Stockfish(`go perft 1`)에 맡긴다. 체스 규칙을 Java로 다시 구현하지 않는다
 - 엔진 결과는 실행마다 흔들린다: 엔진 관련 변경 후에는 Stockfish 테스트를 여러 번 돌려 확인한다
-- Stockfish 버전을 바꿀 때는 네 곳(클라우드 setup script·backend/Dockerfile·EngineVersionTest·.github/actions/install-stockfish/action.yml)을 함께, setup script 변경은 사용자 승인 후
+- Stockfish 버전을 바꿀 때는 네 곳(클라우드 setup script·backend/Dockerfile·EngineVersionTest·.github/actions/install-stockfish/action.yml)을 함께, setup script 변경은 사용자 승인 후.
+  저장된 대국 분석이 예전 엔진 것이 되므로 `ReviewCache.VERSION`도 올린다
 - 엔진 테스트는 Stockfish가 없으면 건너뛴다 → "통과"가 아니라 "건너뜀"이 아닌지 확인한다
 - 화면 변경은 브라우저(Playwright)로 직접 확인한다. 기물 그림은 CC BY-SA 3.0 → 화면 하단 출처 표기 유지
 - 라이브러리 추가 시 라이선스 확인 (GPL 제외: chessground 등)

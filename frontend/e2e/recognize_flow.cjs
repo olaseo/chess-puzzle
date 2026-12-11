@@ -759,13 +759,22 @@ async function step(name, fn) {
 
     await step("대국 분석: 불러온 판 모두 분석 → 여러 판 요약(되풀이된 실수·대국별 표) → 예시 눌러 그 대국 그 수로", async () => {
         assert.match(await page.textContent("#reviewAll"), /불러온 2판 모두 분석/)
+        // 여러 판은 기본이 빠른 분석: 요청에 quick=true (한 판을 고를 때는 보통 분석)
+        assert.equal(await page.isChecked("#reviewQuick"), true)
+        const reviewPosts = []
+        const onPost = r => { if (r.method() === "POST" && r.url().endsWith("/api/review")) reviewPosts.push(JSON.parse(r.postData())) }
+        page.on("request", onPost)
         await page.click("#reviewAll")
         await page.waitForSelector("#reviewStats:not([hidden])", {timeout: 60000})
-        assert.match(await page.textContent("#reviewStatsTitle"), /Tester의 최근 2판 요약 \(Chess\.com\)/)
+        page.off("request", onPost)
+        // 1번째 판은 앞에서 보통 분석으로 봤지만, 빠른 분석은 따로 요청한다
+        assert.deepEqual(reviewPosts.map(p => p.quick), [true, true])
+        assert.match(await page.textContent("#reviewStatsTitle"), /Tester의 최근 2판 요약 \(Chess\.com · 빠른 분석\)/)
         const totals = await page.textContent("#reviewStatsTotals")
         assert.match(totals, /5수 \(2판\)/)            // 흑으로 3수 + 백으로 2수 (상대 수는 세지 않음)
-        assert.match(totals, /실수 1 · 블런더 2/)      // 2번째 판: 1. f3? 와 2. g4??
-        assert.match(totals, /실수·블런더 1\.5개/)
+        // 블런더 2개(3… Nf6, 2. g4)는 분명. 2번째 판의 1. f3는 경계선(빠른 분석: 부정확, 보통 분석: 실수)이라 기대하지 않음
+        assert.match(totals, /블런더 2/)
+        assert.match(totals, /실수·블런더 1\.[05]개/)
         // 두 판 모두 메이트를 허용 → 한 유형으로 묶임, 예시는 어느 판인지 함께
         const advice = await page.textContent("#reviewStatsAdvice li")
         assert.match(advice, /메이트를 허용한 수가 2번/)
@@ -773,13 +782,13 @@ async function step(name, fn) {
             ["1번째 판 3… Nf6", "2번째 판 2. g4"])
         const rows = await page.$$eval("#reviewStatsGames tbody tr", trs => trs.map(tr => [...tr.cells].map(c => c.textContent)))
         assert.equal(rows.length, 2)
-        assert.deepEqual(rows[0].slice(0, 5), ["1. 흑 vs Rival", "패", "0", "0", "1"])
-        assert.deepEqual(rows[1].slice(0, 5), ["2. 백 vs Other", "패", "0", "1", "1"])
+        assert.deepEqual([rows[0][0], rows[0][1], rows[0][4]], ["1. 흑 vs Rival", "패", "1"])
+        assert.deepEqual([rows[1][0], rows[1][1], rows[1][4]], ["2. 백 vs Other", "패", "1"])
         if (SHOTS) await page.screenshot({path: path.join(SHOTS, "review-3-stats.png"), fullPage: true})
 
         await page.click("#reviewStatsAdvice li:first-child .examples button:nth-of-type(2)")
         await page.waitForFunction(() => /2\. g4\?\?/.test(document.querySelector("#reviewMoveTitle").textContent))
-        assert.match(await page.textContent("#reviewGameTitle"), /Tester \(1492\) – Other \(1510\)/)
+        assert.match(await page.textContent("#reviewGameTitle"), /Tester \(1492\) – Other \(1510\).*빠른 분석 결과/)
         assert.equal(await page.getAttribute("#reviewSideWhite", "aria-pressed"), "true")
         assert.equal(await page.isVisible("#reviewStats"), false)
         await page.click("#reviewExit")

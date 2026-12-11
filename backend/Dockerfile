@@ -45,7 +45,8 @@ RUN set -eu; \
     /usr/games/stockfish compiler | head -1
 LABEL org.opencontainers.image.title="chess-puzzle backend" \
       org.opencontainers.image.licenses="Stockfish 19: GPL-3.0-or-later (/opt/stockfish/sf_19/stockfish/Copying.txt, 소스 같은 폴더 src/)"
-RUN useradd --system --create-home app
+# /data/review-cache: 대국 분석 저장 폴더 (compose가 볼륨을 붙임 — 새 볼륨은 이 폴더의 소유자를 물려받으므로 app 소유로 만들어 둔다)
+RUN useradd --system --create-home app && mkdir -p /data/review-cache && chown app /data/review-cache
 USER app
 WORKDIR /app
 COPY --from=build /app.jar app.jar

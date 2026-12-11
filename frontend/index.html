@@ -114,6 +114,8 @@
                                 <option value="5">5판</option>
                                 <option value="10" selected>10판</option>
                                 <option value="20">20판</option>
+                                <option value="30">30판</option>
+                                <option value="50">50판</option>
                             </select>
                         </label>
                     </div>
@@ -133,6 +135,9 @@
             </div>
             <div id="reviewAllBox" class="buttons tight" hidden>
                 <button type="button" id="reviewAll" title="불러온 대국을 차례로 분석해 여러 판에서 되풀이되는 실수 유형을 찾습니다"></button>
+                <label class="inline" for="reviewQuick" title="포지션마다 엔진이 보는 양을 줄입니다. 몇 배 빠르지만 일부 수의 판정이 보통 분석과 달라질 수 있습니다. 한 번 분석한 판은 저장되어 다음에는 바로 나옵니다.">
+                    <input type="checkbox" id="reviewQuick" checked> 빠른 분석
+                </label>
             </div>
             <div id="reviewGames" class="game-list" role="group" aria-label="불러온 대국" hidden></div>
             <div id="reviewStats" class="review-stats" hidden>

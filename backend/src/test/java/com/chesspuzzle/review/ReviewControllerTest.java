@@ -32,6 +32,22 @@ class ReviewControllerTest {
     static final String SCHOLARS_MATE = """
             {"moves": ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"]}""";
 
+    /** 저장 폴더는 테스트마다 새 임시 폴더 (개발 PC의 저장분이 테스트 결과에 섞이지 않게). */
+    static final Path CACHE = tempDir();
+
+    private static Path tempDir() {
+        try {
+            return Files.createTempDirectory("review-cache-test");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void cacheDir(org.springframework.test.context.DynamicPropertyRegistry r) {
+        r.add("review.cache-dir", CACHE::toString);
+    }
+
     @Autowired
     MockMvc mvc;
     @Autowired
@@ -107,8 +123,16 @@ class ReviewControllerTest {
         // 포지션 8개 중 마지막(메이트)은 분석하지 않음
         assertThat(started.path("total").asInt()).isEqualTo(7);
         String id = started.path("id").asText();
+        assertThat(started.path("quick").asBoolean()).isFalse();
         // 같은 대국을 다시 요청하면 같은 작업
         assertThat(body(start(SCHOLARS_MATE).andExpect(status().isAccepted())).path("id").asText()).isEqualTo(id);
+        // 빠른 분석은 다른 작업 (노드 한도가 다름)
+        JsonNode quick = body(start(SCHOLARS_MATE.replace("]}", "], \"quick\": true}")).andExpect(status().isAccepted()));
+        assertThat(quick.path("id").asText()).isNotEqualTo(id);
+        assertThat(quick.path("quick").asBoolean()).isTrue();
+        JsonNode quickDone = waitUntilDone(quick.path("id").asText());
+        assertThat(quickDone.path("status").asText()).isEqualTo("DONE");
+        assertThat(quickDone.path("result").path("moves").get(5).path("judgment").asText()).isEqualTo("BLUNDER");
 
         JsonNode st = waitUntilDone(id);
         assertThat(st.path("status").asText()).as(st.toString()).isEqualTo("DONE");
