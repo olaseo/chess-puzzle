@@ -12,7 +12,7 @@
 <body>
 <header>
     <h1>체스 퍼즐 채점</h1>
-    <p class="sub">판 이미지를 올리거나 FEN을 넣고, 판을 확인·수정한 뒤 풀이를 시작하세요. 판에서 수를 두면 Stockfish가 퍼즐 목표 기준으로 채점합니다. 여러 수 퍼즐은 상대 응수가 자동으로 둬집니다.</p>
+    <p class="sub">판 이미지를 올리거나 FEN을 넣고, 판을 확인·수정한 뒤 풀이를 시작하세요. 판에서 수를 두면 Stockfish가 퍼즐 목표 기준으로 채점합니다. 여러 수 퍼즐은 상대 응수가 자동으로 둬집니다. "대국 분석"에서는 Lichess·Chess.com 아이디로 내 대국을 불러와 어떤 수가 실수였는지 볼 수 있습니다.</p>
 </header>
 
 <main>
@@ -20,6 +20,19 @@
         <div id="board" aria-label="체스판"></div>
         <p id="status" class="status" role="status">판을 확인·수정한 뒤 "풀이 시작"을 누르세요.</p>
         <ul id="checks" class="checks" aria-live="polite" hidden></ul>
+        <section id="reviewDetail" class="panel review-detail" aria-live="polite" hidden>
+            <div class="review-nav">
+                <button type="button" id="reviewFirst" class="secondary" title="처음 (Home)">⏮</button>
+                <button type="button" id="reviewPrev" class="secondary" title="이전 수 (←)">◀</button>
+                <button type="button" id="reviewNext" class="secondary" title="다음 수 (→)">▶</button>
+                <button type="button" id="reviewLast" class="secondary" title="끝 (End)">⏭</button>
+                <button type="button" id="reviewNextError">다음 실수</button>
+            </div>
+            <h2 id="reviewMoveTitle"></h2>
+            <ul id="reviewReasons" class="review-reasons"></ul>
+            <dl id="reviewLines"></dl>
+            <p id="reviewLegend" class="hint" hidden>판 표시 — 빨강: 둔 수 · 초록: 엔진이 추천한 수</p>
+        </section>
     </section>
 
     <section class="side-col">
@@ -71,6 +84,63 @@
                 <p class="hint">채점은 Stockfish 기준이라 다른 정답도 인정됩니다. 원본:
                     <a id="practicePuzzleLink" target="_blank" rel="noopener">Lichess 퍼즐</a> ·
                     <a id="practiceGameLink" target="_blank" rel="noopener">원본 게임</a></p>
+            </div>
+        </section>
+
+        <section id="review" class="panel" aria-labelledby="reviewTitle">
+            <h2 id="reviewTitle">대국 분석 <span class="hint">(Lichess·Chess.com 아이디로 불러와 실수 찾기)</span></h2>
+            <div id="reviewSetup">
+                <form id="reviewForm" autocomplete="off">
+                    <div class="grid2">
+                        <div>
+                            <label for="reviewPlatform">사이트</label>
+                            <select id="reviewPlatform">
+                                <option value="LICHESS">Lichess</option>
+                                <option value="CHESSCOM">Chess.com</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="reviewUser">아이디</label>
+                            <input id="reviewUser" type="text" maxlength="30" spellcheck="false" placeholder="예: thibault">
+                        </div>
+                    </div>
+                    <div class="buttons tight">
+                        <button type="submit" id="reviewLoad">최근 대국 불러오기</button>
+                    </div>
+                </form>
+                <details id="reviewPgnBox">
+                    <summary>PGN 직접 붙여넣기</summary>
+                    <textarea id="reviewPgn" rows="4" spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6 …"></textarea>
+                    <div class="buttons tight">
+                        <button type="button" id="reviewPgnStart" class="secondary">이 PGN 분석</button>
+                    </div>
+                </details>
+            </div>
+            <p id="reviewStatus" class="recog-status" role="status" hidden></p>
+            <div id="reviewProgressBox" class="review-progress" hidden>
+                <progress id="reviewProgress" value="0" max="1"></progress>
+                <button type="button" id="reviewCancel" class="secondary">취소</button>
+            </div>
+            <div id="reviewGames" class="game-list" role="group" aria-label="불러온 대국" hidden></div>
+            <div id="reviewResult" hidden>
+                <p id="reviewGameTitle" class="review-game"></p>
+                <div class="buttons tight">
+                    <div class="seg" role="group" aria-label="누구의 실수를 볼지">
+                        <button type="button" id="reviewSideWhite" class="secondary" aria-pressed="true">백</button>
+                        <button type="button" id="reviewSideBlack" class="secondary" aria-pressed="false">흑</button>
+                    </div>
+                    <button type="button" id="reviewExit" class="secondary">분석 끝내기</button>
+                </div>
+                <figure id="reviewGraphBox" class="review-graph">
+                    <figcaption class="hint">백의 기대 승률 (위쪽이 백 우세) — ● 실수 ◆ 블런더. 눌러서 그 수로 이동</figcaption>
+                    <div id="reviewGraph"></div>
+                    <div id="reviewTip" class="review-tip" hidden></div>
+                </figure>
+                <dl id="reviewSummary"></dl>
+                <h3>고쳐야 할 점</h3>
+                <ul id="reviewAdvice" class="review-advice"></ul>
+                <h3>수순 <span class="hint">?! 부정확 · ? 실수 · ?? 블런더</span></h3>
+                <ol id="reviewMoves" class="review-moves"></ol>
             </div>
         </section>
 
@@ -177,7 +247,7 @@
 
 <footer>
     판 UI: cm-chessboard (MIT) · 규칙: chess.js (BSD-2-Clause) · 기물 그림: Cburnett / Wikimedia Commons,
-    <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a> · 채점 엔진: Stockfish (서버 실행) · 판 인식: 서버 템플릿 매칭 (이미지는 저장하지 않음) · 테마 연습 퍼즐: <a href="https://database.lichess.org/#puzzles">Lichess 퍼즐 DB</a> (CC0)
+    <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a> · 채점 엔진: Stockfish (서버 실행) · 판 인식: 서버 템플릿 매칭 (이미지는 저장하지 않음) · 테마 연습 퍼즐: <a href="https://database.lichess.org/#puzzles">Lichess 퍼즐 DB</a> (CC0) · 대국 분석: Lichess·Chess.com 공개 API로 불러옴 (서버에 저장하지 않음)
 </footer>
 
 <script type="module" src="app.js"></script>

@@ -1,13 +1,19 @@
-# HANDOFF — 마지막 갱신: 2026-12-10 (CI + 메이트 연습 모드 + 판정 점검)
+# HANDOFF — 마지막 갱신: 2026-12-11 (대국 분석 추가)
 
 ## 사용자 판단 필요
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
 ## 현재 상태
-- 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + **메이트 1~4수**, 정답 수순 끝까지)
-- **CI**: .github/workflows/ci.yml — push(main, claude/**)·PR·수동마다 backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **139개**(건너뜀 0, 3회), recognizer **88**, e2e **23/23**(2회). Stockfish 19
-- **main 병합 완료** (PR olaseo/chess-puzzle#9, 2026-12-09, merge commit 8168dd7). main CI 첫 실행 4 job 초록(backend 136·recognizer 88·e2e 23/23 직접·compose)
+- 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
+- CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
+- backend **170개**(건너뜀 0, 3회), recognizer 88, e2e **26/26**(2회). Stockfish 19
+- 브랜치 `claude/great-lovelace-orkkty`에 대국 분석 커밋·푸시(main 병합 전, PR 없음)
+
+## 이번 세션 (2026-12-11, 사용자: "아이디로 대국 불러와 실수·충고, 규칙 기반으로 바로")
+- 환경 `chess-puzzle`에 `lichess.org`·`api.chess.com` 허용(사용자 승인)
+- backend `games/`(GET /api/games), `review/`(POST·GET·DELETE /api/review: 판정 ReviewJudge, 충고 ReviewAdvisor, 작업 ReviewService), 설정 application.yml `games`·`review`
+- frontend `review.js` + index.html·style.css·app.js(review 모드): 목록 → 진행률 → 승률 그래프·요약·충고("연습하기" → 테마 연습)·수순, 판에 둔 수(빨강)·추천 수(초록)
+- 설계·한계 DECISIONS "대국 분석", 수치 VERIFICATION 같은 이름, 형식 API.md
 
 ## 이번 세션 후반 (2026-12-09, 사용자: "7~9 빼고 마음대로 — 확인 불가")
 - 메이트 연습 칸당 15 → **25**(mate.json 400, 흐름 2회 400/400·차이 0), 메이트 결과 패널 "감지된 전술" 숨김, CI docker job 모든 push 유지(근거 DECISIONS "후속 결정")
@@ -34,10 +40,9 @@
 - README는 저장소에 없어 CI 설명은 CLAUDE.md 명령에만 넣음
 
 ## 바로 다음 할 일
-1. **서버 응수(opponentReply)가 실행마다 바뀌는 원인 찾기·고치기** — 프롬프트 docs/prompts/next-session-reply-determinism.md
-   (5e7cj·3gSgn·2wnl4·0XP2X: 같은 요청인데 서버 실행마다 응수가 두 값을 오감. 판정은 같음, 화면은 Lichess 응수라 지금은 안 보임)
-2. 그 밖에 남은 일은 모두 자료가 필요함(아래 "남은 할 일")
-3. (검증 보강, 선택) 메이트 아닌 연습에서 Lichess와 다른 "좋은" 수로 이어 가는 경로 — 판정 수정 뒤 MultiPV 후보에는 그런 수가 없어 run-alt가 측정 대상 0. 화면 동작은 서버 응수 경로 그대로
+1. **대국 분석 다듬기**(사용자가 써 본 뒤 정함): 형세 실수 설명 보강, 여러 대국 묶은 통계, 실수 포지션을 바로 퍼즐로 풀기, 시간(%clk) 반영 중 무엇부터 할지
+2. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거로 넣음 — DECISIONS)
+3. 서버 응수(opponentReply)가 실행마다 바뀌는 원인 — 프롬프트 docs/prompts/next-session-reply-determinism.md (그대로 남음)
 
 ## 남은 할 일
 - [ ] 다른 책의 ● 위치·모양 확인 (이미지 필요)
@@ -46,6 +51,10 @@
 - [ ] (낮음) 앱 스크린샷 다른 기물 세트, 배포, 휴대폰 Firefox·안드로이드 확인
 
 ## 알게 된 것 / 주의할 점
+- Docker 바깥 포트 기본값이 **18080**으로 바뀜(2026-12-11, 사용자 결정). bootRun·jar는 8080 그대로 (DECISIONS)
+- Lichess API는 User-Agent가 curl 기본값이면 404 — curl로 확인할 때 `-A chess-puzzle-game-review`
+- 이 컨테이너에는 recognizer 파이썬 패키지가 없었음: e2e 전에 `pip install -r recognizer/requirements-dev.txt`
+- e2e에서 판 배치를 읽을 때는 그리기 대기열 때문에 기다려야 함(`waitPlacement`)
 - CI: 같은 커밋에 push·PR 실행이 겹치면 docker job의 이미지 빌드가 Maven Central 429로 가끔 실패(2026-12-09 1회, 재실행으로 통과). → 이미지 빌드 실패 시 60초 뒤 1회 재시도를 넣음. 그래도 되풀이되면 docker job을 PR·main에서만 돌리기
 - Lichess DB는 앞 60만 행만 씀(약 30MB만 받아도 됨). 2026-12-08 판 GameUrl은 `https://lichess.org/game/<id>/...` 형식
 - 생성·검증은 서버 채점이 결정적이어야 같은 결과: **측정 중에 컴파일 등 CPU 작업 금지**(1초 시간 상한에 먼저 닿으면 평가가 흔들림 — 재생성 때 평가값만 다른 1건 있었음)
@@ -58,6 +67,7 @@
 - 클라우드 Docker: `(dockerd > /tmp/dockerd.log 2>&1 &)` → `bash experiments/docker_cloud_build.sh` → `docker compose up -d --no-build` (이번 세션은 Docker 확인 안 함)
 
 ## 관련 파일
+- 대국 분석: backend/src/main/java/com/chesspuzzle/{games,review}/, 테스트 같은 패키지, frontend/review.js, e2e 대국 분석 3단계, experiments/review_check.mjs
 - CI: .github/workflows/ci.yml, .github/actions/{install-stockfish,setup-playwright}/action.yml, .github/scripts/check_junit.py
 - 메이트 연습: puzzles/PracticeKind.java, resources/puzzles/mate.json, PuzzleLibrary·PuzzleController, frontend/{index.html,app.js}(practiceMateIn), e2e 메이트 단계
 - 정답 수순 끝까지: grading/{GradeRequest,GradingService}.java, GradingJudgeTest·GradeControllerTest, frontend/app.js(chooseReply·movesLeft), e2e, experiments/theme_puzzle_flow.py

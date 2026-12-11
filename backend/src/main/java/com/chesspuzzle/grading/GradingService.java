@@ -249,7 +249,7 @@ public class GradingService {
      * 수순을 따라갔을 때 둔 쪽의 기물 득실 (폰=1). 첫 수는 둔 쪽의 수.
      * 상대가 마지막으로 응수한 시점에서 센다 (내가 잡고 끝난 수순은 되잡기 전이므로 마지막 수를 버림).
      */
-    static int materialGain(Board root, List<String> line) {
+    public static int materialGain(Board root, List<String> line) {
         int plies = Math.min(line.size(), MAX_PV_PLIES);
         if (plies > 1 && plies % 2 == 1) plies--;
         Color mover = root.sideToMove();

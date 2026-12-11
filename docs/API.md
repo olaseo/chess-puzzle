@@ -165,6 +165,41 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
   - 503 `RECOGNIZER_UNAVAILABLE`: 인식 서버에 연결 못 함·시간 초과
   - 502 `RECOGNIZER_ERROR`: 인식 서버가 5xx로 답함
 
+## GET /api/games — 아이디로 최근 대국 불러오기 (2026-12-11 추가)
+`GET /api/games?platform=LICHESS|CHESSCOM&username=<아이디>&max=10` — 표준 체스 대국만, 최신 순. 공개 API를 키 없이 읽고, 서버에 저장하지 않는다.
+- `username`: 영문·숫자·`_`·`-` 2~30자. `max`: 1~20 (기본 10)
+- 응답 `{platform, username, games: [...]}` — 대국 하나:
+  `id`, `url`(원본), `white`, `black`, `whiteRating`, `blackRating`(없으면 null), `result`(`1-0`·`0-1`·`1/2-1/2`·`*`),
+  `speed`(Lichess speed / Chess.com time_class), `playedAt`(ISO-8601 UTC), `userColor`(`white`·`black`·null), `pgn`(사이트가 준 그대로)
+- 에러: 400 `BAD_REQUEST`(아이디·max·platform), 404 `USER_NOT_FOUND`, 503 `GAME_SOURCE_UNAVAILABLE`(연결 실패·시간 초과·사이트의 요청 제한 429), 502 `GAME_SOURCE_ERROR`(사이트 오류 응답·해석 불가)
+- Chess.com은 최근 달부터 최대 3달을 읽는다 (그보다 오래된 대국은 나오지 않음)
+
+## POST /api/review — 대국 분석 (2026-12-11 추가)
+수가 많아 수십 초 걸리므로 작업으로 돌린다: `POST`로 시작 → `GET /api/review/{id}`로 진행률·결과 → (선택) `DELETE /api/review/{id}`로 취소.
+- 요청 `{"fen": "<시작 포지션, 생략 시 표준 시작>", "moves": ["e2e4", "e7e5", ...]}` — 대국의 수 전체(UCI), 1~600개.
+  PGN → UCI는 화면의 chess.js가 한다 (서버는 SAN을 해석하지 않음)
+- `POST` 응답 202, `GET`·`DELETE` 응답 200 — 같은 형식:
+  `{id, status, done, total, result, error, message}` — `status`: `QUEUED`·`RUNNING`·`DONE`·`FAILED`·`CANCELLED`, `done/total`: 분석한 포지션 수,
+  `result`는 `DONE`일 때만, `error`·`message`는 `FAILED`일 때만. 같은 대국을 다시 `POST`하면 같은 작업(id)을 돌려준다. 결과는 30분 보관
+- `result.moves[]` (수마다): `ply`(1부터), `moveNumber`, `color`(`w`·`b`), `uci`, `san`, `eval`(둔 뒤 평가, 백 기준), `winWhite`(둔 뒤 백의 기대 승률 %),
+  `loss`(이 수로 잃은 기대 승률 %p, 둔 쪽 기준), `judgment`(`INACCURACY`·`MISTAKE`·`BLUNDER`·null), `phase`(`OPENING`·`MIDDLEGAME`·`ENDGAME`),
+  `bestUci`, `bestEval`(최선수 평가, 백 기준). `judgment`가 있을 때만: `bestSan`, `bestLine`(추천 수순 SAN, 최대 6반수), `refutation`(둔 뒤 상대 최선 수순), `reasons[]`
+- `reasons[]`: `{code, theme, text}` — `code`: `STALEMATE`·`ALLOWED_MATE`·`MISSED_MATE`·`MOVED_INTO_CAPTURE`·`LEFT_HANGING`·`ALLOWED_TACTIC`·`LOST_MATERIAL`·`MISSED_TACTIC`·`MISSED_MATERIAL`·`POSITION`,
+  `theme`은 `ALLOWED_TACTIC`·`MISSED_TACTIC`일 때 관련 전술, `text`는 한국어 설명
+- `result.white`·`result.black`: `{moves, inaccuracies, mistakes, blunders, avgLoss, advice[]}` — `advice[]`: `{key, count, text, examples, practice}`.
+  `key`: `HANGING`·`ALLOWED_<전술>`·`MISSED_<전술>`·`ALLOWED_MATE`·`MISSED_MATE`·`LOST_MATERIAL`·`MISSED_MATERIAL`·`STALEMATE`·`POSITION`·`PHASE_<단계>`·`NONE`,
+  `examples`: 해당 수("12. Nd5"), `practice`: 이어서 연습할 테마 연습 종류(`GET /api/puzzles/random`의 theme, 없으면 null)
+- 에러: 400 `BAD_REQUEST`(수 없음·600개 초과), 400 `ILLEGAL_MOVE`("3번째 수가 불법 수입니다: e1e3"), 400 `INVALID_FEN`, 404 `REVIEW_NOT_FOUND`, 503 `REVIEW_BUSY`(대기 4개 초과), 503 `ENGINE_UNAVAILABLE`
+
+### 대국 분석 판정 규칙 (구현값 review/ReviewJudge, 이유는 DECISIONS "대국 분석")
+| 항목 | 값 |
+|---|---|
+| 기대 승률 | `50 + 50 × (2 / (1 + e^(−0.00368208 × cp)) − 1)` %, 메이트는 100 / 0 |
+| 등급 | 손실(최선수 승률 − 둔 수 승률) ≥ 5%p 부정확, ≥ 10%p 실수, ≥ 15%p 블런더. 둔 수가 엔진 최선수면 손실 0 |
+| 기물 득실 | 엔진 수순 12반수(채점과 같음), 거기서 안 보이면 6반수. 차이 2점 이상일 때만 "기물을 잃음/얻을 수 있었음" |
+| 단계 | 10수까지 오프닝, 양쪽 모두 폰·킹 뺀 기물 13점 이하면 엔드게임 |
+| 충고 | 실수·블런더의 이유만 유형별로 셈 (부정확한 수는 개수만) |
+
 ## 미정
 - 분석 한도: 분석마다 노드 50만(`engine.analysis-nodes`)과 시간 1초(`engine.analysis-time-ms`) 중 먼저 닿는 쪽에서 멈춤 (`go nodes 500000 movetime 1000`).
   노드 한도에 먼저 닿으면 같은 요청은 항상 같은 결과. 느린 기기에서 1초가 먼저 닿으면 그 요청은 실행마다 달라질 수 있음 (DECISIONS "채점 흔들림")
