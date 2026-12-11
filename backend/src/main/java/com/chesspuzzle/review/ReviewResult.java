@@ -10,7 +10,7 @@ public record ReviewResult(List<MoveReview> moves, SideSummary white, SideSummar
     /**
      * 한 수의 분석.
      * eval: 둔 뒤 평가 (백 기준, "+0.35"·"M3"·"M-2"). winWhite: 둔 뒤 백의 기대 승률(%).
-     * loss: 이 수로 잃은 기대 승률(%p, 둔 쪽 기준). judgment가 null이면 bestSan·bestLine·refutation·reasons는 비어 있다.
+     * loss: 이 수로 잃은 기대 승률(%p, 둔 쪽 기준). praise: 좋은 수면 그 설명 (judgment와 함께 오지 않음). judgment가 null이면 bestSan·bestLine·refutation·reasons는 비어 있다.
      */
     public record MoveReview(
             int ply,
@@ -28,15 +28,28 @@ public record ReviewResult(List<MoveReview> moves, SideSummary white, SideSummar
             String bestEval,
             List<String> bestLine,
             List<String> refutation,
-            List<Reason> reasons) {
+            List<Reason> reasons,
+            Praise praise) {
+    }
+
+    /** 좋은 수 (없으면 null). code: FOUND_MATE·SACRIFICE·FOUND_TACTIC·PUNISHED, theme: FOUND_TACTIC일 때 전술. */
+    public record Praise(ReviewJudge.PraiseCode code, Theme theme, String text) {
+    }
+
+    /**
+     * 판 전체 총평 한 줄. key: 종류 (FLOW_*·GOOD_MOVES·BEST_RATE·PHASES·CONVERSION·OPENING_*),
+     * tone: "good"·"bad"·"info", examples: 관련 수 ("12. Nd5").
+     */
+    public record Feedback(String key, String tone, String text, List<String> examples) {
     }
 
     /** 실수 이유 하나. theme: 관련 전술 (ALLOWED_TACTIC·MISSED_TACTIC일 때). */
     public record Reason(ReasonCode code, Theme theme, String text) {
     }
 
-    /** 한쪽의 요약. avgLoss: 수마다 잃은 기대 승률 평균(%p). advice: 많이 나온 실수 유형 순. */
-    public record SideSummary(int moves, int inaccuracies, int mistakes, int blunders, double avgLoss, List<Advice> advice) {
+    /** 한쪽의 요약. avgLoss: 수마다 잃은 기대 승률 평균(%p). advice: 많이 나온 실수 유형 순. overview: 판 전체 총평. */
+    public record SideSummary(int moves, int inaccuracies, int mistakes, int blunders, double avgLoss, List<Advice> advice,
+                              List<Feedback> overview) {
     }
 
     /**

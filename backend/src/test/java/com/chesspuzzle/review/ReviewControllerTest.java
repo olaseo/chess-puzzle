@@ -134,6 +134,14 @@ class ReviewControllerTest {
         assertThat(mate.path("san").asText()).isEqualTo("Qxf7#");
         assertThat(mate.path("judgment").isNull()).isTrue();
         assertThat(mate.path("loss").asDouble()).isZero();
+        // 좋은 수: 메이트를 찾음 / 실수에는 praise 없음
+        assertThat(mate.path("praise").path("code").asText()).isEqualTo("FOUND_MATE");
+        assertThat(mate.path("praise").path("text").asText()).isEqualTo("메이트를 찾았습니다.");
+        assertThat(nf6.path("praise").isNull()).isTrue();
+        // 판 전체 총평
+        JsonNode white = st.path("result").path("white").path("overview");
+        assertThat(white.findValuesAsText("key")).contains("FLOW_DOMINATED", "GOOD_MOVES", "BEST_RATE");
+        assertThat(st.path("result").path("black").path("overview").findValuesAsText("key")).contains("FLOW_OUTPLAYED");
 
         // 여러 대국 요약: 같은 분석을 흑·백으로 두 번 묶음
         mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)

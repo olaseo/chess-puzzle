@@ -184,9 +184,12 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 - `result.moves[]` (수마다): `ply`(1부터), `moveNumber`, `color`(`w`·`b`), `uci`, `san`, `eval`(둔 뒤 평가, 백 기준), `winWhite`(둔 뒤 백의 기대 승률 %),
   `loss`(이 수로 잃은 기대 승률 %p, 둔 쪽 기준), `judgment`(`INACCURACY`·`MISTAKE`·`BLUNDER`·null), `phase`(`OPENING`·`MIDDLEGAME`·`ENDGAME`),
   `bestUci`, `bestEval`(최선수 평가, 백 기준). `judgment`가 있을 때만: `bestSan`, `bestLine`(추천 수순 SAN, 최대 6반수), `refutation`(둔 뒤 상대 최선 수순), `reasons[]`
+- `praise` (수마다, 없으면 null — `judgment`와 함께 오지 않음): `{code, theme, text}` — `code`: `FOUND_MATE`(메이트 수순의 첫 수)·`SACRIFICE`·`FOUND_TACTIC`·`PUNISHED`(상대 실수 응징)
 - `reasons[]`: `{code, theme, text}` — `code`: `STALEMATE`·`ALLOWED_MATE`·`MISSED_MATE`·`MOVED_INTO_CAPTURE`·`LEFT_HANGING`·`ALLOWED_TACTIC`·`LOST_MATERIAL`·`MISSED_TACTIC`·`MISSED_MATERIAL`·`POSITION`,
   `theme`은 `ALLOWED_TACTIC`·`MISSED_TACTIC`일 때 관련 전술, `text`는 한국어 설명
-- `result.white`·`result.black`: `{moves, inaccuracies, mistakes, blunders, avgLoss, advice[]}` — `advice[]`: `{key, count, text, examples, practice}`.
+- `result.white`·`result.black`의 `overview[]` (판 전체 총평): `{key, tone, text, examples}` — `tone`: `good`·`bad`·`info`,
+  `key`: `FLOW_THROWN`·`FLOW_COMEBACK`·`FLOW_DOMINATED`·`FLOW_OUTPLAYED`·`FLOW_SWINGS`·`FLOW_EVEN`(하나만) → `GOOD_MOVES` → `BEST_RATE` → `PHASES` → `CONVERSION` → `OPENING_CASTLE`·`OPENING_DEVELOPMENT`·`OPENING_QUEEN`(표준 시작 포지션·내 수 10개 이상일 때)
+- `result.white`·`result.black`: `{moves, inaccuracies, mistakes, blunders, avgLoss, advice[], overview[]}` — `advice[]`: `{key, count, text, examples, practice}`.
   `key`: `HANGING`·`ALLOWED_<전술>`·`MISSED_<전술>`·`ALLOWED_MATE`·`MISSED_MATE`·`LOST_MATERIAL`·`MISSED_MATERIAL`·`STALEMATE`·`POSITION`·`PHASE_<단계>`·`NONE`,
   `examples`: 해당 수("12. Nd5"), `practice`: 이어서 연습할 테마 연습 종류(`GET /api/puzzles/random`의 theme, 없으면 null)
 - 에러: 400 `BAD_REQUEST`(수 없음·600개 초과), 400 `ILLEGAL_MOVE`("3번째 수가 불법 수입니다: e1e3"), 400 `INVALID_FEN`, 404 `REVIEW_NOT_FOUND`, 503 `REVIEW_BUSY`(대기 4개 초과), 503 `ENGINE_UNAVAILABLE`
@@ -207,6 +210,9 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 | 기물 득실 | 엔진 수순 12반수(채점과 같음), 거기서 안 보이면 6반수. 차이 2점 이상일 때만 "기물을 잃음/얻을 수 있었음" |
 | 단계 | 10수까지 오프닝, 양쪽 모두 폰·킹 뺀 기물 13점 이하면 엔드게임 |
 | 충고 | 실수·블런더의 이유만 유형별로 셈 (부정확한 수는 개수만) |
+| 좋은 수 | 판정 없음 + 손실 ≤ 2%p 인 수 중: 메이트 수순 진입(첫 수만) / 희생(내준 기물 3점 이상을 상대가 그 칸에서 잡고, 4·6반수 뒤 기물 −2 이하인데 기대 승률 ≥ 50%) / 전술로 기물 +2 이상(되잡기·프로모션 제외) / 바로 앞 상대 수가 기물·메이트를 내준 실수·블런더 |
+| 총평: 흐름 | 놓침: 최고 ≥ 80% 뒤 마지막 ≤ 40% · 뒤집음: 최저 ≤ 20% 뒤 마지막 ≥ 60% · 주도: 마지막 ≥ 70%이고 최저 ≥ 35% · 밀림: 마지막 ≤ 30%이고 최고 ≤ 65% · 그 밖: 60%↔40%를 오간 횟수 |
+| 총평: 그 밖 | 단계별 평균 손실(단계에 내 수 3개 이상, 차이 2%p 이상이면 약한 단계) · 마무리(내 수 뒤 85% 이상이 된 때부터, 마지막도 85% 이상) · 오프닝(캐슬링 10수 이내/15수 넘게 안 함, 10수까지 제자리 나이트·비숍 0개/2개 이상, 8수 안에 퀸 3번 이상) |
 
 ## 미정
 - 분석 한도: 분석마다 노드 50만(`engine.analysis-nodes`)과 시간 1초(`engine.analysis-time-ms`) 중 먼저 닿는 쪽에서 멈춤 (`go nodes 500000 movetime 1000`).

@@ -165,6 +165,78 @@ class ReviewJudgeTest {
         assertThat(a.findings()).extracting(Finding::code).containsExactly(ReasonCode.MOVED_INTO_CAPTURE);
     }
 
+    // ---------- 좋은 수 ----------
+
+    @Test
+    void forkThatWinsMaterialIsPraised() {
+        Assessment a = assess("4k3/8/8/8/1n6/8/8/R3K3 b - - 0 1", "b4c2",
+                analysis(cp(350), "b4c2", "e1d2", "c2a1", "d2c3"), analysis(cp(-350), "e1d2", "c2a1", "d2c3", "a1b3"));
+        assertThat(a.judgment()).isNull();
+        assertThat(a.praise()).isEqualTo(new ReviewJudge.Praise(ReviewJudge.PraiseCode.FOUND_TACTIC, Theme.FORK, null, null, 5));
+        assertThat(ReviewJudge.describe(a.praise(), "Ke1")).isEqualTo("포크로 기물 5점을 얻습니다.");
+    }
+
+    @Test
+    void recaptureInATradeIsNotATactic() {
+        // 상대가 내 나이트를 잡은(3점) 바로 뒤 보호 없는 그 비숍을 되잡음(+3): 교환일 뿐 → 좋은 수 아님
+        Assessment theirCapture = assess("4k3/8/8/8/6b1/5N2/8/3QK3 b - - 0 1", "g4f3",
+                analysis(cp(0), "g4f3", "d1f3"), analysis(cp(0), "d1f3", "e8e7"));
+        Assessment recapture = assess("4k3/8/8/8/8/5b2/8/3QK3 w - - 0 1", "d1f3",
+                analysis(cp(0), "d1f3", "e8e7"), analysis(cp(0), "e8e7"));
+        assertThat(theirCapture.captured()).isEqualTo(3);
+        assertThat(recapture.praise().code()).isEqualTo(ReviewJudge.PraiseCode.FOUND_TACTIC);   // 수 하나만 보면 후보
+        assertThat(ReviewJudge.praises(java.util.List.of(theirCapture, recapture))).containsExactly(null, null);
+        // 앞 수가 잡은 것이 없으면 그대로 좋은 수
+        Assessment quiet = assess(KNIGHT_VS_PAWN, "f3d4", analysis(cp(0), "f3d4"), analysis(cp(0), "e8d7"));
+        assertThat(ReviewJudge.praises(java.util.List.of(quiet, recapture)).get(1).code())
+                .isEqualTo(ReviewJudge.PraiseCode.FOUND_TACTIC);
+    }
+
+    @Test
+    void quietBestMoveIsNotPraised() {
+        Assessment a = assess(KNIGHT_VS_PAWN, "f3d4", analysis(cp(300), "f3d4", "e8d7"), analysis(cp(-300), "e8d7"));
+        assertThat(a.praise()).isNull();
+    }
+
+    @Test
+    void sacrificeKeepsEvalWhileGivingMaterial() {
+        // 룩으로 나이트를 잡고 되잡힘(교환 희생): 4반수 뒤 기물 -2, 평가는 여전히 좋음
+        String fen = "4k3/8/2p5/3n4/8/8/8/3RK3 w - - 0 1";
+        Assessment a = assess(fen, "d1d5", analysis(cp(150), "d1d5", "c6d5", "e1d2", "e8d7"),
+                analysis(cp(-150), "c6d5", "e1d2", "e8d7", "d2d3"));
+        assertThat(a.praise()).isEqualTo(new ReviewJudge.Praise(ReviewJudge.PraiseCode.SACRIFICE, null, null, PieceType.ROOK, 2));
+        assertThat(ReviewJudge.describe(a.praise(), "")).contains("룩을 내주는 희생");
+        // 같은 수라도 평가가 나쁘면(지는 형세) 희생으로 꼽지 않음
+        Assessment losing = assess(fen, "d1d5", analysis(cp(-300), "d1d5", "c6d5", "e1d2", "e8d7"),
+                analysis(cp(300), "c6d5", "e1d2", "e8d7", "d2d3"));
+        assertThat(losing.praise()).isNull();
+    }
+
+    @Test
+    void mateIsPraisedOnceAndPunishingABlunderCounts() {
+        String fen = "7k/6pp/8/8/8/8/8/RR4K1 w - - 0 1";
+        Assessment found = assess(fen, "a1a8", analysis(Score.mateIn(1), "a1a8"), null);
+        assertThat(found.praise().code()).isEqualTo(ReviewJudge.PraiseCode.FOUND_MATE);
+        assertThat(ReviewJudge.describe(found.praise(), "")).isEqualTo("메이트를 찾았습니다.");
+
+        // 내 수(메이트 수순 시작) → 상대 수 → 내 수(메이트 계속): 첫 수만 좋은 수
+        Assessment start = assess("6k1/5ppp/8/8/8/8/1Q3PPP/3R2K1 w - - 0 1", "d1d8",
+                analysis(Score.mateIn(2), "d1d8", "g8h7"), analysis(Score.mateIn(-1), "g8h7"));
+        Assessment reply = assess(KNIGHT_VS_PAWN, "f3d4", analysis(cp(0), "f3d4"), analysis(cp(0), "e8d7"));
+        assertThat(ReviewJudge.praises(java.util.List.of(start, reply, found)))
+                .extracting(p -> p == null ? null : p.code())
+                .containsExactly(ReviewJudge.PraiseCode.FOUND_MATE, null, null);
+
+        // 상대가 나이트를 그냥 내준 뒤(블런더) 손실 없이 응수 → 응징. 조용한 수 뒤라면 아님
+        Assessment blunder = assess(KNIGHT_VS_PAWN, "f3e5", analysis(cp(300), "f3d4", "e8d7"), analysis(cp(100), "d6e5"));
+        Assessment punish = assess("4k3/8/3p4/4N3/8/8/8/4K3 b - - 0 1", "e8e7", analysis(cp(100), "d6e5"), analysis(cp(-90), "e5f3"));
+        assertThat(ReviewJudge.praises(java.util.List.of(blunder, punish))).extracting(p -> p == null ? null : p.code())
+                .containsExactly(null, ReviewJudge.PraiseCode.PUNISHED);
+        assertThat(ReviewJudge.praises(java.util.List.of(reply, punish))).containsExactly(null, null);
+        assertThat(ReviewJudge.describe(ReviewJudge.praises(java.util.List.of(blunder, punish)).get(1), "Ne5"))
+                .isEqualTo("상대의 실수(Ne5)를 놓치지 않고 정확히 응수했습니다.");
+    }
+
     @Test
     void phases() {
         Board start = Board.fromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");

@@ -17,7 +17,9 @@ const b64 = (name) => fs.readFileSync(path.join(FIX, name)).toString("base64")
 
 const results = []
 let onFail = null   // 환경 변수 E2E_FAIL_DIR가 있으면 실패한 단계의 화면을 그 폴더에 저장 (CI artifact용)
+let currentStep = ""   // 콘솔 오류·경고가 어느 단계에서 났는지 함께 남김
 async function step(name, fn) {
+    currentStep = name
     try {
         await fn()
         results.push(["PASS", name])
@@ -35,9 +37,9 @@ async function step(name, fn) {
     const consoleProblems = []
     page.on("console", m => {
         // 일부러 올린 판 없는 이미지의 422 응답은 브라우저가 콘솔에 남김 → 그것만 제외
-        if (["error", "warning"].includes(m.type()) && !/status of 422/.test(m.text())) consoleProblems.push(m.text())
+        if (["error", "warning"].includes(m.type()) && !/status of 422/.test(m.text())) consoleProblems.push(`[${currentStep}] ${m.text()}`)
     })
-    page.on("pageerror", e => consoleProblems.push(e.message))
+    page.on("pageerror", e => consoleProblems.push(`[${currentStep}] ${e.message}`))
     const FAIL_DIR = process.env.E2E_FAIL_DIR
     if (FAIL_DIR) {
         fs.mkdirSync(FAIL_DIR, {recursive: true})
@@ -655,6 +657,10 @@ async function step(name, fn) {
         assert.match(await page.textContent("#reviewSummary"), /블런더 1/)
         assert.match(await page.textContent("#reviewAdvice"), /메이트를 허용한 수가 1번/)
         assert.match(await page.textContent("#reviewAdvice"), /3… Nf6/)
+        // 판 전체 총평 (흑): 줄곧 밀린 판 + 최선수 일치율
+        const overview = await page.$$eval("#reviewOverview li", ls => ls.map(l => l.className + "|" + l.textContent))
+        assert.ok(overview.some(t => /^bad\|아쉬움줄곧 밀린 판입니다.*처음으로 크게 기운 수는 3… Nf6입니다/.test(t)), overview.join("\n"))
+        assert.ok(overview.some(t => /^info\|참고둔 3수 중 \d수\(\d+%\)가 엔진 최선수와 같았습니다/.test(t)), overview.join("\n"))
         assert.equal(await page.locator("#reviewMoves button").count(), 7)
         assert.equal(await page.textContent("#reviewMoves button.blunder .san"), "Nf6??")
         assert.equal(await page.locator("#reviewGraph svg .g-mark.blunder").count(), 1)
@@ -680,6 +686,13 @@ async function step(name, fn) {
         await page.keyboard.press("ArrowRight")
         await page.waitForFunction(() => /Qxf7#/.test(document.querySelector("#reviewMoveTitle").textContent))
         assert.equal(await page.isDisabled("#reviewNext"), true, "마지막 수")
+        // 좋은 수: 메이트를 찾은 4. Qxf7# — 제목·설명·수순 목록(!)·그래프(▲)
+        assert.match(await page.textContent("#reviewMoveTitle"), /4\. Qxf7#! 좋은 수/)
+        assert.equal(await page.textContent("#reviewReasons"), "메이트를 찾았습니다.")
+        assert.match(await page.textContent("#status"), /백의 좋은 수: 4\. Qxf7#!/)
+        assert.equal(await page.textContent("#reviewMoves button.good .san"), "Qxf7#!")
+        assert.equal(await page.locator("#reviewGraph svg .g-mark.good").count(), 1)
+        assert.equal(await page.isVisible("#reviewSolve"), false, "좋은 수에는 '다시 풀어 보기' 없음")
         assert.deepEqual(await marked("marker-review-bad"), [])
         await page.keyboard.press("Home")
         await page.waitForFunction(() => /시작 포지션/.test(document.querySelector("#reviewMoveTitle").textContent))
@@ -690,12 +703,19 @@ async function step(name, fn) {
         // 그래프: 올리면 그 수의 승률, 누르면 이동
         const g = await page.locator("#reviewGraph svg").boundingBox()
         await page.mouse.move(g.x + g.width - 10, g.y + g.height / 2)
-        assert.match(await page.textContent("#reviewTip"), /4\. Qxf7# · 백 승률 100% \(M1\)/)
+        assert.match(await page.textContent("#reviewTip"), /4\. Qxf7#! 좋은 수 · 백 승률 100% \(M1\)/)
         await page.mouse.click(g.x + g.width - 10, g.y + g.height / 2)
         await page.waitForFunction(() => /Qxf7#/.test(document.querySelector("#reviewMoveTitle").textContent))
         // 백 쪽: 실수 없음 → "다음 실수" 꺼짐, 판은 백 시점
         await page.click("#reviewSideWhite")
         await page.waitForFunction(() => /눈에 띄는 실수가 없습니다/.test(document.querySelector("#reviewAdvice").textContent))
+        // 백의 총평: 줄곧 주도 + 좋았던 수(메이트 발견), 예시를 누르면 그 수로
+        const whiteOverview = await page.textContent("#reviewOverview")
+        assert.match(whiteOverview, /처음부터 끝까지 주도한 판입니다/)
+        assert.match(whiteOverview, /좋았던 수 1개: 메이트 발견 1\./)
+        await page.keyboard.press("Home")
+        await page.click("#reviewOverview li.good .examples button")
+        await page.waitForFunction(() => /4\. Qxf7#!/.test(document.querySelector("#reviewMoveTitle").textContent))
         await page.waitForFunction(() => document.querySelector("#reviewNextError").disabled)
         assert.match(await page.textContent("#reviewSummary"), /4수/)
         await page.click("#reviewSideBlack")

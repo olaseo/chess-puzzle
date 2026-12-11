@@ -29,12 +29,18 @@ public final class ReviewAdvisor {
     }
 
     public static SideSummary summarize(List<MoveReview> all, String color) {
+        return summarize(all, color, false);
+    }
+
+    /** standardStart: 표준 시작 포지션에서 시작한 대국인가 (오프닝 원칙 총평은 그때만). */
+    public static SideSummary summarize(List<MoveReview> all, String color, boolean standardStart) {
         List<MoveReview> mine = all.stream().filter(m -> m.color().equals(color)).toList();
         int inaccuracies = count(mine, Judgment.INACCURACY);
         int mistakes = count(mine, Judgment.MISTAKE);
         int blunders = count(mine, Judgment.BLUNDER);
         double avg = mine.isEmpty() ? 0.0 : round1(mine.stream().mapToDouble(MoveReview::loss).sum() / mine.size());
-        return new SideSummary(mine.size(), inaccuracies, mistakes, blunders, avg, advice(mine));
+        return new SideSummary(mine.size(), inaccuracies, mistakes, blunders, avg, advice(mine),
+                ReviewOverview.build(all, color, standardStart));
     }
 
     private static int count(List<MoveReview> moves, Judgment j) {
@@ -119,7 +125,7 @@ public final class ReviewAdvisor {
         };
     }
 
-    private static String label(MoveReview m) {
+    static String label(MoveReview m) {
         return m.moveNumber() + (m.color().equals("w") ? ". " : "… ") + m.san();
     }
 

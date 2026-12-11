@@ -264,6 +264,11 @@ public class ReviewService {
         for (int i = 0; i < n; i++) {
             assessments.add(judge.assess(job.boards.get(i), job.moves.get(i), analyses[i], analyses[i + 1]));
         }
+        List<ReviewJudge.Praise> praises = ReviewJudge.praises(assessments);
+        String[] sans = new String[n];
+        for (int i = 0; i < n; i++) {
+            sans[i] = San.of(job.boards.get(i), job.moves.get(i), job.legal.get(i), !job.legal.get(i + 1).isEmpty());
+        }
         // 실수로 판정된 수만 최선 수순·반박 수순을 SAN으로 바꾼다 (합법수 조회가 필요해 엔진을 한 번 빌림)
         List<List<String>> bestLines = new ArrayList<>(), refutations = new ArrayList<>();
         withEngineRetry(engine -> {
@@ -283,7 +288,10 @@ public class ReviewService {
             Color mover = a.mover();
             int halfIndex = i + (whiteStarts ? 0 : 1);
             int moveNumber = startMove + halfIndex / 2;
-            String san = San.of(before, job.moves.get(i), job.legal.get(i), !job.legal.get(i + 1).isEmpty());
+            String san = sans[i];
+            ReviewJudge.Praise p = praises.get(i);
+            ReviewResult.Praise praise = p == null ? null
+                    : new ReviewResult.Praise(p.code(), p.theme(), ReviewJudge.describe(p, i > 0 ? sans[i - 1] : ""));
             double winMover = ReviewJudge.winPercent(a.played());
             double winWhite = mover == Color.WHITE ? winMover : 100.0 - winMover;
             List<String> bestLine = bestLines.get(i), refutation = refutations.get(i);
@@ -296,9 +304,11 @@ public class ReviewService {
             moves.add(new MoveReview(i + 1, moveNumber, mover == Color.WHITE ? "w" : "b", job.moves.get(i), san,
                     a.played().format(mover), ReviewAdvisor.round1(winWhite), ReviewAdvisor.round1(a.loss()),
                     a.judgment(), ReviewJudge.phase(before, moveNumber), a.bestMove(), bestSan,
-                    a.best().format(mover), bestLine, refutation, reasons));
+                    a.best().format(mover), bestLine, refutation, reasons, praise));
         }
-        return new ReviewResult(List.copyOf(moves), ReviewAdvisor.summarize(moves, "w"), ReviewAdvisor.summarize(moves, "b"));
+        boolean standard = job.fen.equals(START_FEN);
+        return new ReviewResult(List.copyOf(moves), ReviewAdvisor.summarize(moves, "w", standard),
+                ReviewAdvisor.summarize(moves, "b", standard));
     }
 
     /** from번째 포지션에서 시작하는 엔진 수순(UCI)을 SAN으로 (최대 LINE_PLIES 반수, 합법수가 아니면 거기서 끊음). */

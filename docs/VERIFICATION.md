@@ -1075,3 +1075,10 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
   낮은 창(600px)에서 33수를 넘겨도 `window.scrollY` 0·목록 안에서만 스크롤, 처음으로 가면 목록 맨 위
   - 스크롤 단계가 실제 결함 하나를 잡음: 처음(시작 포지션)으로 돌아가도 목록이 아래에 남던 것 → 수정
 - 실제 아이디(Lichess thibault) 5판 묶기: **109초**(186수), 유형 8개(형세 11·교환 손해 4·핀 허용 3·메이트 놓침 2 …), 콘솔 오류 0. 화면은 스크린샷으로 확인
+
+## 2026-12-11 — 판 전체 총평 · 좋은 수
+- backend **182개**(건너뜀 0, 2회): ReviewJudgeTest(포크·희생·메이트 첫 수만·응징·되잡기 제외), ReviewOverviewTest(흐름 6종·좋았던 수·단계·마무리·오프닝 원칙), ReviewControllerTest(praise·overview)
+- e2e **29/29**(3회 연속): 총평(흑 "줄곧 밀린 판", 백 "주도"+"좋았던 수 1개"), 예시 눌러 이동, 좋은 수 표시(제목·수순 `!`·그래프 ▲)
+  - 중간에 콘솔 경고 "setOrientation is only once in queue allowed"가 되풀이됨 → 판 회전을 한 줄로 세워 해결(DECISIONS). e2e가 콘솔 문제에 단계 이름을 붙이도록 바꿈
+- 실제 대국 3판(Lichess thibault 2, Chess.com Hikaru 1)을 눈으로: 흐름(놓침·뒤집음·주도·밀림)이 결과와 맞음. 되잡기가 좋은 수로 잡히던 것(8. Bxf3, 31… Rxe4 등) → 수정 뒤 제외
+- 정확도 전수 측정은 없음(정답 표가 없음) — 좋은 수·총평 모두 "틀린 말을 하지 않는가"를 3판에서 눈으로 본 수준

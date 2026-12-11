@@ -16,7 +16,7 @@ class ReviewAdvisorTest {
     private static MoveReview move(int ply, Judgment j, Phase phase, double loss, Reason... reasons) {
         boolean white = ply % 2 == 1;
         return new MoveReview(ply, (ply + 1) / 2, white ? "w" : "b", "a1a2", "M" + ply, "+0.00", 50.0, loss, j, phase,
-                "a1a3", "Best", "+0.00", List.of(), List.of(), List.of(reasons));
+                "a1a3", "Best", "+0.00", List.of(), List.of(), List.of(reasons), null);
     }
 
     private static Reason reason(ReasonCode code, Theme theme) {

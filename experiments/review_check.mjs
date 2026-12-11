@@ -48,7 +48,11 @@ for (const m of st.result.moves) {
     console.log(`    최선: ${m.bestLine.join(" ")}   | 반박: ${m.refutation.join(" ")}`)
     for (const r of m.reasons) console.log(`    - (${r.code}${r.theme ? " " + r.theme : ""}) ${r.text}`)
 }
+for (const m of st.result.moves) {
+    if (m.praise) console.log(`${m.moveNumber}${m.color === "w" ? "." : "…"} ${m.san}!  (${m.praise.code}${m.praise.theme ? " " + m.praise.theme : ""}) ${m.praise.text}`)
+}
 for (const [name, s] of [["백", st.result.white], ["흑", st.result.black]]) {
     console.log(`\n${name}: 수 ${s.moves}, 부정확 ${s.inaccuracies}, 실수 ${s.mistakes}, 블런더 ${s.blunders}, 평균 손실 ${s.avgLoss}%p`)
+    for (const f of s.overview) console.log(`  [총평 ${f.tone} ${f.key}] ${f.text} ${f.examples.length ? "(" + f.examples.join(", ") + ")" : ""}`)
     for (const a of s.advice) console.log(`  * [${a.key} ×${a.count}${a.practice ? " → 연습 " + a.practice : ""}] ${a.text} ${a.examples.length ? "(" + a.examples.join(", ") + ")" : ""}`)
 }

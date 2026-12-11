@@ -50,6 +50,15 @@ const board = new Chessboard($("board"), {
     extensions: [{class: Markers, props: {autoMarkers: MARKER_TYPE.square}}, {class: PromotionDialog}],
 })
 
+// 판 돌리기는 한 번에 하나씩. cm-chessboard는 도는 중에 온 다음 요청을 경고만 남기고 버려서,
+// 모드를 빠르게 바꾸면(분석 → 판 수정, 연습 시작 직후 나가기) 판이 엉뚱한 방향으로 남을 수 있다 → 줄을 세워 차례로 돌린다
+let turning = Promise.resolve()
+function turnBoard(color) {
+    const turn = turning.then(() => board.getOrientation() !== color ? board.setOrientation(color) : undefined)
+    turning = turn.catch(() => {})
+    return turn
+}
+
 // 퍼즐 상태: 적용된 시작 포지션과 그 위의 chess.js 인스턴스
 let puzzle = null        // {fen, goal, mateIn, theme, lichess} — 시작 조건 ("다시 풀기"는 여기로). lichess: 연습 퍼즐 API 응답(아니면 없음)
 let game = null          // Chess — 현재 판 (내 수 + 상대 응수까지 반영)
@@ -181,7 +190,7 @@ async function startPuzzle() {
     els.practiceSolution.hidden = true
     els.practiceReveal.disabled = false
     const color = game.turn() === "w" ? COLOR.white : COLOR.black
-    await board.setOrientation(color)
+    await turnBoard(color)
     if (seq !== requestSeq) return   // 판을 돌리는 사이 "판 수정으로"·다른 퍼즐로 넘어감
     const side = color === COLOR.white ? "백" : "흑"
     if (puzzle.lichess) {
@@ -552,7 +561,7 @@ async function backToEdit() {
 // 편집 판에 배치를 그린다: 아래쪽 색(editor.bottom) 방향 + 애매한 칸 표시
 async function showOnBoard(placement) {
     const color = editor.bottom === "w" ? COLOR.white : COLOR.black
-    if (board.getOrientation() !== color) await board.setOrientation(color)
+    await turnBoard(color)
     await board.setPosition(placement, false)
     drawUncertain()
     els.orientationLabel.textContent = `아래쪽: ${editor.bottom === "w" ? "백" : "흑"} — 이미지와 방향이 다르면 "판 뒤집기"`
@@ -1069,7 +1078,7 @@ function revealSolution() {
 
 // ---------- 대국 분석 (review.js) ----------
 const review = initReview({
-    board, Chess, COLOR, MARKER_TYPE, setStatus,
+    board, Chess, COLOR, MARKER_TYPE, setStatus, turnBoard,
     // 분석 화면으로: 풀이·연습 중이었으면 먼저 정리(편집 상태로)한 뒤 판을 보기 전용으로 넘긴다
     async enter() {
         if (mode !== "review") {

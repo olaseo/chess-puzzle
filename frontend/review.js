@@ -8,6 +8,10 @@ const LOAD_TIMEOUT_MS = 30000      // 사이트 응답 대기 (서버 쪽 20초 
 const POLL_MS = 700                // 분석 진행률 조회 간격
 const MARK = {INACCURACY: "?!", MISTAKE: "?", BLUNDER: "??"}
 const JUDGMENT_TEXT = {INACCURACY: "부정확한 수", MISTAKE: "실수", BLUNDER: "블런더"}
+const TONE_TEXT = {good: "좋음", bad: "아쉬움", info: "참고"}
+// 좋은 수 표시: 희생은 !!, 나머지는 !
+const praiseMark = (m) => m.praise ? (m.praise.code === "SACRIFICE" ? "!!" : "!") : ""
+const markOf = (m) => m.judgment ? MARK[m.judgment] : praiseMark(m)
 const PLATFORM_TEXT = {LICHESS: "Lichess", CHESSCOM: "Chess.com"}
 const PRACTICE_TEXT = {FORK: "포크", PIN: "핀", SKEWER: "스큐어", DISCOVERED_ATTACK: "디스커버드 어택",
     HANGING_PIECE: "공짜 기물", MATE: "메이트"}
@@ -38,6 +42,7 @@ export function initReview(ctx) {
         result: $("reviewResult"), gameTitle: $("reviewGameTitle"), sideWhite: $("reviewSideWhite"),
         sideBlack: $("reviewSideBlack"), exit: $("reviewExit"), graph: $("reviewGraph"), tip: $("reviewTip"),
         graphBox: $("reviewGraphBox"), summary: $("reviewSummary"), advice: $("reviewAdvice"), moves: $("reviewMoves"),
+        overview: $("reviewOverview"),
         detail: $("reviewDetail"), first: $("reviewFirst"), prev: $("reviewPrev"), next: $("reviewNext"),
         last: $("reviewLast"), nextError: $("reviewNextError"), moveTitle: $("reviewMoveTitle"),
         reasons: $("reviewReasons"), lines: $("reviewLines"), legend: $("reviewLegend"),
@@ -337,8 +342,7 @@ export function initReview(ctx) {
         els.sideBlack.textContent = `흑 ${view.meta.black}`
         renderSummary()
         els.moves.querySelectorAll("button").forEach(b => b.classList.toggle("other-side", b.dataset.color !== side))
-        const color = side === "w" ? COLOR.white : COLOR.black
-        if (board.getOrientation() !== color) await board.setOrientation(color)
+        await ctx.turnBoard(side === "w" ? COLOR.white : COLOR.black)
         if (!view) return   // 판을 돌리는 사이 분석 화면을 떠남
         await goto(view.ply, false)
     }
@@ -355,18 +359,27 @@ export function initReview(ctx) {
             ["평균 손실", `수마다 기대 승률 ${s.avgLoss}%p`],
         ]
         els.summary.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {textContent: v})]))
+        // 예시 수 목록 ("해당 수: 12. Nd5, …") — 누르면 그 수로. 총평에는 상대 수가 예시로 올 수도 있음
+        const exampleLinks = (labels) => {
+            const ex = el("span", {className: "examples"}, "해당 수: ")
+            labels.forEach((label, i) => {
+                const mv = view.result.moves.find(m => moveLabel(m) === label)
+                const b = el("button", {type: "button", className: "link", textContent: label + (mv ? markOf(mv) : "")})
+                if (mv) b.addEventListener("click", () => goto(mv.ply))
+                ex.append(i ? ", " : "", b)
+            })
+            return ex
+        }
+        // 판 전체 총평: 흐름·좋았던 수·단계별 손실·마무리·오프닝 원칙 (말머리로 좋음/아쉬움/참고 구분)
+        els.overview.replaceChildren(...s.overview.map(f => {
+            const li = el("li", {className: f.tone}, el("span", {className: "tone", textContent: TONE_TEXT[f.tone] || f.tone}),
+                el("span", {textContent: f.text}))
+            if (f.examples.length) li.append(exampleLinks(f.examples))
+            return li
+        }))
         els.advice.replaceChildren(...s.advice.map(a => {
             const li = el("li", {}, el("span", {textContent: a.text}))
-            if (a.examples.length) {
-                const ex = el("span", {className: "examples"}, "해당 수: ")
-                a.examples.forEach((label, i) => {
-                    const mv = view.result.moves.find(m => moveLabel(m) === label && m.color === view.side)
-                    const b = el("button", {type: "button", className: "link", textContent: label})
-                    if (mv) b.addEventListener("click", () => goto(mv.ply))
-                    ex.append(i ? ", " : "", b)
-                })
-                li.append(ex)
-            }
+            if (a.examples.length) li.append(exampleLinks(a.examples))
             if (a.practice) {
                 const b = el("button", {type: "button", className: "secondary practice-link", textContent: `${PRACTICE_TEXT[a.practice] || a.practice} 연습하기`})
                 b.addEventListener("click", () => ctx.practice(a.practice))
@@ -380,12 +393,13 @@ export function initReview(ctx) {
 
     function renderMoves() {
         els.moves.replaceChildren(...view.result.moves.map(m => {
-            const b = el("button", {type: "button", title: m.judgment ? JUDGMENT_TEXT[m.judgment] : ""},
+            const b = el("button", {type: "button", title: m.judgment ? JUDGMENT_TEXT[m.judgment] : m.praise ? "좋은 수" : ""},
                 el("span", {className: "num", textContent: m.color === "w" ? `${m.moveNumber}.` : (m.ply === 1 ? `${m.moveNumber}…` : "")}),
-                el("span", {className: "san", textContent: m.san + (m.judgment ? MARK[m.judgment] : "")}))
+                el("span", {className: "san", textContent: m.san + markOf(m)}))
             b.dataset.ply = String(m.ply)
             b.dataset.color = m.color
             if (m.judgment) b.classList.add(m.judgment.toLowerCase())
+            else if (m.praise) b.classList.add("good")
             b.addEventListener("click", () => goto(m.ply))
             return el("li", {}, b)
         }))
@@ -405,8 +419,12 @@ export function initReview(ctx) {
         root.append(cursor)
         root.append(svg("polyline", {points: moves.map(m => `${x(m.ply).toFixed(1)},${y(m.winWhite).toFixed(1)}`).join(" "), class: "g-line"}))
         for (const m of moves) {
-            if (m.judgment !== "MISTAKE" && m.judgment !== "BLUNDER") continue
             const cx = x(m.ply), cy = y(m.winWhite)
+            if (m.praise) {
+                root.append(svg("polygon", {points: `${cx},${cy - 5.5} ${cx + 5},${cy + 4} ${cx - 5},${cy + 4}`, class: "g-mark good"}))
+                continue
+            }
+            if (m.judgment !== "MISTAKE" && m.judgment !== "BLUNDER") continue
             root.append(m.judgment === "BLUNDER"
                 ? svg("rect", {x: cx - 4.5, y: cy - 4.5, width: 9, height: 9, transform: `rotate(45 ${cx} ${cy})`, class: "g-mark blunder"})
                 : svg("circle", {cx, cy, r: 4.5, class: "g-mark mistake"}))
@@ -427,7 +445,7 @@ export function initReview(ctx) {
             hover.setAttribute("x1", x(m.ply))
             hover.setAttribute("x2", x(m.ply))
             hover.setAttribute("visibility", "visible")
-            els.tip.textContent = `${moveLabel(m)}${m.judgment ? MARK[m.judgment] + " " + JUDGMENT_TEXT[m.judgment] : ""} · 백 승률 ${Math.round(m.winWhite)}% (${m.eval})`
+            els.tip.textContent = `${moveLabel(m)}${m.judgment ? MARK[m.judgment] + " " + JUDGMENT_TEXT[m.judgment] : m.praise ? praiseMark(m) + " 좋은 수" : ""} · 백 승률 ${Math.round(m.winWhite)}% (${m.eval})`
             els.tip.hidden = false
             const box = els.graphBox.getBoundingClientRect(), r = root.getBoundingClientRect()
             const px = r.left - box.left + x(m.ply) / G.w * r.width
@@ -498,9 +516,10 @@ export function initReview(ctx) {
             return
         }
         const who = m.color === "w" ? "백" : "흑"
-        els.moveTitle.replaceChildren(`${moveLabel(m)}${m.judgment ? MARK[m.judgment] : ""} `)
+        els.moveTitle.replaceChildren(`${moveLabel(m)}${markOf(m)} `)
         if (m.judgment) els.moveTitle.append(el("span", {className: "badge " + m.judgment.toLowerCase(), textContent: JUDGMENT_TEXT[m.judgment]}))
-        els.reasons.replaceChildren(...m.reasons.map(r => el("li", {textContent: r.text})))
+        else if (m.praise) els.moveTitle.append(el("span", {className: "badge good", textContent: "좋은 수"}))
+        els.reasons.replaceChildren(...(m.praise ? [el("li", {textContent: m.praise.text})] : m.reasons.map(r => el("li", {textContent: r.text}))))
         const rows = [["둔 뒤 평가", `${m.eval} (백 기준) · 백 승률 ${Math.round(m.winWhite)}%`]]
         if (m.judgment) {
             rows.push(["잃은 승률", `${m.loss}%p (${who} 기준, 최선수로 두면 ${m.bestEval})`])
@@ -508,8 +527,9 @@ export function initReview(ctx) {
             if (m.refutation.length) rows.push(["상대의 응수", m.refutation.join(" ")])
         }
         els.lines.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {className: k.endsWith("수순") || k.endsWith("응수") ? "san-line" : "", textContent: v})]))
-        ctx.setStatus(m.judgment ? `${who}의 ${JUDGMENT_TEXT[m.judgment]}: ${moveLabel(m)}${MARK[m.judgment]}` : `${who}: ${moveLabel(m)}`,
-            m.judgment === "BLUNDER" ? "wrong" : m.judgment ? "accepted" : "")
+        ctx.setStatus(m.judgment ? `${who}의 ${JUDGMENT_TEXT[m.judgment]}: ${moveLabel(m)}${MARK[m.judgment]}`
+                : m.praise ? `${who}의 좋은 수: ${moveLabel(m)}${praiseMark(m)}` : `${who}: ${moveLabel(m)}`,
+            m.judgment === "BLUNDER" ? "wrong" : m.judgment ? "accepted" : m.praise ? "correct" : "")
     }
 
     // 실수한 수 직전 포지션을 직접 풀어 보기: 분석 화면은 접어 두고(paused) 풀이 모드로, 끝나면 그 수로 돌아옴
