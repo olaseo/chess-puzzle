@@ -32,6 +32,22 @@ class ReviewControllerTest {
     static final String SCHOLARS_MATE = """
             {"moves": ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"]}""";
 
+    /** 저장 폴더는 테스트마다 새 임시 폴더 (개발 PC의 저장분이 테스트 결과에 섞이지 않게). */
+    static final Path CACHE = tempDir();
+
+    private static Path tempDir() {
+        try {
+            return Files.createTempDirectory("review-cache-test");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void cacheDir(org.springframework.test.context.DynamicPropertyRegistry r) {
+        r.add("review.cache-dir", CACHE::toString);
+    }
+
     @Autowired
     MockMvc mvc;
     @Autowired
@@ -81,6 +97,18 @@ class ReviewControllerTest {
     }
 
     @Test
+    void summaryNeedsFinishedReviews() throws Exception {
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON).content("{\"items\": []}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\": [{\"id\": \"x\", \"color\": \"white\"}]}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\": [{\"id\": \"nope\", \"color\": \"w\"}]}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("REVIEW_NOT_FOUND"));
+    }
+
+    @Test
     void illegalMoveIs400AndSaysWhichMove() throws Exception {
         assumeTrue(Files.isExecutable(Path.of(PATH)), "Stockfish 없음: " + PATH);
         start("{\"moves\": [\"e2e4\", \"e7e5\", \"e1e3\"]}").andExpect(status().isBadRequest())
@@ -95,8 +123,16 @@ class ReviewControllerTest {
         // 포지션 8개 중 마지막(메이트)은 분석하지 않음
         assertThat(started.path("total").asInt()).isEqualTo(7);
         String id = started.path("id").asText();
+        assertThat(started.path("quick").asBoolean()).isFalse();
         // 같은 대국을 다시 요청하면 같은 작업
         assertThat(body(start(SCHOLARS_MATE).andExpect(status().isAccepted())).path("id").asText()).isEqualTo(id);
+        // 빠른 분석은 다른 작업 (노드 한도가 다름)
+        JsonNode quick = body(start(SCHOLARS_MATE.replace("]}", "], \"quick\": true}")).andExpect(status().isAccepted()));
+        assertThat(quick.path("id").asText()).isNotEqualTo(id);
+        assertThat(quick.path("quick").asBoolean()).isTrue();
+        JsonNode quickDone = waitUntilDone(quick.path("id").asText());
+        assertThat(quickDone.path("status").asText()).isEqualTo("DONE");
+        assertThat(quickDone.path("result").path("moves").get(5).path("judgment").asText()).isEqualTo("BLUNDER");
 
         JsonNode st = waitUntilDone(id);
         assertThat(st.path("status").asText()).as(st.toString()).isEqualTo("DONE");
@@ -122,6 +158,28 @@ class ReviewControllerTest {
         assertThat(mate.path("san").asText()).isEqualTo("Qxf7#");
         assertThat(mate.path("judgment").isNull()).isTrue();
         assertThat(mate.path("loss").asDouble()).isZero();
+        // 좋은 수: 메이트를 찾음 / 실수에는 praise 없음
+        assertThat(mate.path("praise").path("code").asText()).isEqualTo("FOUND_MATE");
+        assertThat(mate.path("praise").path("text").asText()).isEqualTo("메이트를 찾았습니다.");
+        assertThat(nf6.path("praise").isNull()).isTrue();
+        // 판 전체 총평
+        JsonNode white = st.path("result").path("white").path("overview");
+        assertThat(white.findValuesAsText("key")).contains("FLOW_DOMINATED", "GOOD_MOVES", "BEST_RATE");
+        assertThat(st.path("result").path("black").path("overview").findValuesAsText("key")).contains("FLOW_OUTPLAYED");
+
+        // 여러 대국 요약: 같은 분석을 흑·백으로 두 번 묶음
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\": [{\"id\": \"" + id + "\", \"color\": \"b\"}, {\"id\": \"" + id + "\", \"color\": \"w\"}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.games").value(2))
+                .andExpect(jsonPath("$.moves").value(7))
+                .andExpect(jsonPath("$.blunders").value(1))
+                .andExpect(jsonPath("$.advice[0].key").value("ALLOWED_MATE"))
+                .andExpect(jsonPath("$.advice[0].examples[0].game").value(0))
+                .andExpect(jsonPath("$.advice[0].examples[0].ply").value(6))
+                .andExpect(jsonPath("$.advice[0].examples[0].label").value("3… Nf6"))
+                .andExpect(jsonPath("$.perGame[1].color").value("w"))
+                .andExpect(jsonPath("$.perGame[1].blunders").value(0));
 
         JsonNode black = st.path("result").path("black");
         assertThat(black.path("moves").asInt()).isEqualTo(3);

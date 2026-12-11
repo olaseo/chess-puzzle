@@ -254,3 +254,29 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .badge.blunder { background: var(--wrong); }
 .cm-chessboard .markers .marker.marker-review-bad { fill: #b23b3b; opacity: .45; }
 .cm-chessboard .markers .marker.marker-review-best { fill: #2e7d4f; opacity: .5; }
+
+/* 대국 분석: 실수 포지션 풀기 (review-solve) — 편집 폼·테마 연습은 숨기고 채점 결과만 */
+body.review-solve #setup, body.review-solve #practice { display: none; }
+.review-solve p { margin: 0; }
+label.inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; color: var(--muted); }
+label.inline select { width: auto; padding: 3px 6px; }
+label.inline input[type=checkbox] { margin: 0; }
+.review-stats { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.review-table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.review-table th { text-align: right; font-weight: 600; color: var(--muted); padding: 2px 6px; border-bottom: 1px solid var(--line); }
+.review-table td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.review-table th:first-child, .review-table td:first-child { text-align: left; }
+.review-table button.link { font-family: inherit; text-align: left; }
+
+/* 대국 분석: 판 전체 총평 · 좋은 수 */
+.review-overview { list-style: none; margin: 0; padding: 0; font-size: .92rem; }
+.review-overview li { margin-bottom: 8px; padding-left: 10px; border-left: 3px solid var(--line); }
+.review-overview li.good { border-left-color: var(--correct); }
+.review-overview li.bad { border-left-color: var(--wrong); }
+.review-overview .tone { display: inline-block; font-size: .75rem; font-weight: 700; margin-right: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.review-overview li.good .tone { color: var(--correct); border-color: var(--correct); }
+.review-overview li.bad .tone { color: var(--wrong); border-color: var(--wrong); }
+.review-overview .examples { display: block; color: var(--muted); font-size: .85rem; margin-top: 2px; }
+.review-moves button.good .san { color: var(--correct); font-weight: 700; }
+.badge.good { background: var(--correct); }
+.g-mark.good { fill: var(--correct); }

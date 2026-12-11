@@ -26,6 +26,11 @@ public class ReviewController {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.start(request));
     }
 
+    @PostMapping("/summary")
+    public ReviewSummary summary(@Valid @RequestBody ReviewSummaryRequest request) {
+        return service.summarize(request);
+    }
+
     @GetMapping("/{id}")
     public ReviewStatus status(@PathVariable String id) {
         return service.status(id);

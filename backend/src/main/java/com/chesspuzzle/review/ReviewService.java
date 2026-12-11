@@ -14,6 +14,7 @@ import com.chesspuzzle.grading.TacticDetector;
 import com.chesspuzzle.review.ReviewJudge.Assessment;
 import com.chesspuzzle.review.ReviewResult.MoveReview;
 import com.chesspuzzle.review.ReviewResult.Reason;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,7 +34,8 @@ import java.util.function.Function;
 /**
  * 대국 전체 분석. 수가 많아 수십 초 걸리므로 작업으로 돌리고 진행률을 조회하게 한다 (POST → id, GET으로 상태).
  * - 시작할 때: 모든 수가 합법인지 Stockfish(go perft 1)로 확인 → 불법 수면 바로 400
- * - 작업: 포지션마다 채점과 같은 한도(시간 상한·노드 한도)로 분석. 포지션마다 엔진 상태를 지우므로 같은 대국은 같은 결과
+ * - 작업: 포지션마다 채점과 같은 노드 한도로 분석 (빠른 분석은 review.quick-nodes). 포지션마다 엔진 상태를 지우므로 같은 대국은 같은 결과
+ * - 엔진 분석 결과는 파일로 저장(ReviewCache) → 같은 대국을 다시 요청하면 엔진을 돌리지 않는다
  * - 한 번에 한 대국만 분석하고(나머지는 대기), 같은 대국을 다시 요청하면 같은 작업을 돌려준다
  * 근거: docs/DECISIONS.md "대국 분석"
  */
@@ -49,18 +51,31 @@ public class ReviewService {
     private final EnginePool pool;
     private final ReviewProperties props;
     private final ReviewJudge judge;
+    private final ReviewCache cache;
+    private final long nodes;
+    private final int hashMb;
     private final ExecutorService jobRunner = Executors.newSingleThreadExecutor(r -> daemon(r, "review-job"));
     private final ExecutorService workers;
     private final Map<String, Job> jobs = new ConcurrentHashMap<>();
     private final Map<String, String> idByGame = new ConcurrentHashMap<>();
     private final AtomicInteger waiting = new AtomicInteger();
 
-    public ReviewService(EnginePool pool, ReviewProperties props, TacticDetector tactics) {
-        this.pool = pool;
+    /**
+     * 분석 전용 엔진 풀을 따로 만든다 (채점용 풀과 섞지 않음 — 여러 판을 분석하는 동안에도 채점이 기다리지 않게).
+     * 엔진 수는 CPU 코어 수(review.engines 0) — 포지션마다 엔진 상태를 지우고 노드 한도로 멈추므로 엔진 수와 결과는 무관.
+     */
+    public ReviewService(EngineProperties engine, ReviewProperties props, TacticDetector tactics, ObjectMapper json) {
+        int n = props.engineCount();
+        this.pool = new EnginePool(new EngineProperties(engine.path(), n, 60_000, props.timeMs(), 1, engine.hashMb(),
+                engine.analysisNodes()));
         this.props = props;
         this.judge = new ReviewJudge(tactics);
-        int n = Math.max(1, Math.min(props.workers(), pool.properties().poolSize()));
+        this.cache = ReviewCache.of(props.cacheDir(), json, props.cacheMaxFiles());
+        this.nodes = engine.analysisNodes();
+        this.hashMb = engine.hashMb();
         this.workers = Executors.newFixedThreadPool(n, r -> daemon(r, "review-worker"));
+        log.info("대국 분석: 엔진 {}개, 노드 한도 {} (빠른 분석 {}), 저장 폴더 {}", n, nodes, props.quickNodes(),
+                props.cacheDir() == null || props.cacheDir().isBlank() ? "(없음)" : props.cacheDir());
     }
 
     private static Thread daemon(Runnable r, String name) {
@@ -77,6 +92,9 @@ public class ReviewService {
         final List<String> moves;
         final List<Board> boards;
         final List<List<String>> legal;
+        final long nodes;
+        final boolean quick;
+        volatile boolean cached;
         final int total;
         final AtomicInteger done = new AtomicInteger();
         volatile String status = "QUEUED";
@@ -86,7 +104,10 @@ public class ReviewService {
         volatile boolean cancelled;
         volatile long finishedAt;
 
-        Job(String gameKey, String fen, List<String> moves, List<Board> boards, List<List<String>> legal) {
+        Job(String gameKey, String fen, List<String> moves, List<Board> boards, List<List<String>> legal,
+            long nodes, boolean quick) {
+            this.nodes = nodes;
+            this.quick = quick;
             this.gameKey = gameKey;
             this.fen = fen;
             this.moves = moves;
@@ -97,7 +118,7 @@ public class ReviewService {
         }
 
         ReviewStatus view() {
-            return new ReviewStatus(id, status, done.get(), total, result, error, message);
+            return new ReviewStatus(id, status, done.get(), total, quick, cached, result, error, message);
         }
     }
 
@@ -111,7 +132,9 @@ public class ReviewService {
                 throw new InvalidMoveException((i + 1) + "번째 수는 UCI 표기여야 합니다 (예: e2e4, e7e8q): " + req.moves().get(i));
             }
         }
-        String gameKey = fen + " " + String.join(" ", moves);
+        boolean quick = Boolean.TRUE.equals(req.quick());
+        long jobNodes = quick ? props.quickNodes() : nodes;
+        String gameKey = jobNodes + " " + fen + " " + String.join(" ", moves);
         String existing = idByGame.get(gameKey);
         Job known = existing == null ? null : jobs.get(existing);
         if (known != null && !known.status.equals("FAILED") && !known.status.equals("CANCELLED")) return known.view();
@@ -136,7 +159,7 @@ public class ReviewService {
             }
             return out;
         });
-        Job job = new Job(gameKey, fen, moves, boards, legal);
+        Job job = new Job(gameKey, fen, moves, boards, legal, jobNodes, quick);
         jobs.put(job.id, job);
         idByGame.put(gameKey, job.id);
         waiting.incrementAndGet();
@@ -148,6 +171,19 @@ public class ReviewService {
         Job job = jobs.get(id);
         if (job == null) throw new ReviewNotFoundException(id);
         return job.view();
+    }
+
+    /** 끝난 분석 여러 개를 한 사람 기준으로 묶는다 (엔진 호출 없음). */
+    public ReviewSummary summarize(ReviewSummaryRequest req) {
+        List<ReviewSummary.Side> sides = new ArrayList<>();
+        for (ReviewSummaryRequest.Item item : req.items()) {
+            Job job = jobs.get(item.id());
+            if (job == null) throw new ReviewNotFoundException(item.id());
+            ReviewResult result = job.result;
+            if (result == null) throw new ReviewNotReadyException(item.id(), job.status);
+            sides.add(new ReviewSummary.Side(item.id(), item.color(), result));
+        }
+        return ReviewAdvisor.combine(sides);
     }
 
     /** 진행 중이거나 기다리는 작업을 멈춘다. 끝난 작업에는 아무 일도 하지 않는다. */
@@ -166,10 +202,18 @@ public class ReviewService {
                 return;
             }
             job.status = "RUNNING";
-            Analysis[] analyses = analyseAll(job);
-            if (job.cancelled) {
-                finish(job, "CANCELLED");
-                return;
+            // 저장해 둔 엔진 분석이 있으면 그대로 쓴다 (판정·충고는 지금 규칙으로 다시 만든다)
+            Analysis[] analyses = cache.load(job.fen, job.moves, job.nodes, hashMb);
+            if (analyses != null) {
+                job.cached = true;
+                job.done.set(job.total);
+            } else {
+                analyses = analyseAll(job);
+                if (job.cancelled) {
+                    finish(job, "CANCELLED");
+                    return;
+                }
+                cache.save(job.fen, job.moves, job.nodes, hashMb, analyses);
             }
             job.result = assemble(job, analyses);
             finish(job, "DONE");
@@ -201,7 +245,7 @@ public class ReviewService {
             futures.add(workers.submit(() -> {
                 if (job.cancelled) return;
                 Analysis a = withEngineRetry(e ->
-                        e.analyse(job.fen, job.moves.subList(0, idx), 1, ep.analysisTimeMs(), ep.analysisNodes()));
+                        e.analyse(job.fen, job.moves.subList(0, idx), 1, ep.analysisTimeMs(), job.nodes));
                 if (a.best() == null) throw new EngineUnavailableException("엔진 분석 결과가 없습니다");
                 out[idx] = a;
                 job.done.incrementAndGet();
@@ -251,6 +295,11 @@ public class ReviewService {
         for (int i = 0; i < n; i++) {
             assessments.add(judge.assess(job.boards.get(i), job.moves.get(i), analyses[i], analyses[i + 1]));
         }
+        List<ReviewJudge.Praise> praises = ReviewJudge.praises(assessments);
+        String[] sans = new String[n];
+        for (int i = 0; i < n; i++) {
+            sans[i] = San.of(job.boards.get(i), job.moves.get(i), job.legal.get(i), !job.legal.get(i + 1).isEmpty());
+        }
         // 실수로 판정된 수만 최선 수순·반박 수순을 SAN으로 바꾼다 (합법수 조회가 필요해 엔진을 한 번 빌림)
         List<List<String>> bestLines = new ArrayList<>(), refutations = new ArrayList<>();
         withEngineRetry(engine -> {
@@ -270,7 +319,10 @@ public class ReviewService {
             Color mover = a.mover();
             int halfIndex = i + (whiteStarts ? 0 : 1);
             int moveNumber = startMove + halfIndex / 2;
-            String san = San.of(before, job.moves.get(i), job.legal.get(i), !job.legal.get(i + 1).isEmpty());
+            String san = sans[i];
+            ReviewJudge.Praise p = praises.get(i);
+            ReviewResult.Praise praise = p == null ? null
+                    : new ReviewResult.Praise(p.code(), p.theme(), ReviewJudge.describe(p, i > 0 ? sans[i - 1] : ""));
             double winMover = ReviewJudge.winPercent(a.played());
             double winWhite = mover == Color.WHITE ? winMover : 100.0 - winMover;
             List<String> bestLine = bestLines.get(i), refutation = refutations.get(i);
@@ -283,9 +335,11 @@ public class ReviewService {
             moves.add(new MoveReview(i + 1, moveNumber, mover == Color.WHITE ? "w" : "b", job.moves.get(i), san,
                     a.played().format(mover), ReviewAdvisor.round1(winWhite), ReviewAdvisor.round1(a.loss()),
                     a.judgment(), ReviewJudge.phase(before, moveNumber), a.bestMove(), bestSan,
-                    a.best().format(mover), bestLine, refutation, reasons));
+                    a.best().format(mover), bestLine, refutation, reasons, praise));
         }
-        return new ReviewResult(List.copyOf(moves), ReviewAdvisor.summarize(moves, "w"), ReviewAdvisor.summarize(moves, "b"));
+        boolean standard = job.fen.equals(START_FEN);
+        return new ReviewResult(List.copyOf(moves), ReviewAdvisor.summarize(moves, "w", standard),
+                ReviewAdvisor.summarize(moves, "b", standard));
     }
 
     /** from번째 포지션에서 시작하는 엔진 수순(UCI)을 SAN으로 (최대 LINE_PLIES 반수, 합법수가 아니면 거기서 끊음). */
@@ -320,5 +374,6 @@ public class ReviewService {
         jobs.values().forEach(j -> j.cancelled = true);
         jobRunner.shutdownNow();
         workers.shutdownNow();
+        pool.shutdown();
     }
 }

@@ -186,7 +186,7 @@ class GamesControllerTest {
                 .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
         games("LICHESS", "x", "").andExpect(status().isBadRequest());
         games("LICHESS", "tester", "&max=0").andExpect(status().isBadRequest());
-        games("LICHESS", "tester", "&max=21").andExpect(status().isBadRequest());
+        games("LICHESS", "tester", "&max=51").andExpect(status().isBadRequest());
         games("OTHER", "tester", "").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("platform은 [LICHESS, CHESSCOM] 중 하나여야 합니다"));
         mvc.perform(get("/api/games?platform=LICHESS")).andExpect(status().isBadRequest())

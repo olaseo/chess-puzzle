@@ -39,6 +39,10 @@ public final class ReviewJudge {
     /** 형세 표현 경계 (센티폰, 둔 쪽 기준): 이 이상 이기는 형세 / 유리한 형세. 음수 쪽은 대칭. */
     static final int WINNING_CP = 300;
     static final int BETTER_CP = 100;
+    /** 좋은 수로 꼽으려면 기대 승률 손실이 이 이하여야 한다 (%p). */
+    static final double GOOD_LOSS = 2.0;
+    /** 희생으로 보는 구간(반수): 내 수 → 상대가 잡음 → 내 수 → 상대 수. 여기와 6반수 모두에서 기물이 줄어 있어야 한다. */
+    static final int SACRIFICE_PLIES = 4;
     /** 이 수(풀무브)까지는 오프닝. */
     static final int OPENING_MOVES = 10;
     /** 양쪽 모두 폰·킹을 뺀 기물 점수가 이 이하면 엔드게임 (룩 2 + 마이너 1). */
@@ -59,12 +63,30 @@ public final class ReviewJudge {
     public record Finding(ReasonCode code, Theme theme, Integer mateIn, String square, PieceType piece, Integer amount) {
     }
 
+    /** 좋은 수 종류. */
+    public enum PraiseCode {
+        /** 강제 메이트 수순을 찾아 들어감 (수순의 첫 수만) */
+        FOUND_MATE,
+        /** 기물을 내주고도 형세를 지키는 희생 */
+        SACRIFICE,
+        /** 전술(포크·핀·스큐어·디스커버드 어택·공짜 기물)로 기물을 얻음 */
+        FOUND_TACTIC,
+        /** 상대의 실수(기물·메이트를 내준 수)를 놓치지 않음 */
+        PUNISHED
+    }
+
+    /** 좋은 수 하나 (문장 만들기 전). */
+    public record Praise(PraiseCode code, Theme theme, Integer mateIn, PieceType piece, Integer amount) {
+    }
+
     /**
-     * 한 수의 평가. best·played: 둔 쪽 기준 평가 (최선수 / 둔 수). loss: 기대 승률 손실(%p).
+     * 한 수의 평가. praise: 좋은 수 후보(이웃 수를 봐야 하는 판단은 praises()에서 마무리).
+     * captured: 이 수가 잡은 기물 값(안 잡았으면 0). best·played: 둔 쪽 기준 평가 (최선수 / 둔 수). loss: 기대 승률 손실(%p).
      * reply: 둔 뒤 상대의 최선 응수 (없으면 null). findings는 judgment가 있을 때만 채운다.
      */
     public record Assessment(Color mover, Score best, Score played, double loss, Judgment judgment, boolean playedIsBest,
-                             String bestMove, String reply, int bestGain, int playedGain, List<Finding> findings) {
+                             String bestMove, String reply, int bestGain, int playedGain, List<Finding> findings,
+                             Praise praise, int captured) {
     }
 
     /** 둔 쪽 기준 평가 → 기대 승률(%). 메이트는 100 / 0. */
@@ -163,8 +185,88 @@ public final class ReviewJudge {
                         capture ? target.type() : null, trade ? Integer.valueOf(0) : null));
             }
         }
+        Praise praise = judgment == null && loss <= GOOD_LOSS
+                ? praise(before, afterBoard, played, reply, best, playedScore, playedLine, playedGain, playedShort) : null;
+        Piece taken = before.pieceAt(played.to());
         return new Assessment(mover, best, playedScore, loss, judgment, playedIsBest, bestMove, reply,
-                bestGain, playedGain, List.copyOf(findings));
+                bestGain, playedGain, List.copyOf(findings), praise, taken == null ? 0 : taken.type().value());
+    }
+
+    /** 좋은 수 후보: 메이트 발견 → 희생 → 전술 순으로 하나만. */
+    private Praise praise(Board before, Board afterBoard, Move played, String reply, Score best, Score playedScore,
+                          List<String> playedLine, int playedGain, int playedShort) {
+        if (best.isWinningMate() && playedScore.isWinningMate()) {
+            return new Praise(PraiseCode.FOUND_MATE, null, playedScore.mate(), null, null);
+        }
+        if (reply != null && playedLine.size() >= SACRIFICE_PLIES) {
+            Move r = Move.fromUci(reply);
+            Piece offered = afterBoard.pieceAt(played.to());
+            int sacGain = GradingService.materialGain(before, playedLine.subList(0, SACRIFICE_PLIES));
+            if (r.to() == played.to() && offered != null && offered.type().value() >= MIN_CAPTURED_VALUE
+                    && sacGain <= -MATERIAL_SWING && playedShort <= -MATERIAL_SWING
+                    && winPercent(playedScore) >= 50.0) {
+                return new Praise(PraiseCode.SACRIFICE, null, null, offered.type(), -sacGain);
+            }
+        }
+        // 프로모션은 제외: 득실이 승격에서 나온 것이라 전술로 얻은 기물이 아님
+        int gain = playedShort >= MATERIAL_SWING ? playedShort : playedGain;
+        if (gain >= MATERIAL_SWING && played.promotion() == null) {
+            Theme theme = firstOf(tactics.detect(before, played), MISSED_TACTICS);
+            if (theme != null) {
+                Piece captured = before.pieceAt(played.to());
+                return new Praise(PraiseCode.FOUND_TACTIC, theme, null, captured == null ? null : captured.type(), gain);
+            }
+        }
+        return null;
+    }
+
+    private static final List<ReasonCode> GIFTS = List.of(ReasonCode.ALLOWED_MATE, ReasonCode.MOVED_INTO_CAPTURE,
+            ReasonCode.LEFT_HANGING, ReasonCode.ALLOWED_TACTIC, ReasonCode.LOST_MATERIAL);
+
+    /**
+     * 대국 전체를 보고 좋은 수를 확정한다 (수마다 하나, 없으면 null).
+     * - 전술로 기물 이득: 바로 앞 상대 수가 잡아 간 기물 값을 빼고도 기준(2점) 이상일 때만 (되잡기 제외)
+     * - 메이트 발견은 수순의 첫 수만: 바로 앞 내 수에서 이미 메이트 수순에 들어가 있었으면 뺀다
+     * - 후보가 없는 수라도, 바로 앞 상대 수가 기물·메이트를 내준 실수·블런더였고 내 수의 손실이 작으면 "응징"
+     */
+    public static List<Praise> praises(List<Assessment> all) {
+        List<Praise> out = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            Assessment a = all.get(i);
+            Praise p = a.praise();
+            if (p != null && p.code() == PraiseCode.FOUND_MATE && i >= 2 && all.get(i - 2).played().isWinningMate()) {
+                out.add(null);
+                continue;
+            }
+            // 되잡기: 바로 앞에서 상대가 잡아 간 기물을 빼면 얻은 것이 기준에 못 미침 → 교환의 일부일 뿐
+            if (p != null && p.code() == PraiseCode.FOUND_TACTIC && i >= 1
+                    && p.amount() - all.get(i - 1).captured() < MATERIAL_SWING) {
+                p = null;
+            }
+            if (p == null && i >= 1 && a.judgment() == null && a.loss() <= GOOD_LOSS) {
+                Assessment prev = all.get(i - 1);
+                boolean gift = (prev.judgment() == Judgment.MISTAKE || prev.judgment() == Judgment.BLUNDER)
+                        && prev.findings().stream().anyMatch(f -> GIFTS.contains(f.code()));
+                boolean continuingMate = i >= 2 && all.get(i - 2).played().isWinningMate();
+                if (gift && !continuingMate) p = new Praise(PraiseCode.PUNISHED, null, null, null, null);
+            }
+            out.add(p);
+        }
+        return out;
+    }
+
+    /** 좋은 수 문장. previous: 바로 앞 상대 수 표기 (PUNISHED에서 씀). */
+    public static String describe(Praise p, String previous) {
+        return switch (p.code()) {
+            case FOUND_MATE -> p.mateIn() <= 1 ? "메이트를 찾았습니다." : p.mateIn() + "수 메이트 수순을 찾았습니다.";
+            case SACRIFICE -> pieceObject(p.piece()) + " 내주는 희생입니다. 기물은 " + p.amount()
+                    + "점 줄지만 엔진 평가는 여전히 좋습니다.";
+            case FOUND_TACTIC -> p.theme() == Theme.HANGING_PIECE
+                    ? "보호 없는 " + (p.piece() == null ? "기물을" : pieceObject(p.piece())) + " 잡았습니다 (기물 +" + p.amount() + ")."
+                    : themeName(p.theme()) + (p.theme() == Theme.PIN || p.theme() == Theme.DISCOVERED_ATTACK ? "으로" : "로")
+                    + " 기물 " + p.amount() + "점을 얻습니다.";
+            case PUNISHED -> "상대의 실수(" + previous + ")를 놓치지 않고 정확히 응수했습니다.";
+        };
     }
 
     private static List<String> head(List<String> line) {
@@ -224,6 +326,11 @@ public final class ReviewJudge {
         };
     }
 
+    /** 목적격 조사를 붙인 전술 이름: 포크를, 핀을. */
+    public static String themeObject(Theme t) {
+        return themeName(t) + (t == Theme.PIN || t == Theme.DISCOVERED_ATTACK ? "을" : "를");
+    }
+
     /** 이유 문장. best·reply: 최선수·상대 최선 응수 표기 (SAN, 없으면 UCI). */
     public static String describe(Finding f, Assessment a, String best, String reply) {
         return switch (f.code()) {
@@ -234,12 +341,12 @@ public final class ReviewJudge {
                     + "로 잡힙니다. 수순 끝에 기물 " + f.amount() + "점 손해입니다.";
             case LEFT_HANGING -> f.square() + "의 " + pieceObject(f.piece()) + " 보호 없이 두었습니다. 상대가 " + reply
                     + "로 공짜로 잡습니다 (기물 " + f.amount() + "점 손해).";
-            case ALLOWED_TACTIC -> "상대에게 " + themeName(f.theme()) + "(" + reply + ")를 허용했습니다. 수순 끝에 기물 "
+            case ALLOWED_TACTIC -> "상대에게 " + themeObject(f.theme()) + " 허용했습니다 (" + reply + "). 수순 끝에 기물 "
                     + f.amount() + "점 손해입니다.";
             case LOST_MATERIAL -> "상대의 " + reply + " 뒤 수순에서 기물 " + f.amount() + "점을 잃습니다. 잡고 잡히는 순서를 끝까지 세어 보세요.";
             case MISSED_TACTIC -> f.theme() == Theme.HANGING_PIECE
                     ? best + "로 보호 없는 기물을 공짜로 잡을 수 있었습니다 (기물 +" + f.amount() + ")."
-                    : best + "로 " + themeName(f.theme()) + "를 걸어 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
+                    : best + "로 " + themeObject(f.theme()) + " 걸어 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
             case MISSED_MATERIAL -> best + "부터 시작하는 수순으로 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
             case POSITION -> {
                 String from = band(a.best()), to = band(a.played());

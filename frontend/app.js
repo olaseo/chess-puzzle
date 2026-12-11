@@ -50,6 +50,15 @@ const board = new Chessboard($("board"), {
     extensions: [{class: Markers, props: {autoMarkers: MARKER_TYPE.square}}, {class: PromotionDialog}],
 })
 
+// 판 돌리기는 한 번에 하나씩. cm-chessboard는 도는 중에 온 다음 요청을 경고만 남기고 버려서,
+// 모드를 빠르게 바꾸면(분석 → 판 수정, 연습 시작 직후 나가기) 판이 엉뚱한 방향으로 남을 수 있다 → 줄을 세워 차례로 돌린다
+let turning = Promise.resolve()
+function turnBoard(color) {
+    const turn = turning.then(() => board.getOrientation() !== color ? board.setOrientation(color) : undefined)
+    turning = turn.catch(() => {})
+    return turn
+}
+
 // 퍼즐 상태: 적용된 시작 포지션과 그 위의 chess.js 인스턴스
 let puzzle = null        // {fen, goal, mateIn, theme, lichess} — 시작 조건 ("다시 풀기"는 여기로). lichess: 연습 퍼즐 API 응답(아니면 없음)
 let game = null          // Chess — 현재 판 (내 수 + 상대 응수까지 반영)
@@ -181,7 +190,7 @@ async function startPuzzle() {
     els.practiceSolution.hidden = true
     els.practiceReveal.disabled = false
     const color = game.turn() === "w" ? COLOR.white : COLOR.black
-    await board.setOrientation(color)
+    await turnBoard(color)
     if (seq !== requestSeq) return   // 판을 돌리는 사이 "판 수정으로"·다른 퍼즐로 넘어감
     const side = color === COLOR.white ? "백" : "흑"
     if (puzzle.lichess) {
@@ -372,6 +381,10 @@ function finishPuzzle(r, problem = null) {
     } else {
         text = `퍼즐 완료: ${VERDICT_TEXT[overall]}.`
     }
+    if (puzzle.fromReview) {
+        setStatus(text + ` "분석으로 돌아가기"로 대국으로 돌아가거나 "다시 풀기"로 다시 풀 수 있습니다.`, overall.toLowerCase())
+        return
+    }
     if (puzzle.lichess) {
         showPracticeSolution()
         setStatus(text + ` 아래에 Lichess 정답 수순이 있습니다. "새 퍼즐"로 다음 퍼즐, "다시 풀기"로 처음부터.`, overall.toLowerCase())
@@ -507,6 +520,7 @@ function setMode(m) {
     document.body.classList.toggle("solving", solving)
     document.body.classList.toggle("reviewing", m === "review")
     document.body.classList.toggle("practice", solving && !!puzzle?.lichess)
+    document.body.classList.toggle("review-solve", solving && !!puzzle?.fromReview)   // 대국 분석의 실수 포지션 풀기
     els.board.classList.toggle("editing", editing)
     // 풀이 중에는 포지션·목표 입력을 잠근다 ("판 수정으로"를 눌러 돌아가서 바꿈)
     els.form.querySelectorAll("input, textarea, select").forEach(i => i.disabled = solving)
@@ -531,8 +545,8 @@ async function backToEdit() {
     els.result.hidden = true
     showSetupError(null)
     els.practiceSolution.hidden = true
-    if (puzzle?.lichess) {
-        // 연습 퍼즐은 편집기로 가져오지 않음: 편집 중이던 FEN·인식 결과가 그대로 남아 있음
+    if (puzzle?.lichess || puzzle?.fromReview) {
+        // 연습 퍼즐·대국 분석의 포지션은 편집기로 가져오지 않음: 편집 중이던 FEN·인식 결과가 그대로 남아 있음
         puzzle = null
     } else if (puzzle) {
         els.fen.value = puzzle.fen
@@ -547,7 +561,7 @@ async function backToEdit() {
 // 편집 판에 배치를 그린다: 아래쪽 색(editor.bottom) 방향 + 애매한 칸 표시
 async function showOnBoard(placement) {
     const color = editor.bottom === "w" ? COLOR.white : COLOR.black
-    if (board.getOrientation() !== color) await board.setOrientation(color)
+    await turnBoard(color)
     await board.setPosition(placement, false)
     drawUncertain()
     els.orientationLabel.textContent = `아래쪽: ${editor.bottom === "w" ? "백" : "흑"} — 이미지와 방향이 다르면 "판 뒤집기"`
@@ -1064,7 +1078,7 @@ function revealSolution() {
 
 // ---------- 대국 분석 (review.js) ----------
 const review = initReview({
-    board, Chess, COLOR, MARKER_TYPE, setStatus,
+    board, Chess, COLOR, MARKER_TYPE, setStatus, turnBoard,
     // 분석 화면으로: 풀이·연습 중이었으면 먼저 정리(편집 상태로)한 뒤 판을 보기 전용으로 넘긴다
     async enter() {
         if (mode !== "review") {
@@ -1074,6 +1088,15 @@ const review = initReview({
         }
     },
     exit: () => backToEdit(),
+    // 실수한 수 직전 포지션을 풀이 모드로 (목표는 엔진 추정). 돌아올 때는 review.resume()
+    solve(fen) {
+        puzzle = {fen, goal: null, mateIn: null, theme: null, fromReview: true}
+        showSetupError(null)
+        return startPuzzle()
+    },
+    retrySolve() {
+        if (puzzle?.fromReview) return startPuzzle()
+    },
     // 충고의 "연습하기": 테마 연습으로 넘어감
     practice(kind) {
         els.practiceTheme.value = kind

@@ -27,7 +27,7 @@ public class GameImportService {
     /** 두 사이트 아이디에 쓰이는 글자만 허용 — 주소에 그대로 넣으므로 다른 글자는 받지 않는다. */
     private static final Pattern USERNAME = Pattern.compile("[A-Za-z0-9_-]{2,30}");
     /** Chess.com: 최근 달에 대국이 모자라면 이전 달을 더 읽는다. 읽는 달 수 상한. */
-    static final int MAX_ARCHIVE_MONTHS = 3;
+    static final int MAX_ARCHIVE_MONTHS = 6;
     /** Lichess: 변형 대국을 걸러 내고도 N개가 남도록 넉넉히 요청한다. */
     static final int LICHESS_EXTRA = 10;
 

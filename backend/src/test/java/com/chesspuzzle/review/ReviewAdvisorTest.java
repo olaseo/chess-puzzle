@@ -16,7 +16,7 @@ class ReviewAdvisorTest {
     private static MoveReview move(int ply, Judgment j, Phase phase, double loss, Reason... reasons) {
         boolean white = ply % 2 == 1;
         return new MoveReview(ply, (ply + 1) / 2, white ? "w" : "b", "a1a2", "M" + ply, "+0.00", 50.0, loss, j, phase,
-                "a1a3", "Best", "+0.00", List.of(), List.of(), List.of(reasons));
+                "a1a3", "Best", "+0.00", List.of(), List.of(), List.of(reasons), null);
     }
 
     private static Reason reason(ReasonCode code, Theme theme) {
@@ -72,5 +72,39 @@ class ReviewAdvisorTest {
     void cleanGame() {
         List<Advice> advice = ReviewAdvisor.summarize(List.of(move(1, null, Phase.OPENING, 0.0)), "w").advice();
         assertThat(advice).singleElement().satisfies(a -> assertThat(a.text()).contains("눈에 띄는 실수가 없습니다"));
+    }
+
+    @Test
+    void combinesOnePlayersMovesAcrossGames() {
+        // 1번째 판은 백, 2번째 판은 흑으로 둠
+        ReviewResult first = new ReviewResult(List.of(
+                move(1, Judgment.BLUNDER, Phase.OPENING, 20.0, reason(ReasonCode.LEFT_HANGING, null)),
+                move(2, Judgment.BLUNDER, Phase.OPENING, 40.0, reason(ReasonCode.ALLOWED_MATE, null)),
+                move(3, null, Phase.OPENING, 0.0)), null, null);
+        ReviewResult second = new ReviewResult(List.of(
+                move(1, Judgment.MISTAKE, Phase.OPENING, 12.0, reason(ReasonCode.POSITION, null)),
+                move(2, Judgment.MISTAKE, Phase.MIDDLEGAME, 10.0, reason(ReasonCode.MOVED_INTO_CAPTURE, null)),
+                move(4, Judgment.INACCURACY, Phase.MIDDLEGAME, 6.0, reason(ReasonCode.POSITION, null))), null, null);
+        ReviewSummary sum = ReviewAdvisor.combine(List.of(
+                new ReviewSummary.Side("a", "w", first), new ReviewSummary.Side("b", "b", second)));
+
+        assertThat(sum.games()).isEqualTo(2);
+        assertThat(sum.moves()).isEqualTo(4);          // 백 2수 + 흑 2수 (상대 수는 세지 않음)
+        assertThat(sum.blunders()).isEqualTo(1);
+        assertThat(sum.mistakes()).isEqualTo(1);
+        assertThat(sum.inaccuracies()).isEqualTo(1);
+        assertThat(sum.avgLoss()).isEqualTo(9.0);      // (20 + 0 + 10 + 6) / 4
+        // 두 판의 "기물을 그냥 내줌"이 한 유형으로 묶이고, 예시는 어느 판 몇 번째 수인지 함께
+        assertThat(sum.advice()).singleElement().satisfies(a -> {
+            assertThat(a.key()).isEqualTo("HANGING");
+            assertThat(a.count()).isEqualTo(2);
+            assertThat(a.practice()).isEqualTo("HANGING_PIECE");
+            assertThat(a.examples()).containsExactly(
+                    new ReviewSummary.Ref(0, 1, "1. M1"), new ReviewSummary.Ref(1, 2, "1… M2"));
+        });
+        assertThat(sum.perGame()).extracting(ReviewSummary.GameRow::id).containsExactly("a", "b");
+        assertThat(sum.perGame().get(0).blunders()).isEqualTo(1);
+        assertThat(sum.perGame().get(1).color()).isEqualTo("b");
+        assertThat(sum.perGame().get(1).avgLoss()).isEqualTo(8.0);
     }
 }

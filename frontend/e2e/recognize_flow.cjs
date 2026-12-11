@@ -17,7 +17,9 @@ const b64 = (name) => fs.readFileSync(path.join(FIX, name)).toString("base64")
 
 const results = []
 let onFail = null   // 환경 변수 E2E_FAIL_DIR가 있으면 실패한 단계의 화면을 그 폴더에 저장 (CI artifact용)
+let currentStep = ""   // 콘솔 오류·경고가 어느 단계에서 났는지 함께 남김
 async function step(name, fn) {
+    currentStep = name
     try {
         await fn()
         results.push(["PASS", name])
@@ -35,9 +37,9 @@ async function step(name, fn) {
     const consoleProblems = []
     page.on("console", m => {
         // 일부러 올린 판 없는 이미지의 422 응답은 브라우저가 콘솔에 남김 → 그것만 제외
-        if (["error", "warning"].includes(m.type()) && !/status of 422/.test(m.text())) consoleProblems.push(m.text())
+        if (["error", "warning"].includes(m.type()) && !/status of 422/.test(m.text())) consoleProblems.push(`[${currentStep}] ${m.text()}`)
     })
-    page.on("pageerror", e => consoleProblems.push(e.message))
+    page.on("pageerror", e => consoleProblems.push(`[${currentStep}] ${e.message}`))
     const FAIL_DIR = process.env.E2E_FAIL_DIR
     if (FAIL_DIR) {
         fs.mkdirSync(FAIL_DIR, {recursive: true})
@@ -627,7 +629,7 @@ async function step(name, fn) {
                 {id: "1", url: "https://www.chess.com/game/live/1", white: "Rival", black: "Tester", whiteRating: 1500,
                     blackRating: 1490, result: "1-0", speed: "blitz", playedAt: "2026-12-11T03:18:25Z", userColor: "black", pgn: REVIEW_PGN},
                 {id: "2", url: "https://www.chess.com/game/live/2", white: "Tester", black: "Other", whiteRating: 1492,
-                    blackRating: 1510, result: "1/2-1/2", speed: "rapid", playedAt: "2026-12-10T03:18:25Z", userColor: "white", pgn: "1. e4 e5 *"},
+                    blackRating: 1510, result: "0-1", speed: "rapid", playedAt: "2026-12-10T03:18:25Z", userColor: "white", pgn: "1. f3 e5 2. g4 Qh4# 0-1"},
             ]}})
         })
         await page.click("#reviewLoad")
@@ -655,6 +657,10 @@ async function step(name, fn) {
         assert.match(await page.textContent("#reviewSummary"), /블런더 1/)
         assert.match(await page.textContent("#reviewAdvice"), /메이트를 허용한 수가 1번/)
         assert.match(await page.textContent("#reviewAdvice"), /3… Nf6/)
+        // 판 전체 총평 (흑): 줄곧 밀린 판 + 최선수 일치율
+        const overview = await page.$$eval("#reviewOverview li", ls => ls.map(l => l.className + "|" + l.textContent))
+        assert.ok(overview.some(t => /^bad\|아쉬움줄곧 밀린 판입니다.*처음으로 크게 기운 수는 3… Nf6입니다/.test(t)), overview.join("\n"))
+        assert.ok(overview.some(t => /^info\|참고둔 3수 중 \d수\(\d+%\)가 엔진 최선수와 같았습니다/.test(t)), overview.join("\n"))
         assert.equal(await page.locator("#reviewMoves button").count(), 7)
         assert.equal(await page.textContent("#reviewMoves button.blunder .san"), "Nf6??")
         assert.equal(await page.locator("#reviewGraph svg .g-mark.blunder").count(), 1)
@@ -680,6 +686,13 @@ async function step(name, fn) {
         await page.keyboard.press("ArrowRight")
         await page.waitForFunction(() => /Qxf7#/.test(document.querySelector("#reviewMoveTitle").textContent))
         assert.equal(await page.isDisabled("#reviewNext"), true, "마지막 수")
+        // 좋은 수: 메이트를 찾은 4. Qxf7# — 제목·설명·수순 목록(!)·그래프(▲)
+        assert.match(await page.textContent("#reviewMoveTitle"), /4\. Qxf7#! 좋은 수/)
+        assert.equal(await page.textContent("#reviewReasons"), "메이트를 찾았습니다.")
+        assert.match(await page.textContent("#status"), /백의 좋은 수: 4\. Qxf7#!/)
+        assert.equal(await page.textContent("#reviewMoves button.good .san"), "Qxf7#!")
+        assert.equal(await page.locator("#reviewGraph svg .g-mark.good").count(), 1)
+        assert.equal(await page.isVisible("#reviewSolve"), false, "좋은 수에는 '다시 풀어 보기' 없음")
         assert.deepEqual(await marked("marker-review-bad"), [])
         await page.keyboard.press("Home")
         await page.waitForFunction(() => /시작 포지션/.test(document.querySelector("#reviewMoveTitle").textContent))
@@ -690,12 +703,19 @@ async function step(name, fn) {
         // 그래프: 올리면 그 수의 승률, 누르면 이동
         const g = await page.locator("#reviewGraph svg").boundingBox()
         await page.mouse.move(g.x + g.width - 10, g.y + g.height / 2)
-        assert.match(await page.textContent("#reviewTip"), /4\. Qxf7# · 백 승률 100% \(M1\)/)
+        assert.match(await page.textContent("#reviewTip"), /4\. Qxf7#! 좋은 수 · 백 승률 100% \(M1\)/)
         await page.mouse.click(g.x + g.width - 10, g.y + g.height / 2)
         await page.waitForFunction(() => /Qxf7#/.test(document.querySelector("#reviewMoveTitle").textContent))
         // 백 쪽: 실수 없음 → "다음 실수" 꺼짐, 판은 백 시점
         await page.click("#reviewSideWhite")
         await page.waitForFunction(() => /눈에 띄는 실수가 없습니다/.test(document.querySelector("#reviewAdvice").textContent))
+        // 백의 총평: 줄곧 주도 + 좋았던 수(메이트 발견), 예시를 누르면 그 수로
+        const whiteOverview = await page.textContent("#reviewOverview")
+        assert.match(whiteOverview, /처음부터 끝까지 주도한 판입니다/)
+        assert.match(whiteOverview, /좋았던 수 1개: 메이트 발견 1\./)
+        await page.keyboard.press("Home")
+        await page.click("#reviewOverview li.good .examples button")
+        await page.waitForFunction(() => /4\. Qxf7#!/.test(document.querySelector("#reviewMoveTitle").textContent))
         await page.waitForFunction(() => document.querySelector("#reviewNextError").disabled)
         assert.match(await page.textContent("#reviewSummary"), /4수/)
         await page.click("#reviewSideBlack")
@@ -735,7 +755,118 @@ async function step(name, fn) {
         assert.equal(await fen(), editFenBefore)
         await waitPlacement(editFenBefore.split(" ")[0], "판도 편집하던 배치로")
         assert.equal(await page.locator("#board .markers .marker-review-bad").count(), 0)
+    })
+
+    await step("대국 분석: 불러온 판 모두 분석 → 여러 판 요약(되풀이된 실수·대국별 표) → 예시 눌러 그 대국 그 수로", async () => {
+        assert.match(await page.textContent("#reviewAll"), /불러온 2판 모두 분석/)
+        // 여러 판은 기본이 빠른 분석: 요청에 quick=true (한 판을 고를 때는 보통 분석)
+        assert.equal(await page.isChecked("#reviewQuick"), true)
+        const reviewPosts = []
+        const onPost = r => { if (r.method() === "POST" && r.url().endsWith("/api/review")) reviewPosts.push(JSON.parse(r.postData())) }
+        page.on("request", onPost)
+        await page.click("#reviewAll")
+        await page.waitForSelector("#reviewStats:not([hidden])", {timeout: 60000})
+        page.off("request", onPost)
+        // 1번째 판은 앞에서 보통 분석으로 봤지만, 빠른 분석은 따로 요청한다
+        assert.deepEqual(reviewPosts.map(p => p.quick), [true, true])
+        assert.match(await page.textContent("#reviewStatsTitle"), /Tester의 최근 2판 요약 \(Chess\.com · 빠른 분석\)/)
+        const totals = await page.textContent("#reviewStatsTotals")
+        assert.match(totals, /5수 \(2판\)/)            // 흑으로 3수 + 백으로 2수 (상대 수는 세지 않음)
+        // 블런더 2개(3… Nf6, 2. g4)는 분명. 2번째 판의 1. f3는 경계선(빠른 분석: 부정확, 보통 분석: 실수)이라 기대하지 않음
+        assert.match(totals, /블런더 2/)
+        assert.match(totals, /실수·블런더 1\.[05]개/)
+        // 두 판 모두 메이트를 허용 → 한 유형으로 묶임, 예시는 어느 판인지 함께
+        const advice = await page.textContent("#reviewStatsAdvice li")
+        assert.match(advice, /메이트를 허용한 수가 2번/)
+        assert.deepEqual(await page.$$eval("#reviewStatsAdvice li:first-child .examples button", bs => bs.map(b => b.textContent)),
+            ["1번째 판 3… Nf6", "2번째 판 2. g4"])
+        const rows = await page.$$eval("#reviewStatsGames tbody tr", trs => trs.map(tr => [...tr.cells].map(c => c.textContent)))
+        assert.equal(rows.length, 2)
+        assert.deepEqual([rows[0][0], rows[0][1], rows[0][4]], ["1. 흑 vs Rival", "패", "1"])
+        assert.deepEqual([rows[1][0], rows[1][1], rows[1][4]], ["2. 백 vs Other", "패", "1"])
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "review-3-stats.png"), fullPage: true})
+
+        await page.click("#reviewStatsAdvice li:first-child .examples button:nth-of-type(2)")
+        await page.waitForFunction(() => /2\. g4\?\?/.test(document.querySelector("#reviewMoveTitle").textContent))
+        assert.match(await page.textContent("#reviewGameTitle"), /Tester \(1492\) – Other \(1510\).*빠른 분석 결과/)
+        assert.equal(await page.getAttribute("#reviewSideWhite", "aria-pressed"), "true")
+        assert.equal(await page.isVisible("#reviewStats"), false)
+        await page.click("#reviewExit")
+        await page.waitForFunction(() => !document.body.classList.contains("reviewing"))
+        assert.equal(await page.isVisible("#reviewStats"), true, "요약은 남음")
+        await page.click("#reviewStatsGames tbody tr:first-child button")
+        await page.waitForFunction(() => /시작 포지션/.test(document.querySelector("#reviewMoveTitle").textContent))
+        assert.match(await page.textContent("#reviewGameTitle"), /Rival \(1500\) – Tester \(1490\)/)
+    })
+
+    await step("대국 분석: 실수한 수 직전 포지션 다시 풀기 → 채점 → 다시 풀기 → 분석으로 돌아가면 그 수 그대로", async () => {
+        // 서버가 추천한 수(같은 대국은 같은 작업을 돌려줌)를 판에서 둔다
+        const st = await page.evaluate(async () => (await fetch("api/review", {method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", moves: ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"]})})).json())
+        assert.equal(st.status, "DONE")
+        const best = st.result.moves[5].bestUci
+        assert.equal(await page.isVisible("#reviewSolve"), false, "실수가 아닌 수에서는 숨김")
+        await page.click("#reviewNextError")
+        await page.waitForFunction(() => /Nf6/.test(document.querySelector("#reviewMoveTitle").textContent))
+        await page.click("#reviewSolve")
+        await page.waitForFunction(() => document.body.classList.contains("review-solve"))
+        assert.match(await page.textContent("#reviewSolveText"), /3… Nf6 직전 포지션 \(흑 차례\)\. 대국에서는 Nf6\?\?를 뒀습니다/)
+        assert.equal(await page.isVisible("#setup"), false)
+        assert.equal(await page.isVisible("#practice"), false)
+        assert.equal(await page.isVisible("#reviewResult"), false)
+        await waitPlacement("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR", "Nf6을 두기 전 포지션")
+        await page.waitForFunction(() => /흑 차례입니다/.test(document.querySelector("#status").textContent))
+        for (const sq of solveSquares(best)) await clickSquare(sq)
+        await waitVerdict(1)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
+        assert.match(await page.textContent("#status"), /분석으로 돌아가기/)
+        await page.click("#reviewSolveRetry")
+        await page.waitForFunction(() => document.querySelectorAll("#moveList li").length === 0)
+        await waitPlacement("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR", "다시 풀기")
+        // 대국에서 둔 수를 그대로 두면 오답
+        await page.waitForFunction(() => /흑 차례입니다/.test(document.querySelector("#status").textContent))
+        for (const sq of ["g8", "f6"]) await clickSquare(sq)
+        await waitVerdict(1)
+        assert.match(await page.textContent("#verdict"), /WRONG/)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "review-4-solve.png"), fullPage: true})
+        await page.click("#reviewSolveBack")
+        await page.waitForFunction(() => document.body.classList.contains("reviewing"))
+        await page.waitForFunction(() => /3… Nf6\?\?/.test(document.querySelector("#reviewMoveTitle").textContent))
+        await waitPlacement("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR", "돌아오면 그 수 뒤 포지션")
+        assert.equal(await page.isVisible("#reviewSolveBox"), false)
+        assert.equal(await page.isVisible("#result"), false)
+        await page.click("#reviewExit")
+        await page.waitForFunction(() => !document.body.classList.contains("reviewing"))
+        assert.equal(await fen(), editFenBefore)
         await page.unroute("**/api/games?*")
+    })
+
+    await step("대국 분석: 긴 대국에서 수를 넘겨도 페이지가 내려가지 않음 (수순 목록 안에서만 스크롤)", async () => {
+        // 수순 목록이 화면 아래로 넘어가는 낮은 창 — 예전에는 수를 넘길 때마다 페이지가 목록 쪽으로 끌려 내려갔음
+        await page.setViewportSize({width: 1200, height: 600})
+        await page.fill("#reviewPgn", "1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 "
+            + "10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#")
+        await page.click("#reviewPgnStart")
+        await page.waitForSelector("#reviewResult:not([hidden])", {timeout: 90000})
+        await page.evaluate(() => window.scrollTo(0, 0))
+        for (let i = 0; i < 33; i++) await page.keyboard.press("ArrowRight")
+        await page.waitForFunction(() => /17\. Rd8#/.test(document.querySelector("#reviewMoveTitle").textContent))
+        const pos = await page.evaluate(() => {
+            const list = document.querySelector("#reviewMoves"), cur = list.querySelector("button[aria-current=true]")
+            const l = list.getBoundingClientRect(), c = cur.getBoundingClientRect()
+            return {scrollY: window.scrollY, listScroll: list.scrollTop, inList: c.top >= l.top - 1 && c.bottom <= l.bottom + 1,
+                belowFold: c.bottom > window.innerHeight}
+        })
+        assert.equal(pos.scrollY, 0, "페이지는 그대로")
+        assert.ok(pos.listScroll > 0, "목록 안에서는 스크롤됨")
+        assert.equal(pos.inList, true, "현재 수가 목록 안에 보임")
+        assert.equal(pos.belowFold, true, "현재 수가 화면 아래에 있어도 페이지를 끌어내리지 않음")
+        for (let i = 0; i < 33; i++) await page.keyboard.press("ArrowLeft")
+        await page.waitForFunction(() => /시작 포지션/.test(document.querySelector("#reviewMoveTitle").textContent))
+        assert.deepEqual(await page.evaluate(() => [window.scrollY, document.querySelector("#reviewMoves").scrollTop]), [0, 0])
+        await page.click("#reviewExit")
+        await page.waitForFunction(() => !document.body.classList.contains("reviewing"))
+        await page.setViewportSize({width: 1200, height: 1000})
     })
 
     await step("콘솔 오류·경고 0건", async () => {

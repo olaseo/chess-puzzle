@@ -12,6 +12,7 @@ import com.chesspuzzle.puzzles.PuzzleNotFoundException;
 import com.chesspuzzle.recognizer.RecognizerUnavailableException;
 import com.chesspuzzle.review.ReviewBusyException;
 import com.chesspuzzle.review.ReviewNotFoundException;
+import com.chesspuzzle.review.ReviewNotReadyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.http.ResponseEntity;
@@ -115,6 +116,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ReviewNotFoundException.class)
     public ResponseEntity<ErrorResponse> reviewNotFound(ReviewNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse("REVIEW_NOT_FOUND", e.getMessage()));
+    }
+
+    @ExceptionHandler(ReviewNotReadyException.class)
+    public ResponseEntity<ErrorResponse> reviewNotReady(ReviewNotReadyException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse("REVIEW_NOT_READY", e.getMessage()));
     }
 
     @ExceptionHandler(ReviewBusyException.class)

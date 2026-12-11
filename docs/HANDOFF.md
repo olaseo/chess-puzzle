@@ -1,15 +1,17 @@
-# HANDOFF — 마지막 갱신: 2026-12-11 (대국 분석 추가)
+# HANDOFF — 마지막 갱신: 2026-12-11 (대국 분석: 여러 판 요약·총평·좋은 수·속도)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
-- Windows 업데이트 `chess-puzzle-update.exe`(더블클릭 = main으로 + git pull)를 PC에서 써 보기 — 처음 한 번은 수동 `git pull` 필요
-- Windows 실행기 `chess-puzzle-start.exe`(저장소 루트, `git pull`로 받음)를 PC에서 실제로 써 보고 결과 알려 주기 (첫 실행: 한글 정상, Docker Desktop 못 찾음 → 찾기 보강함, 재확인 필요 — VERIFICATION)
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
 ## 현재 상태
+- Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **170개**(건너뜀 0, 3회), recognizer 88, e2e **26/26**(2회). Stockfish 19
+- backend **188개**(건너뜀 0, 2회), recognizer 88, e2e **29/29**. Stockfish 19
+- 대국 분석 속도: 전용 엔진 풀(코어 수)·엔진 분석 파일 저장(ReviewCache)·빠른 분석(여러 판 기본) — 20판 약 7분 → 102초, 다시 볼 때 5초. 최대 50판
+- 판 전체 총평(`overview`)·좋은 수(`praise`, 화면 `!`) 추가 — review/ReviewOverview.java, ReviewJudge.praises (같은 브랜치, main 병합 전)
+- 대국 분석 2차(여러 대국 요약 `POST /api/review/summary`, 실수 포지션 다시 풀기, 복기 중 화면 밀림 수정) — 브랜치 `claude/great-lovelace-orkkty`, main 병합 전
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
 ## 이번 세션 (2026-12-11, 사용자: "아이디로 대국 불러와 실수·충고, 규칙 기반으로 바로")
@@ -43,7 +45,7 @@
 - README는 저장소에 없어 CI 설명은 CLAUDE.md 명령에만 넣음
 
 ## 바로 다음 할 일
-1. **대국 분석 다듬기**(사용자가 써 본 뒤 정함): 형세 실수 설명 보강, 여러 대국 묶은 통계, 실수 포지션을 바로 퍼즐로 풀기, 시간(%clk) 반영 중 무엇부터 할지
+1. 사용자가 써 본 뒤 정함 — 후보: 여러 대국 요약에도 총평·좋은 수, "유일한 좋은 수"(MultiPV 2 — 판정 영향 측정 필요), 형세 실수 설명 보강, 요약에서 "실수 포지션 이어 풀기"(여러 판의 블런더를 연달아), 시간(%clk) 반영
 2. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거로 넣음 — DECISIONS)
 3. 서버 응수(opponentReply)가 실행마다 바뀌는 원인 — 프롬프트 docs/prompts/next-session-reply-determinism.md (그대로 남음)
 
@@ -54,6 +56,9 @@
 - [ ] (낮음) 앱 스크린샷 다른 기물 세트, 배포, 휴대폰 Firefox·안드로이드 확인
 
 ## 알게 된 것 / 주의할 점
+- **Stockfish 버전·분석 명령을 바꾸면 `ReviewCache.VERSION`도 올린다**(저장된 엔진 분석이 예전 것이 됨). 저장 폴더: 로컬 `~/.chess-puzzle/review-cache`, Docker 볼륨 `review-cache`(지우기 `docker compose down -v`)
+- 빠른 분석(20만 노드)은 경계선 수의 판정이 보통 분석과 다르다 — e2e·테스트를 경계선 판정에 기대지 않게 쓸 것
+- CI docker job의 Maven Central 429가 2026-12-11에만 2번(재실행으로 통과) — 되풀이되면 이미지 빌드의 의존성 받기를 손봐야 함
 - Docker 바깥 포트 기본값이 **18080**으로 바뀜(2026-12-11, 사용자 결정). bootRun·jar는 8080 그대로 (DECISIONS)
 - Lichess API는 User-Agent가 curl 기본값이면 404 — curl로 확인할 때 `-A chess-puzzle-game-review`
 - 이 컨테이너에는 recognizer 파이썬 패키지가 없었음: e2e 전에 `pip install -r recognizer/requirements-dev.txt`
