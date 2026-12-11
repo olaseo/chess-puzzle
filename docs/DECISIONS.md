@@ -794,3 +794,8 @@ Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), �
 - .bat 대신 exe: 사용자 요청. 동작은 같고, exe는 서명이 없어 처음 실행 때 SmartScreen 경고가 뜰 수 있음
 - exe는 커밋하지 않는다(바이너리·사람마다 받는 방법이 다름) — `.gitignore`에 빌드 폴더와 루트의 exe. 소스와 build.sh만 저장소에
 - `git pull`은 하지 않는다: 사용자가 고친 파일과 충돌할 수 있어 실행기가 저장소를 바꾸지 않게 함
+
+## 2026-12-11 — 실행기 exe를 저장소에 커밋 (사용자 결정, 위 "Windows 더블클릭 실행기"의 "커밋하지 않는다"를 바꿈)
+- 사용자가 대화의 파일 카드에서 exe를 내려받지 못함 → 사용자 선택: exe를 저장소 루트에 커밋해 `git pull`로 받게
+- 비용: 약 5.6MB 바이너리. 실행기를 고칠 때마다 새 바이너리가 기록에 쌓임 → 실행기는 자주 고치지 않는다
+- 소스와 exe가 어긋나지 않게: build.sh가 바로 루트 exe를 만든다. `-trimpath -ldflags "-s -w"`, Go 1.24.7에서 같은 소스 → 같은 sha256(이 세션에서 두 번 빌드해 확인)
