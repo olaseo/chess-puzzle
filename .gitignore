@@ -12,3 +12,5 @@ recognizer/local/
 
 # Windows 실행기: 저장소 루트의 chess-puzzle-start.exe는 커밋함(git pull로 받게 — DECISIONS). 예전 빌드 폴더만 제외
 tools/launcher/dist/
+# 업데이트 exe가 비켜 둔 예전 exe
+*.exe.old
