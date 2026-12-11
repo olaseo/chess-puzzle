@@ -804,3 +804,9 @@ Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), �
 - 사용자 PC는 사용자별 설치(`%LOCALAPPDATA%\Programs\DockerDesktop`, docker는 그 아래 `resources\bin`)라 기존 후보(Program Files·`Programs\Docker\Docker`)에 없었음
 - 순서: ① docker 명령 위치에서 거슬러 올라감(`<설치>\resources\bin\docker.exe` → `<설치>\Docker Desktop.exe` — 설치 위치를 바꿔도 찾음) → ② 알려진 위치(Program Files, `%LOCALAPPDATA%\Programs\DockerDesktop` 등) → ③ `docker desktop start`(새 버전 Docker Desktop 명령, 없으면 실패)
 - 사용자 이름은 코드에 넣지 않는다(환경 변수로만). 실패 메시지에 찾아본 경로를 보여 줌
+
+## 2026-12-11 — Windows 더블클릭 업데이트 exe (tools/updater, 사용자 요청)
+- 사용자가 PowerShell에서 `git checkout main`·`git pull`을 쓰기 어려움 → 더블클릭으로 같은 일. 실행기와 따로 둔 이유: 실행 중인 exe는 Windows가 잠가 자기 자신을 pull로 바꿀 수 없음
+- 순서: 저장소 확인(.git + docker-compose.yml) → git 확인 → **추적 중인 파일에 커밋 안 된 수정이 있으면 멈춤**(지우지 않음) → main으로 checkout → 대화로 받아 직접 넣어 둔 실행기 exe(추적 안 됨)는 `.old`로 비킴(그대로 두면 pull이 "untracked file would be overwritten"으로 실패) → `git pull --ff-only origin main` → 받은 커밋 목록
+- fast-forward만: PC에서 따로 커밋한 것이 있으면 합치지 않고 멈춤(합치기는 사람이 판단)
+- 자기 자신 업데이트: Windows에서는 %TEMP%에 복사본을 만들어 같은 콘솔에서 다시 실행하고 원본은 끝냄(잠금 해제). 복사본 실행이 안 되면 그대로 진행(이 exe가 바뀌는 업데이트만 실패할 수 있음)

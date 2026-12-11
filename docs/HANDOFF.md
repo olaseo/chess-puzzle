@@ -2,6 +2,7 @@
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
+- Windows 업데이트 `chess-puzzle-update.exe`(더블클릭 = main으로 + git pull)를 PC에서 써 보기 — 처음 한 번은 수동 `git pull` 필요
 - Windows 실행기 `chess-puzzle-start.exe`(저장소 루트, `git pull`로 받음)를 PC에서 실제로 써 보고 결과 알려 주기 (첫 실행: 한글 정상, Docker Desktop 못 찾음 → 찾기 보강함, 재확인 필요 — VERIFICATION)
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
@@ -69,6 +70,7 @@
 - 클라우드 Docker: `(dockerd > /tmp/dockerd.log 2>&1 &)` → `bash experiments/docker_cloud_build.sh` → `docker compose up -d --no-build` (이번 세션은 Docker 확인 안 함)
 
 ## 관련 파일
+- Windows 업데이트: chess-puzzle-update.exe(루트, 커밋), 소스 tools/updater/
 - Windows 실행기: chess-puzzle-start.exe(루트, 커밋), 소스 tools/launcher/{main.go,platform_windows.go,platform_other.go,build.sh}
 - 대국 분석: backend/src/main/java/com/chesspuzzle/{games,review}/, 테스트 같은 패키지, frontend/review.js, e2e 대국 분석 3단계, experiments/review_check.mjs
 - CI: .github/workflows/ci.yml, .github/actions/{install-stockfish,setup-playwright}/action.yml, .github/scripts/check_junit.py

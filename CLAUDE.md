@@ -32,6 +32,7 @@
 - 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`, `POST /api/recognize`(multipart image → 인식 서버 중계, 꺼져 있으면 503 RECOGNIZER_UNAVAILABLE)
 - 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → **http://localhost:18080/** (바깥 포트 기본 18080, 컨테이너 안은 8080. 인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`. 다른 포트는 `HOST_PORT=<포트> docker compose up` 또는 저장소 루트 `.env`에 `HOST_PORT=<포트>` (git 제외) (e2e는 `node frontend/e2e/recognize_flow.cjs http://localhost:18080/`)
   - bootRun·jar 직접 실행은 그대로 8080
+  - Windows 더블클릭 업데이트: 저장소 루트 `chess-puzzle-update.exe`(커밋됨) — main으로 바꾸고 `git pull --ff-only`. 고친 파일이 있으면 멈춤, 직접 넣어 둔 같은 이름 exe는 `.old`로 비킴. 소스 tools/updater, `bash tools/updater/build.sh`
   - Windows 더블클릭 실행기: 저장소 루트 `chess-puzzle-start.exe`(커밋됨, `git pull`로 받음). 소스 tools/launcher, 고치면 `bash tools/launcher/build.sh`로 다시 빌드해 exe도 커밋 ( Docker Desktop 켜기 → compose up -d --build → 18080 응답 대기 → 브라우저). Go 표준 라이브러리만
 - 프론트 수정 후에는 bootRun 재시작 필요 (빌드 시 복사되므로)
 - 인식 서버: `cd recognizer && pip install -r requirements-dev.txt && python3 -m uvicorn app.main:app --port 8001`, 테스트 `python3 -m pytest -q`
