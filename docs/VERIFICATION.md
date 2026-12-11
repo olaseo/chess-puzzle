@@ -1096,3 +1096,6 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - backend **188개**(건너뜀 0, 2회): ReviewCacheTest(왕복·키 구분·깨진 파일·오래된 것 삭제·폴더 없음), StockfishReviewTest(저장분 재사용 = 같은 결과·`cached`, 빠른 분석은 따로 저장, 엔진 1개·2개 같은 결과), ReviewControllerTest(quick은 다른 작업)
 - e2e **29/29**(저장분 없는 상태 2회 + 있는 상태 2회). 빠른 분석에서 경계선 수(1. f3: 보통 "실수", 빠른 "부정확")가 실제로 갈려, e2e가 그 판정에 기대지 않게 고침
 - **확인 안 함**: 사용자 PC에서의 배율(코어 수·Docker Desktop CPU 배정에 따라 다름), Docker 볼륨에 실제로 남는지(compose 설정·이미지 폴더 소유자만 맞춤 — CI docker job은 볼륨이 붙은 채 e2e 통과 여부로 확인)
+- Docker 볼륨(2026-12-11 추가 확인): 클라우드 컨테이너에서 backend 이미지 빌드는 Docker Hub 429로 2번 실패(확인 못 함). 대신 방식만 따로 확인 —
+  이미지에서 폴더를 비루트 사용자 소유로 만들어 두면 새 이름 볼륨에 쓰기·다른 컨테이너에서 읽기 됨, 폴더를 만들어 두지 않으면 root 소유라 "Permission denied" (backend/Dockerfile의 chown이 필요한 이유).
+  실제 이미지에서 분석이 남는지는 사용자 PC에서 확인 필요(같은 판을 두 번째 분석할 때 바로 끝나는지). CI docker job(push·PR)은 볼륨이 붙은 채 e2e 통과
