@@ -9,3 +9,7 @@ recognizer/local/
 
 # docker compose 개인 설정 (예: HOST_PORT=18080). 사람마다 달라 커밋하지 않음
 .env
+
+# Windows 실행기: 빌드 결과(tools/launcher/build.sh)와 저장소 루트에 둔 exe는 커밋하지 않음
+tools/launcher/dist/
+/chess-puzzle-start.exe
