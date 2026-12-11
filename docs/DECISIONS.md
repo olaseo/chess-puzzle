@@ -799,3 +799,8 @@ Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), �
 - 사용자가 대화의 파일 카드에서 exe를 내려받지 못함 → 사용자 선택: exe를 저장소 루트에 커밋해 `git pull`로 받게
 - 비용: 약 5.6MB 바이너리. 실행기를 고칠 때마다 새 바이너리가 기록에 쌓임 → 실행기는 자주 고치지 않는다
 - 소스와 exe가 어긋나지 않게: build.sh가 바로 루트 exe를 만든다. `-trimpath -ldflags "-s -w"`, Go 1.24.7에서 같은 소스 → 같은 sha256(이 세션에서 두 번 빌드해 확인)
+
+## 2026-12-11 — 실행기: Docker Desktop 찾기 보강 (사용자 PC에서 "Docker Desktop.exe를 찾지 못함")
+- 사용자 PC는 사용자별 설치(`%LOCALAPPDATA%\Programs\DockerDesktop`, docker는 그 아래 `resources\bin`)라 기존 후보(Program Files·`Programs\Docker\Docker`)에 없었음
+- 순서: ① docker 명령 위치에서 거슬러 올라감(`<설치>\resources\bin\docker.exe` → `<설치>\Docker Desktop.exe` — 설치 위치를 바꿔도 찾음) → ② 알려진 위치(Program Files, `%LOCALAPPDATA%\Programs\DockerDesktop` 등) → ③ `docker desktop start`(새 버전 Docker Desktop 명령, 없으면 실패)
+- 사용자 이름은 코드에 넣지 않는다(환경 변수로만). 실패 메시지에 찾아본 경로를 보여 줌
