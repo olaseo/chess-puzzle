@@ -1056,3 +1056,6 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - 빌드: `GOOS=windows go vet`·`go vet` 통과, PE32+ x86-64 콘솔 exe 약 5.6MB
 - 리눅스 빌드 + 가짜 docker 명령으로 흐름 확인: 정상(.env의 BOM·따옴표·주석 붙은 HOST_PORT 18181을 읽어 그 포트 대기 → 준비 완료), docker-compose.yml 없음 → 안내, compose 실패 → 안내·창 유지, Docker 꺼짐 → 켜기 시도 경로
 - **Windows에서는 확인하지 않음**: 콘솔 한글(SetConsoleOutputCP 65001), Docker Desktop 경로 찾기·켜기, rundll32 브라우저 열기, SmartScreen 경고
+
+## 2026-12-11 — 실행기 Windows 첫 실행 (사용자 보고)
+- 콘솔 한글 정상(보고된 메시지가 한글 그대로). Docker가 꺼진 상태에서 "Docker Desktop.exe를 찾지 못함" → 사용자별 설치 위치라서. 찾기 보강(DECISIONS 같은 날) — 후보 목록 단위 테스트(go test) 추가, Windows 실기 재확인은 아직
