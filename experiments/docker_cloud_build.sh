@@ -8,7 +8,7 @@
 #   (dockerd > /tmp/dockerd.log 2>&1 &)      # 데몬이 안 떠 있으면
 #   bash experiments/docker_cloud_build.sh
 #   docker compose up -d --no-build
-#   node frontend/e2e/recognize_flow.cjs http://localhost:8080/
+#   node frontend/e2e/recognize_flow.cjs http://localhost:18080/
 #   docker compose down
 set -euo pipefail
 CA=${CA:-/root/.ccr/agent-proxy-ca.crt}

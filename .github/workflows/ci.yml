@@ -163,7 +163,7 @@ jobs:
       - name: e2e (compose에 대고)
         env:
           E2E_FAIL_DIR: ${{ runner.temp }}/e2e-fail
-        run: node frontend/e2e/recognize_flow.cjs http://localhost:8080/
+        run: node frontend/e2e/recognize_flow.cjs http://localhost:18080/   # compose 바깥 포트 기본값
       - name: compose 로그
         if: ${{ failure() }}
         run: |

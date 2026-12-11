@@ -51,6 +51,7 @@
 - [ ] (낮음) 앱 스크린샷 다른 기물 세트, 배포, 휴대폰 Firefox·안드로이드 확인
 
 ## 알게 된 것 / 주의할 점
+- Docker 바깥 포트 기본값이 **18080**으로 바뀜(2026-12-11, 사용자 결정). bootRun·jar는 8080 그대로 (DECISIONS)
 - Lichess API는 User-Agent가 curl 기본값이면 404 — curl로 확인할 때 `-A chess-puzzle-game-review`
 - 이 컨테이너에는 recognizer 파이썬 패키지가 없었음: e2e 전에 `pip install -r recognizer/requirements-dev.txt`
 - e2e에서 판 배치를 읽을 때는 그리기 대기열 때문에 기다려야 함(`waitPlacement`)
