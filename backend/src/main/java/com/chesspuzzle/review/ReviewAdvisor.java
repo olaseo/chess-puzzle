@@ -1,0 +1,144 @@
+package com.chesspuzzle.review;
+
+import com.chesspuzzle.grading.Theme;
+import com.chesspuzzle.review.ReviewResult.Advice;
+import com.chesspuzzle.review.ReviewResult.MoveReview;
+import com.chesspuzzle.review.ReviewResult.Reason;
+import com.chesspuzzle.review.ReviewResult.SideSummary;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 한쪽의 실수를 유형별로 세어 "무엇을 고쳐야 하는지" 충고를 만든다 (규칙 기반, 엔진·AI 문장 생성 없음).
+ * 실수·블런더의 이유만 센다. 부정확한 수는 개수만 요약에 들어간다. 근거: docs/DECISIONS.md "대국 분석".
+ */
+public final class ReviewAdvisor {
+    /** 충고 하나에 보여 주는 예시 수 개수. */
+    static final int MAX_EXAMPLES = 3;
+    /** 실수·블런더가 이 이상이고 그 절반 넘게 한 단계에 몰리면 단계 충고를 붙인다. */
+    static final int PHASE_MIN_ERRORS = 3;
+
+    private ReviewAdvisor() {
+    }
+
+    public static SideSummary summarize(List<MoveReview> all, String color) {
+        List<MoveReview> mine = all.stream().filter(m -> m.color().equals(color)).toList();
+        int inaccuracies = count(mine, Judgment.INACCURACY);
+        int mistakes = count(mine, Judgment.MISTAKE);
+        int blunders = count(mine, Judgment.BLUNDER);
+        double avg = mine.isEmpty() ? 0.0 : round1(mine.stream().mapToDouble(MoveReview::loss).sum() / mine.size());
+        return new SideSummary(mine.size(), inaccuracies, mistakes, blunders, avg, advice(mine));
+    }
+
+    private static int count(List<MoveReview> moves, Judgment j) {
+        return (int) moves.stream().filter(m -> m.judgment() == j).count();
+    }
+
+    static List<Advice> advice(List<MoveReview> mine) {
+        List<MoveReview> errors = mine.stream()
+                .filter(m -> m.judgment() == Judgment.MISTAKE || m.judgment() == Judgment.BLUNDER).toList();
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        for (MoveReview m : errors) {
+            for (Reason r : m.reasons()) {
+                groups.computeIfAbsent(key(r), k -> new ArrayList<>()).add(label(m));
+            }
+        }
+        List<Advice> out = new ArrayList<>();
+        groups.forEach((key, examples) -> out.add(new Advice(key, examples.size(), text(key, examples.size()),
+                examples.stream().limit(MAX_EXAMPLES).toList(), practice(key))));
+        out.sort(Comparator.comparingInt(Advice::count).reversed());   // 안정 정렬: 같은 수면 먼저 나온 유형이 앞
+
+        Advice phase = phaseAdvice(errors);
+        if (phase != null) out.add(phase);
+        if (out.isEmpty()) {
+            boolean clean = mine.stream().noneMatch(m -> m.judgment() != null);
+            out.add(new Advice("NONE", 0, clean
+                    ? "눈에 띄는 실수가 없습니다."
+                    : "큰 실수(실수·블런더)는 없습니다. 부정확한 수에서 엔진의 더 나은 수를 비교해 보세요.", List.of(), null));
+        }
+        return List.copyOf(out);
+    }
+
+    /** 유형 키: 같은 버릇으로 볼 것끼리 묶는다. */
+    static String key(Reason r) {
+        return switch (r.code()) {
+            case MOVED_INTO_CAPTURE, LEFT_HANGING -> "HANGING";
+            case ALLOWED_TACTIC -> "ALLOWED_" + r.theme();
+            case MISSED_TACTIC -> "MISSED_" + r.theme();
+            default -> r.code().name();
+        };
+    }
+
+    private static String label(MoveReview m) {
+        return m.moveNumber() + (m.color().equals("w") ? ". " : "… ") + m.san();
+    }
+
+    private static String text(String key, int n) {
+        if (key.startsWith("ALLOWED_") && !key.equals("ALLOWED_MATE")) {
+            Theme t = Theme.valueOf(key.substring("ALLOWED_".length()));
+            return "상대의 " + ReviewJudge.themeName(t) + "를 " + n + "번 허용했습니다. 수를 두기 전에 상대의 다음 수 중 체크·잡기·위협을 먼저 찾아보세요. "
+                    + allowedHint(t);
+        }
+        if (key.startsWith("MISSED_") && !key.equals("MISSED_MATE") && !key.equals("MISSED_MATERIAL")) {
+            Theme t = Theme.valueOf(key.substring("MISSED_".length()));
+            return ReviewJudge.themeName(t) + " 기회를 " + n + "번 놓쳤습니다. 내 차례마다 체크·잡기·위협 순서로 후보 수를 먼저 살펴보세요.";
+        }
+        return switch (key) {
+            case "HANGING" -> "기물을 그냥 내준 수가 " + n + "번입니다. 수를 두기 전에 ① 옮길 칸을 상대가 잡을 수 있는지 "
+                    + "② 그 기물이 떠나면 보호를 잃는 기물이 없는지 확인하세요.";
+            case "ALLOWED_MATE" -> "메이트를 허용한 수가 " + n + "번입니다. 내 킹 주변에 상대의 체크가 이어지는지, 킹이 달아날 칸이 있는지 먼저 확인하세요.";
+            case "MISSED_MATE" -> "메이트를 " + n + "번 놓쳤습니다. 상대 킹이 몰려 있을 때는 체크가 되는 수를 모두 끝까지 읽어 보세요.";
+            case "LOST_MATERIAL" -> "교환 계산에서 기물을 잃은 수가 " + n + "번입니다. 한 칸에서 잡고 잡히는 순서를 끝까지 세고, 싼 기물부터 잡는지 확인하세요.";
+            case "MISSED_MATERIAL" -> "기물을 얻을 기회를 " + n + "번 놓쳤습니다. 내 차례마다 체크·잡기·위협 순서로 후보 수를 먼저 살펴보세요.";
+            case "STALEMATE" -> "이기던 판을 스테일메이트로 만든 수가 " + n + "번입니다. 상대에게 킹 말고 둘 수가 없을 때는 킹이 갈 칸을 남겼는지 확인하세요.";
+            case "POSITION" -> "전술이 아닌 형세 판단 실수가 " + n + "번입니다. 해당 수에서 엔진의 더 나은 수와 수순을 비교해 보세요.";
+            default -> key + " " + n + "번";
+        };
+    }
+
+    private static String allowedHint(Theme t) {
+        return switch (t) {
+            case FORK -> "킹·퀸·룩이 상대 나이트나 폰 한 수에 함께 공격받는 칸에 있지 않은지 보세요.";
+            case PIN -> "킹이나 퀸과 같은 줄에 내 기물이 하나만 끼어 있지 않은지 보세요.";
+            case SKEWER -> "킹·퀸이 다른 내 기물과 같은 줄에 서 있지 않은지 보세요.";
+            case DISCOVERED_ATTACK -> "상대 기물이 비키면 열리는 줄(상대 룩·비숍·퀸 뒤)에 내 기물이 있지 않은지 보세요.";
+            default -> "";
+        };
+    }
+
+    /** 이 유형을 연습할 테마 연습 종류 (PracticeKind 이름). */
+    private static String practice(String key) {
+        return switch (key) {
+            case "HANGING" -> "HANGING_PIECE";
+            case "MISSED_MATE", "ALLOWED_MATE" -> "MATE";
+            case "MISSED_MATERIAL", "LOST_MATERIAL", "STALEMATE", "POSITION" -> null;
+            default -> key.substring(key.indexOf('_') + 1);   // ALLOWED_FORK·MISSED_PIN → FORK·PIN
+        };
+    }
+
+    private static Advice phaseAdvice(List<MoveReview> errors) {
+        if (errors.size() < PHASE_MIN_ERRORS) return null;
+        Map<Phase, List<String>> byPhase = new EnumMap<>(Phase.class);
+        for (MoveReview m : errors) byPhase.computeIfAbsent(m.phase(), p -> new ArrayList<>()).add(label(m));
+        for (Map.Entry<Phase, List<String>> e : byPhase.entrySet()) {
+            int n = e.getValue().size();
+            if (n * 2 <= errors.size()) continue;
+            String text = switch (e.getKey()) {
+                case OPENING -> "실수·블런더 " + errors.size() + "개 중 " + n + "개가 오프닝(10수 이내)에서 나왔습니다. 기물 전개와 캐슬링을 먼저 끝내고, 같은 기물을 여러 번 움직이지 않는지 보세요.";
+                case MIDDLEGAME -> "실수·블런더 " + errors.size() + "개 중 " + n + "개가 미들게임에서 나왔습니다. 위의 유형별 충고를 수를 두기 전 확인 순서로 써 보세요.";
+                case ENDGAME -> "실수·블런더 " + errors.size() + "개 중 " + n + "개가 엔드게임에서 나왔습니다. 킹을 적극적으로 쓰고, 통과한 폰과 상대 킹의 거리를 세어 보세요.";
+            };
+            return new Advice("PHASE_" + e.getKey(), n, text, e.getValue().stream().limit(MAX_EXAMPLES).toList(), null);
+        }
+        return null;
+    }
+
+    static double round1(double v) {
+        return Math.round(v * 10.0) / 10.0;
+    }
+}

@@ -12,6 +12,19 @@ recognizer:
   connect-timeout-ms: 2000
   read-timeout-ms: 30000         # 큰 페이지(판 여러 개)는 수 초 걸림
 
+games:
+  lichess-url: https://lichess.org          # 대국 불러오기 (공개 API, 키 없음) — docs/DECISIONS.md "대국 분석"
+  chesscom-url: https://api.chess.com
+  user-agent: chess-puzzle-game-review      # Lichess는 User-Agent가 없으면 404. 개인 정보는 넣지 않는다
+  connect-timeout-ms: 5000
+  read-timeout-ms: 20000
+  max-games: 20                             # 한 번에 불러오는 대국 수 상한
+
+review:
+  workers: 2             # 대국 분석이 동시에 쓰는 엔진 수 (engine.pool-size 이하)
+  max-queued: 4          # 분석을 기다리는 대국 수 상한 → 넘으면 503 REVIEW_BUSY
+  keep-minutes: 30       # 끝난 분석 결과를 메모리에 두는 시간
+
 spring:
   servlet:
     multipart:

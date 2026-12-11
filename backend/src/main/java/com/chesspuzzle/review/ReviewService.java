@@ -1,0 +1,324 @@
+package com.chesspuzzle.review;
+
+import com.chesspuzzle.chess.Board;
+import com.chesspuzzle.chess.Color;
+import com.chesspuzzle.chess.Move;
+import com.chesspuzzle.chess.San;
+import com.chesspuzzle.engine.Analysis;
+import com.chesspuzzle.engine.EnginePool;
+import com.chesspuzzle.engine.EngineProperties;
+import com.chesspuzzle.engine.EngineUnavailableException;
+import com.chesspuzzle.engine.UciEngine;
+import com.chesspuzzle.grading.InvalidMoveException;
+import com.chesspuzzle.grading.TacticDetector;
+import com.chesspuzzle.review.ReviewJudge.Assessment;
+import com.chesspuzzle.review.ReviewResult.MoveReview;
+import com.chesspuzzle.review.ReviewResult.Reason;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+
+/**
+ * 대국 전체 분석. 수가 많아 수십 초 걸리므로 작업으로 돌리고 진행률을 조회하게 한다 (POST → id, GET으로 상태).
+ * - 시작할 때: 모든 수가 합법인지 Stockfish(go perft 1)로 확인 → 불법 수면 바로 400
+ * - 작업: 포지션마다 채점과 같은 한도(시간 상한·노드 한도)로 분석. 포지션마다 엔진 상태를 지우므로 같은 대국은 같은 결과
+ * - 한 번에 한 대국만 분석하고(나머지는 대기), 같은 대국을 다시 요청하면 같은 작업을 돌려준다
+ * 근거: docs/DECISIONS.md "대국 분석"
+ */
+@Service
+public class ReviewService {
+    private static final Logger log = LoggerFactory.getLogger(ReviewService.class);
+    static final String START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    /** 풀이 모두 쓰이는 중일 때(채점 요청과 겹침) 포지션 하나를 다시 시도하는 횟수. */
+    static final int ENGINE_RETRIES = 5;
+    /** 실수 설명에 보여 주는 수순 길이 (반수). */
+    static final int LINE_PLIES = 6;
+
+    private final EnginePool pool;
+    private final ReviewProperties props;
+    private final ReviewJudge judge;
+    private final ExecutorService jobRunner = Executors.newSingleThreadExecutor(r -> daemon(r, "review-job"));
+    private final ExecutorService workers;
+    private final Map<String, Job> jobs = new ConcurrentHashMap<>();
+    private final Map<String, String> idByGame = new ConcurrentHashMap<>();
+    private final AtomicInteger waiting = new AtomicInteger();
+
+    public ReviewService(EnginePool pool, ReviewProperties props, TacticDetector tactics) {
+        this.pool = pool;
+        this.props = props;
+        this.judge = new ReviewJudge(tactics);
+        int n = Math.max(1, Math.min(props.workers(), pool.properties().poolSize()));
+        this.workers = Executors.newFixedThreadPool(n, r -> daemon(r, "review-worker"));
+    }
+
+    private static Thread daemon(Runnable r, String name) {
+        Thread t = new Thread(r, name);
+        t.setDaemon(true);
+        return t;
+    }
+
+    /** 작업 하나. positions[i] = i번째 수를 두기 전 포지션 (마지막은 대국이 끝난 포지션). */
+    private static final class Job {
+        final String id = UUID.randomUUID().toString();
+        final String gameKey;
+        final String fen;
+        final List<String> moves;
+        final List<Board> boards;
+        final List<List<String>> legal;
+        final int total;
+        final AtomicInteger done = new AtomicInteger();
+        volatile String status = "QUEUED";
+        volatile ReviewResult result;
+        volatile String error;
+        volatile String message;
+        volatile boolean cancelled;
+        volatile long finishedAt;
+
+        Job(String gameKey, String fen, List<String> moves, List<Board> boards, List<List<String>> legal) {
+            this.gameKey = gameKey;
+            this.fen = fen;
+            this.moves = moves;
+            this.boards = boards;
+            this.legal = legal;
+            // 분석할 포지션 수: 둘 수가 있는 포지션만 (대국이 메이트·스테일메이트로 끝났으면 마지막은 제외)
+            this.total = (int) legal.stream().filter(l -> !l.isEmpty()).count();
+        }
+
+        ReviewStatus view() {
+            return new ReviewStatus(id, status, done.get(), total, result, error, message);
+        }
+    }
+
+    public ReviewStatus start(ReviewRequest req) {
+        evictOld();
+        Board root = Board.fromFen(req.fen() == null || req.fen().isBlank() ? START_FEN : req.fen());
+        String fen = root.toFen();
+        List<String> moves = req.moves().stream().map(m -> m == null ? "" : m.trim().toLowerCase()).toList();
+        for (int i = 0; i < moves.size(); i++) {
+            if (!Move.isUciSyntax(moves.get(i))) {
+                throw new InvalidMoveException((i + 1) + "번째 수는 UCI 표기여야 합니다 (예: e2e4, e7e8q): " + req.moves().get(i));
+            }
+        }
+        String gameKey = fen + " " + String.join(" ", moves);
+        String existing = idByGame.get(gameKey);
+        Job known = existing == null ? null : jobs.get(existing);
+        if (known != null && !known.status.equals("FAILED") && !known.status.equals("CANCELLED")) return known.view();
+
+        if (waiting.get() >= props.maxQueued()) {
+            throw new ReviewBusyException("분석을 기다리는 대국이 많습니다. 잠시 후 다시 시도하세요");
+        }
+        // 합법수 확인 + 보드 따라가기 (SAN 표기에도 합법수 목록을 쓴다)
+        List<Board> boards = new ArrayList<>();
+        List<List<String>> legal = pool.withEngine(engine -> {
+            List<List<String>> out = new ArrayList<>();
+            Board b = root;
+            for (int i = 0; i <= moves.size(); i++) {
+                boards.add(b);
+                List<String> l = engine.legalMoves(fen, moves.subList(0, i));
+                out.add(l);
+                if (i == moves.size()) break;
+                if (!l.contains(moves.get(i))) {
+                    throw new InvalidMoveException((i + 1) + "번째 수가 불법 수입니다: " + moves.get(i));
+                }
+                b = b.apply(Move.fromUci(moves.get(i)));
+            }
+            return out;
+        });
+        Job job = new Job(gameKey, fen, moves, boards, legal);
+        jobs.put(job.id, job);
+        idByGame.put(gameKey, job.id);
+        waiting.incrementAndGet();
+        jobRunner.submit(() -> run(job));
+        return job.view();
+    }
+
+    public ReviewStatus status(String id) {
+        Job job = jobs.get(id);
+        if (job == null) throw new ReviewNotFoundException(id);
+        return job.view();
+    }
+
+    /** 진행 중이거나 기다리는 작업을 멈춘다. 끝난 작업에는 아무 일도 하지 않는다. */
+    public ReviewStatus cancel(String id) {
+        Job job = jobs.get(id);
+        if (job == null) throw new ReviewNotFoundException(id);
+        if (job.status.equals("QUEUED") || job.status.equals("RUNNING")) job.cancelled = true;
+        return job.view();
+    }
+
+    private void run(Job job) {
+        waiting.decrementAndGet();
+        try {
+            if (job.cancelled) {
+                finish(job, "CANCELLED");
+                return;
+            }
+            job.status = "RUNNING";
+            Analysis[] analyses = analyseAll(job);
+            if (job.cancelled) {
+                finish(job, "CANCELLED");
+                return;
+            }
+            job.result = assemble(job, analyses);
+            finish(job, "DONE");
+        } catch (EngineUnavailableException e) {
+            job.error = "ENGINE_UNAVAILABLE";
+            job.message = e.getMessage();
+            finish(job, "FAILED");
+        } catch (RuntimeException e) {
+            log.warn("대국 분석 실패", e);
+            job.error = "INTERNAL_ERROR";
+            job.message = "분석 중 오류가 났습니다";
+            finish(job, "FAILED");
+        }
+    }
+
+    private void finish(Job job, String status) {
+        job.finishedAt = System.currentTimeMillis();
+        job.status = status;
+    }
+
+    private Analysis[] analyseAll(Job job) {
+        EngineProperties ep = pool.properties();
+        int n = job.moves.size();
+        Analysis[] out = new Analysis[n + 1];
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i <= n; i++) {
+            if (job.legal.get(i).isEmpty()) continue;
+            final int idx = i;
+            futures.add(workers.submit(() -> {
+                if (job.cancelled) return;
+                Analysis a = withEngineRetry(e ->
+                        e.analyse(job.fen, job.moves.subList(0, idx), 1, ep.analysisTimeMs(), ep.analysisNodes()));
+                if (a.best() == null) throw new EngineUnavailableException("엔진 분석 결과가 없습니다");
+                out[idx] = a;
+                job.done.incrementAndGet();
+            }));
+        }
+        RuntimeException failure = null;
+        for (Future<?> f : futures) {
+            try {
+                f.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                job.cancelled = true;
+                failure = new EngineUnavailableException("분석이 중단되었습니다", e);
+            } catch (java.util.concurrent.ExecutionException e) {
+                job.cancelled = true;   // 남은 포지션은 건너뜀
+                if (failure == null) {
+                    failure = e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
+                }
+            }
+        }
+        if (failure != null) {
+            job.cancelled = false;
+            throw failure;
+        }
+        return out;
+    }
+
+    private <T> T withEngineRetry(Function<UciEngine, T> work) {
+        EngineUnavailableException last = null;
+        for (int attempt = 0; attempt < ENGINE_RETRIES; attempt++) {
+            try {
+                return pool.withEngine(work);
+            } catch (EngineUnavailableException e) {
+                last = e;
+            }
+        }
+        throw last;
+    }
+
+    private ReviewResult assemble(Job job, Analysis[] analyses) {
+        int n = job.moves.size();
+        String[] fenParts = job.fen.split(" ");
+        int startMove = Integer.parseInt(fenParts[5]);
+        boolean whiteStarts = fenParts[1].equals("w");
+
+        List<Assessment> assessments = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            assessments.add(judge.assess(job.boards.get(i), job.moves.get(i), analyses[i], analyses[i + 1]));
+        }
+        // 실수로 판정된 수만 최선 수순·반박 수순을 SAN으로 바꾼다 (합법수 조회가 필요해 엔진을 한 번 빌림)
+        List<List<String>> bestLines = new ArrayList<>(), refutations = new ArrayList<>();
+        withEngineRetry(engine -> {
+            for (int i = 0; i < n; i++) {
+                boolean judged = assessments.get(i).judgment() != null;
+                bestLines.add(judged ? sanLine(engine, job, i, analyses[i].best().moves()) : List.of());
+                refutations.add(judged && analyses[i + 1] != null
+                        ? sanLine(engine, job, i + 1, analyses[i + 1].best().moves()) : List.of());
+            }
+            return null;
+        });
+
+        List<MoveReview> moves = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Assessment a = assessments.get(i);
+            Board before = job.boards.get(i);
+            Color mover = a.mover();
+            int halfIndex = i + (whiteStarts ? 0 : 1);
+            int moveNumber = startMove + halfIndex / 2;
+            String san = San.of(before, job.moves.get(i), job.legal.get(i), !job.legal.get(i + 1).isEmpty());
+            double winMover = ReviewJudge.winPercent(a.played());
+            double winWhite = mover == Color.WHITE ? winMover : 100.0 - winMover;
+            List<String> bestLine = bestLines.get(i), refutation = refutations.get(i);
+            String bestSan = bestLine.isEmpty() ? null : bestLine.get(0);
+            String replySan = refutation.isEmpty() ? a.reply() : refutation.get(0);
+            List<Reason> reasons = a.findings().stream()
+                    .map(f -> new Reason(f.code(), f.theme(),
+                            ReviewJudge.describe(f, a, bestSan != null ? bestSan : a.bestMove(), replySan)))
+                    .toList();
+            moves.add(new MoveReview(i + 1, moveNumber, mover == Color.WHITE ? "w" : "b", job.moves.get(i), san,
+                    a.played().format(mover), ReviewAdvisor.round1(winWhite), ReviewAdvisor.round1(a.loss()),
+                    a.judgment(), ReviewJudge.phase(before, moveNumber), a.bestMove(), bestSan,
+                    a.best().format(mover), bestLine, refutation, reasons));
+        }
+        return new ReviewResult(List.copyOf(moves), ReviewAdvisor.summarize(moves, "w"), ReviewAdvisor.summarize(moves, "b"));
+    }
+
+    /** from번째 포지션에서 시작하는 엔진 수순(UCI)을 SAN으로 (최대 LINE_PLIES 반수, 합법수가 아니면 거기서 끊음). */
+    private List<String> sanLine(UciEngine engine, Job job, int from, List<String> pv) {
+        List<String> prefix = new ArrayList<>(job.moves.subList(0, from));
+        Board b = job.boards.get(from);
+        List<String> legal = job.legal.get(from);
+        List<String> out = new ArrayList<>();
+        for (int k = 0; k < pv.size() && k < LINE_PLIES; k++) {
+            String m = pv.get(k);
+            if (!legal.contains(m)) break;
+            prefix.add(m);
+            List<String> next = engine.legalMoves(job.fen, prefix);
+            out.add(San.of(b, m, legal, !next.isEmpty()));
+            b = b.apply(Move.fromUci(m));
+            legal = next;
+        }
+        return List.copyOf(out);
+    }
+
+    private void evictOld() {
+        long cutoff = System.currentTimeMillis() - props.keepMinutes() * 60_000L;
+        jobs.values().removeIf(j -> {
+            boolean old = j.finishedAt > 0 && j.finishedAt < cutoff;
+            if (old) idByGame.remove(j.gameKey, j.id);
+            return old;
+        });
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        jobs.values().forEach(j -> j.cancelled = true);
+        jobRunner.shutdownNow();
+        workers.shutdownNow();
+    }
+}
