@@ -4,10 +4,12 @@
 // 여러 수 퍼즐: 응답의 opponentReply를 판에 두고, 응수 반영 FEN + mateIn-1로 다음 수를 채점 (puzzleFinished까지)
 // 테마 연습: GET /api/puzzles/random으로 Lichess 퍼즐을 받아 상대 첫 수를 자동으로 둔 뒤 같은 풀이 흐름으로 채점.
 //   연습 중에는 편집 폼을 숨기고 건드리지 않는다 ("판 수정으로" → 연습 전 편집 상태)
+//  - 대국 분석 모드("review"): review.js가 판을 보기 전용으로 쓴다 (수 입력·편집 없음). 들어가고 나갈 때만 여기 setMode를 거친다
 import {Chessboard, COLOR, INPUT_EVENT_TYPE, POINTER_EVENTS} from "./vendor/cm-chessboard/src/Chessboard.js"
 import {Markers, MARKER_TYPE} from "./vendor/cm-chessboard/src/extensions/markers/Markers.js"
 import {PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE} from "./vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js"
 import {Chess} from "./vendor/chess.js/chess.js"
+import {initReview} from "./review.js"
 
 const API_URL = "api/grade"          // 같은 출처 (Spring이 정적 파일과 API를 함께 서빙)
 const REQUEST_TIMEOUT_MS = 20000     // 서버 응답 ≈ 2초 + 엔진 대기 최대 3초, 여유 있게
@@ -56,7 +58,7 @@ let history = []         // 수순: [{number, color, san, uci, verdict|null(채�
 let requestSeq = 0       // 늦게 도착한 이전 응답 무시용 (다시 풀기/새 포지션마다 증가)
 
 // 편집 모드 상태
-let mode = "edit"        // "edit" | "solve"
+let mode = "edit"        // "edit" | "solve" | "review"
 const editor = {
     tool: "wq",              // 팔레트 도구: "wk".."bp" | "erase" | "toggle"
     bottom: "w",             // 판 아래쪽 색 (이미지 화면 방향과 같게 보여 줌)
@@ -180,6 +182,7 @@ async function startPuzzle() {
     els.practiceReveal.disabled = false
     const color = game.turn() === "w" ? COLOR.white : COLOR.black
     await board.setOrientation(color)
+    if (seq !== requestSeq) return   // 판을 돌리는 사이 "판 수정으로"·다른 퍼즐로 넘어감
     const side = color === COLOR.white ? "백" : "흑"
     if (puzzle.lichess) {
         // Lichess 퍼즐: FEN은 상대 첫 수 전 → 그 판을 보인 뒤 상대 첫 수를 두고 시작 (puzzle.fen은 둔 뒤)
@@ -497,17 +500,20 @@ function signed(n) {
 
 // ---------- 편집 모드 ----------
 function setMode(m) {
+    if (mode === "review" && m !== "review") review.left()   // 분석 화면을 떠남 (연습 시작·판 수정으로)
     mode = m
     const solving = m === "solve"
+    const editing = m === "edit"
     document.body.classList.toggle("solving", solving)
+    document.body.classList.toggle("reviewing", m === "review")
     document.body.classList.toggle("practice", solving && !!puzzle?.lichess)
-    els.board.classList.toggle("editing", !solving)
+    els.board.classList.toggle("editing", editing)
     // 풀이 중에는 포지션·목표 입력을 잠근다 ("판 수정으로"를 눌러 돌아가서 바꿈)
     els.form.querySelectorAll("input, textarea, select").forEach(i => i.disabled = solving)
     els.apply.disabled = solving
     els.backToEdit.hidden = !solving
     els.retry.hidden = !solving
-    if (solving) {
+    if (!editing) {
         board.disableSquareSelect(POINTER_EVENTS.pointerdown)
         els.checks.hidden = true
     } else {
@@ -1055,6 +1061,26 @@ function revealSolution() {
     showPracticeSolution()
     setStatus(`정답 수순을 표시했습니다. "다시 풀기"로 직접 둬 보거나 "새 퍼즐"로 넘어가세요.`)
 }
+
+// ---------- 대국 분석 (review.js) ----------
+const review = initReview({
+    board, Chess, COLOR, MARKER_TYPE, setStatus,
+    // 분석 화면으로: 풀이·연습 중이었으면 먼저 정리(편집 상태로)한 뒤 판을 보기 전용으로 넘긴다
+    async enter() {
+        if (mode !== "review") {
+            await backToEdit()
+            board.removeMarkers()
+            setMode("review")
+        }
+    },
+    exit: () => backToEdit(),
+    // 충고의 "연습하기": 테마 연습으로 넘어감
+    practice(kind) {
+        els.practiceTheme.value = kind
+        syncPracticeMateIn()
+        return newPracticePuzzle()
+    },
+})
 
 // 초기 상태: 편집 모드, 기본 FEN
 buildPalette()

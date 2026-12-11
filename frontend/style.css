@@ -181,3 +181,76 @@ body:not(.practice) .practice-only { display: none; }
 .solution { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .solution p { margin: 4px 0; }
 .san-line { font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+/* ---------- 대국 분석 (review.js) ---------- */
+/* 분석 결과를 보는 동안에는 캡쳐·FEN 폼, 테마 연습, 풀이 결과를 숨긴다 ("분석 끝내기"로 돌아감) */
+body.reviewing #setup, body.reviewing #practice, body.reviewing #moves, body.reviewing #result { display: none; }
+h3 { font-size: .95rem; margin: 16px 0 6px; }
+#reviewPgnBox { margin-top: 10px; font-size: .9rem; }
+#reviewPgnBox summary { cursor: pointer; color: var(--accent); }
+#reviewPgnBox textarea { margin-top: 6px; }
+
+.game-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 320px; overflow-y: auto; }
+.game-list button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 6px 10px; color: var(--ink); border-color: var(--line); }
+.game-list button:hover { border-color: var(--accent); }
+.game-list .players { font-weight: 600; }
+.game-list .meta { font-size: .8rem; color: var(--muted); }
+
+.review-progress { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.review-progress progress { flex: 1; height: 10px; accent-color: var(--accent); }
+.review-progress button { padding: 3px 10px; font-size: .85rem; }
+
+.review-game { margin: 0 0 4px; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg button:first-child { border-radius: 6px 0 0 6px; }
+.seg button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.seg button[aria-pressed=true] { background: var(--accent); color: #fff; }
+
+.review-graph { margin: 14px 0 12px; position: relative; }
+.review-graph figcaption { margin-bottom: 4px; }
+.review-graph svg { display: block; width: 100%; height: auto; cursor: pointer; border: 1px solid var(--line); border-radius: 6px; }
+.g-surface { fill: #faf8f3; }
+.g-mid { stroke: var(--line); stroke-width: 1; }
+.g-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.g-cursor { stroke: var(--ink); stroke-width: 1.5; }
+.g-hover { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.g-mark { stroke: #faf8f3; stroke-width: 2; }
+.g-mark.mistake { fill: var(--accepted); }
+.g-mark.blunder { fill: var(--wrong); }
+.review-tip {
+    position: absolute; top: 100%; margin-top: 4px; z-index: 2; white-space: nowrap; pointer-events: none;
+    background: var(--ink); color: #fff; font-size: .8rem; padding: 3px 8px; border-radius: 4px;
+}
+
+.review-advice { margin: 0; padding-left: 20px; font-size: .92rem; }
+.review-advice li { margin-bottom: 10px; }
+.review-advice .examples { display: block; color: var(--muted); font-size: .85rem; margin-top: 2px; }
+.review-advice .practice-link { display: inline-block; margin-top: 4px; padding: 3px 10px; font-size: .85rem; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+.review-moves {
+    list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px;
+    max-height: 300px; overflow-y: auto; font-size: .92rem;
+}
+.review-moves button {
+    width: 100%; display: flex; gap: 6px; padding: 2px 6px; text-align: left; background: none; color: var(--ink);
+    border: 1px solid transparent; border-radius: 4px; font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+.review-moves .num { color: var(--muted); min-width: 2.4em; text-align: right; }
+.review-moves button.other-side { opacity: .6; }
+.review-moves button.inaccuracy .san { color: var(--accepted); }
+.review-moves button.mistake .san { color: var(--accepted); font-weight: 700; }
+.review-moves button.blunder .san { color: var(--wrong); font-weight: 700; }
+.review-moves button[aria-current=true] { border-color: var(--accent); background: #eef3ef; opacity: 1; }
+
+.review-detail { margin: 12px 0 0; }
+.review-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.review-nav button { padding: 5px 12px; font-size: .9rem; }
+.review-detail h2 { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.1rem; }
+.review-reasons { margin: 0 0 10px; padding-left: 20px; }
+.review-reasons:empty { display: none; }
+.badge.inaccuracy, .badge.mistake { background: var(--accepted); }
+.badge.blunder { background: var(--wrong); }
+.cm-chessboard .markers .marker.marker-review-bad { fill: #b23b3b; opacity: .45; }
+.cm-chessboard .markers .marker.marker-review-best { fill: #2e7d4f; opacity: .5; }

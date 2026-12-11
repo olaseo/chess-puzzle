@@ -1,6 +1,6 @@
 # chess-puzzle
 
-보드 캡쳐 → 포지션 인식 → 퍼즐 풀이 → Stockfish 채점·피드백 웹 서비스.
+보드 캡쳐 → 포지션 인식 → 퍼즐 풀이 → Stockfish 채점·피드백 웹 서비스. + 대국 분석(Lichess·Chess.com 아이디 → 실수·이유·충고).
 
 ## 구조
 - backend/    : Java 21 + Spring Boot 3.5 (채점 API, Stockfish UCI 프로세스 풀) — **구현됨**
@@ -9,6 +9,8 @@
   - grading/ : 채점 판정(GradingService, 허용 범위 상수), 전술 감지(TacticDetector)
   - puzzles/ : 테마 연습 퍼즐(Lichess CC0, resources/puzzles/<연습 종류>.json을 시작 시 읽음), `GET /api/puzzles/random`·`/{id}`.
     연습 종류 `PracticeKind` = 전술 5개 + MATE(메이트 1~4수, 채점 theme 없음) — 채점 enum `Theme`에 MATE를 넣지 않는다
+  - games/   : 아이디로 최근 대국 불러오기(Lichess·Chess.com 공개 API, 키 없음), `GET /api/games`
+  - review/  : 대국 분석 — 수마다 기대 승률 손실로 부정확·실수·블런더, 규칙 기반 이유(ReviewJudge)·충고(ReviewAdvisor), 작업+진행률(`POST/GET /api/review`)
   - web/     : 컨트롤러, 에러 응답
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
@@ -25,6 +27,7 @@
 - CI: `.github/workflows/ci.yml` — push(main, claude/**)·PR(main)·수동 실행마다 backend test·recognizer pytest·e2e(직접)·docker compose(e2e) (문서만 바뀐 커밋은 안 돎).
   건너뛴 테스트가 있으면 실패. 결과 `gh api "repos/olaseo/chess-puzzle/actions/runs?branch=<브랜치>"`, 로그 `.../actions/jobs/{id}/logs`, 재실행 `gh api -X POST .../actions/workflows/ci.yml/dispatches -f ref=<브랜치>`
 - 테마 연습 퍼즐 다시 만들기: experiments/build_theme_puzzles.py (candidates → build, theme 하나씩, 서버 필요. MATE는 `--bin 0~3` → assemble), 끝까지 풀기 검증 experiments/theme_puzzle_flow.py
+- 대국 분석 점검: `node experiments/review_check.mjs <LICHESS|CHESSCOM> <아이디> [번호]` (서버 필요)
 - 판정 점검: experiments/theme_puzzle_flow.py run-alt·alt-evals(연습 퍼즐의 다른 수), experiments/win_material_guard_check.py(퍼즐 밖 포지션 좋은 수·수정안 simulate)
 - 실행: `cd backend && ./gradlew bootRun` → 화면 http://localhost:8080/ , API `POST /api/grade`, `POST /api/recognize`(multipart image → 인식 서버 중계, 꺼져 있으면 503 RECOGNIZER_UNAVAILABLE)
 - 전체 실행(Docker): 저장소 루트에서 `docker compose up --build` → http://localhost:8080/ (인식 서버는 내부망 http://recognizer:8001). 끄기 `docker compose down`, 인식 서버만 내리기 `docker compose stop recognizer`. 8080이 이미 쓰이면 `HOST_PORT=18080 docker compose up`, 영구로는 저장소 루트 `.env`에 `HOST_PORT=18080` (git 제외) (e2e는 `node frontend/e2e/recognize_flow.cjs http://localhost:18080/`)
@@ -47,6 +50,7 @@
 - 엔진 테스트는 Stockfish가 없으면 건너뛴다 → "통과"가 아니라 "건너뜀"이 아닌지 확인한다
 - 화면 변경은 브라우저(Playwright)로 직접 확인한다. 기물 그림은 CC BY-SA 3.0 → 화면 하단 출처 표기 유지
 - 라이브러리 추가 시 라이선스 확인 (GPL 제외: chessground 등)
+- 대국 분석의 이유·충고는 규칙 기반(AI 문장 생성 없음), PGN 해석은 화면의 chess.js — 등급 경계·기물 기준을 바꾸면 docs/API.md "대국 분석 판정 규칙" 표와 DECISIONS도 함께
 - 판정 허용 범위 값을 바꾸면 docs/API.md 판정 규칙 표와 docs/DECISIONS.md도 함께 고친다
 - API 형식은 docs/API.md, 결정 이유는 docs/DECISIONS.md, 검증 기록은 docs/VERIFICATION.md, 현재 진행 상황은 docs/HANDOFF.md 참고
 
@@ -59,7 +63,7 @@
 ## 세션 시작 시
 1. docs/HANDOFF.md를 먼저 읽는다
 2. "다음 할 일" 중 하나만 이번 세션 목표로 잡는다
-3. 클라우드 세션이면 환경 `chess-puzzle`(jitpack.io 허용, Stockfish 19 자동 설치)인지 확인한다
+3. 클라우드 세션이면 환경 `chess-puzzle`(jitpack.io·lichess.org·api.chess.com 허용, Stockfish 19 자동 설치)인지 확인한다
 
 ## 세션 종료 시
 - docs/HANDOFF.md를 갱신한다 (한 화면 분량, 파일은 경로만). 검증 세부 결과는 docs/VERIFICATION.md에 남긴다

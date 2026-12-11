@@ -1040,3 +1040,14 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - 같은 (포지션, 수) 653쌍 비교: 판정이 **나빠진 수 0**, 좋아진 수 77(좋은 수 WRONG→CORRECT 20·ACCEPTED→CORRECT 7, 중간 수 WRONG→CORRECT 45·ACCEPTED→CORRECT 5). 시뮬레이션 예측(좋은 수 20개 구함)과 같음
 - 남은 좋은 수 WRONG 6: 모두 BEST, 재분석 차이 0.64~0.89폰이 10% 허용(0.57~0.80폰)을 조금 넘음 (예 3PpXz e8c8 +5.06 / +5.76)
 - 나쁜 수 표본 139(수정 전 alt-evals)는 시뮬레이션에서 0개 받아들임
+
+## 2026-12-11 — 대국 분석 (DECISIONS 같은 이름)
+- **공개 API 확인**(환경에 lichess.org·api.chess.com 허용 뒤): Lichess `GET /api/games/user/{id}?max=N&pgnInJson=true`(NDJSON, 없는 아이디 404, User-Agent 없으면 모든 요청 404),
+  Chess.com `GET /pub/player/{id}/games/archives` → `.../games/YYYY/MM`(없는 아이디 404). 실제 서버로 thibault(Lichess)·Hikaru(Chess.com) 대국 목록·분석 확인
+- **분석 시간**(클라우드 4코어, 엔진 2개): 65반수 20.2초, 73반수 22.2초, 80반수 23.9~26.6초, 81반수 22.7초, 98반수 26.8초
+- **같은 결과**: 80반수 대국을 서버를 껐다 켜서 두 번 → 결과 JSON 바이트 동일(24,701바이트). 테스트 StockfishReviewTest: 엔진 1개·2개 결과 같음
+- **이유 분류 점검**(실제 대국 5판을 눈으로): 메이트 허용·놓침, 교환 손해가 맞게 붙음. 30.b3(비숍 바로 잃음)이 형세로만 나오던 것 → 6반수 구간 추가로 LOST_MATERIAL.
+  형세(POSITION)가 가장 많음 — 한계는 DECISIONS. 전수 정확도 측정은 하지 않음(정답 표가 없음)
+- backend **170개**(건너뜀 0, 3회 같은 결과), e2e **26/26**(2회, 대국 분석 3단계 추가 — 목록은 가짜 응답, 분석은 실제 Stockfish), 화면은 Playwright 스크린샷으로 확인
+- 화면 확인 중 찾은 기존 경합 수정: 연습 퍼즐을 시작하자마자 "판 수정으로"를 누르면 startPuzzle이 판을 돌린 뒤 `puzzle.lichess`(null)를 읽어 오류 → 돌린 뒤 순번 확인 추가
+- 점검 도구: `node experiments/review_check.mjs <LICHESS|CHESSCOM> <아이디> [번호]` (서버 필요, `--json`으로 결과 전체)
