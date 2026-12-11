@@ -787,3 +787,10 @@ Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), �
 - 사용자: "18080으로 아예 바꿔줘". 사용자 PC에서 8080이 이미 쓰여 `.env`로 18080을 쓰고 있었음(VERIFICATION 2026-12-07) → compose 기본값을 18080으로
 - 바뀐 것은 compose의 바깥(PC) 포트만: 컨테이너 안·bootRun·jar 직접 실행·CI e2e(직접) job은 8080 그대로. CI docker job의 e2e 주소만 18080
 - 포트는 지금처럼 모든 네트워크에 연다(127.0.0.1로 좁히지 않음): 사용자가 같은 Wi-Fi의 아이폰에서 `PC주소:18080`으로 쓰고 있음(VERIFICATION 2026-12-07). 앱에 로그인이 없으니 공용 Wi-Fi에서는 주의
+
+## 2026-12-11 — Windows 더블클릭 실행기 (tools/launcher, 사용자 요청 "exe 만들어줘")
+- Go(표준 라이브러리만)로 교차 컴파일한 콘솔 exe: 저장소 루트의 docker-compose.yml 확인 → Docker가 꺼져 있으면 Docker Desktop을 켜고 최대 3분 대기 →
+  `docker compose up -d --build`(출력 그대로) → http://localhost:<HOST_PORT, .env 또는 기본 18080>/ 200까지 최대 3분 → 기본 브라우저로 열기. 실패하면 창을 닫지 않고 이유를 보여 줌
+- .bat 대신 exe: 사용자 요청. 동작은 같고, exe는 서명이 없어 처음 실행 때 SmartScreen 경고가 뜰 수 있음
+- exe는 커밋하지 않는다(바이너리·사람마다 받는 방법이 다름) — `.gitignore`에 빌드 폴더와 루트의 exe. 소스와 build.sh만 저장소에
+- `git pull`은 하지 않는다: 사용자가 고친 파일과 충돌할 수 있어 실행기가 저장소를 바꾸지 않게 함

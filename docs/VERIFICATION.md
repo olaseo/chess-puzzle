@@ -1051,3 +1051,8 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - backend **170개**(건너뜀 0, 3회 같은 결과), e2e **26/26**(2회, 대국 분석 3단계 추가 — 목록은 가짜 응답, 분석은 실제 Stockfish), 화면은 Playwright 스크린샷으로 확인
 - 화면 확인 중 찾은 기존 경합 수정: 연습 퍼즐을 시작하자마자 "판 수정으로"를 누르면 startPuzzle이 판을 돌린 뒤 `puzzle.lichess`(null)를 읽어 오류 → 돌린 뒤 순번 확인 추가
 - 점검 도구: `node experiments/review_check.mjs <LICHESS|CHESSCOM> <아이디> [번호]` (서버 필요, `--json`으로 결과 전체)
+
+## 2026-12-11 — Windows 실행기 (tools/launcher)
+- 빌드: `GOOS=windows go vet`·`go vet` 통과, PE32+ x86-64 콘솔 exe 약 5.6MB
+- 리눅스 빌드 + 가짜 docker 명령으로 흐름 확인: 정상(.env의 BOM·따옴표·주석 붙은 HOST_PORT 18181을 읽어 그 포트 대기 → 준비 완료), docker-compose.yml 없음 → 안내, compose 실패 → 안내·창 유지, Docker 꺼짐 → 켜기 시도 경로
+- **Windows에서는 확인하지 않음**: 콘솔 한글(SetConsoleOutputCP 65001), Docker Desktop 경로 찾기·켜기, rundll32 브라우저 열기, SmartScreen 경고
