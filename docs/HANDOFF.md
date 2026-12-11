@@ -2,11 +2,10 @@
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
-- Windows 업데이트 `chess-puzzle-update.exe`(더블클릭 = main으로 + git pull)를 PC에서 써 보기 — 처음 한 번은 수동 `git pull` 필요
-- Windows 실행기 `chess-puzzle-start.exe`(저장소 루트, `git pull`로 받음)를 PC에서 실제로 써 보고 결과 알려 주기 (첫 실행: 한글 정상, Docker Desktop 못 찾음 → 찾기 보강함, 재확인 필요 — VERIFICATION)
 1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
 ## 현재 상태
+- Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
 - backend **170개**(건너뜀 0, 3회), recognizer 88, e2e **26/26**(2회). Stockfish 19

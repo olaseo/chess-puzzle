@@ -1063,3 +1063,8 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 ## 2026-12-11 — 업데이트 exe (tools/updater)
 - 리눅스 빌드 + 실제 git 저장소(bare origin·clone)로: 다른 브랜치·새 커밋 → main으로 바꾸고 fast-forward·받은 커밋 표시 / 이미 최신 / 추적 파일 수정 → 멈춤·수정 그대로 / PC에서 따로 커밋 → "Not possible to fast-forward"로 멈춤 / 저장소 밖 → 안내 / 직접 넣어 둔 같은 이름 exe → `.old`로 비키고 받음
 - **Windows에서는 확인하지 않음**: %TEMP% 복사본으로 다시 실행(콘솔 유지·자기 자신 업데이트), 한글 표시
+
+## 2026-12-11 — 실행기·업데이트 exe Windows 확인 (사용자 보고)
+- `chess-puzzle-update.exe`(decb634): 사용자 Windows PC에서 동작 ("됐어"). %TEMP% 복사본으로 다시 실행하는 경로 포함
+- `chess-puzzle-start.exe`(Docker Desktop 찾기 보강판): 동작 ("둘 다 됐어") — 사용자별 설치 Docker Desktop을 찾아 켜고 compose → 브라우저까지
+- 보고에 없는 세부(받은 커밋 수, Docker가 꺼진 상태에서 켜졌는지)는 확인 안 됨
