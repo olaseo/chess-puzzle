@@ -224,6 +224,11 @@ public final class ReviewJudge {
         };
     }
 
+    /** 목적격 조사를 붙인 전술 이름: 포크를, 핀을. */
+    public static String themeObject(Theme t) {
+        return themeName(t) + (t == Theme.PIN || t == Theme.DISCOVERED_ATTACK ? "을" : "를");
+    }
+
     /** 이유 문장. best·reply: 최선수·상대 최선 응수 표기 (SAN, 없으면 UCI). */
     public static String describe(Finding f, Assessment a, String best, String reply) {
         return switch (f.code()) {
@@ -234,12 +239,12 @@ public final class ReviewJudge {
                     + "로 잡힙니다. 수순 끝에 기물 " + f.amount() + "점 손해입니다.";
             case LEFT_HANGING -> f.square() + "의 " + pieceObject(f.piece()) + " 보호 없이 두었습니다. 상대가 " + reply
                     + "로 공짜로 잡습니다 (기물 " + f.amount() + "점 손해).";
-            case ALLOWED_TACTIC -> "상대에게 " + themeName(f.theme()) + "(" + reply + ")를 허용했습니다. 수순 끝에 기물 "
+            case ALLOWED_TACTIC -> "상대에게 " + themeObject(f.theme()) + " 허용했습니다 (" + reply + "). 수순 끝에 기물 "
                     + f.amount() + "점 손해입니다.";
             case LOST_MATERIAL -> "상대의 " + reply + " 뒤 수순에서 기물 " + f.amount() + "점을 잃습니다. 잡고 잡히는 순서를 끝까지 세어 보세요.";
             case MISSED_TACTIC -> f.theme() == Theme.HANGING_PIECE
                     ? best + "로 보호 없는 기물을 공짜로 잡을 수 있었습니다 (기물 +" + f.amount() + ")."
-                    : best + "로 " + themeName(f.theme()) + "를 걸어 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
+                    : best + "로 " + themeObject(f.theme()) + " 걸어 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
             case MISSED_MATERIAL -> best + "부터 시작하는 수순으로 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
             case POSITION -> {
                 String from = band(a.best()), to = band(a.played());

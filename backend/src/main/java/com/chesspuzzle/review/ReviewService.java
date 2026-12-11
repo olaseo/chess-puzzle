@@ -150,6 +150,19 @@ public class ReviewService {
         return job.view();
     }
 
+    /** 끝난 분석 여러 개를 한 사람 기준으로 묶는다 (엔진 호출 없음). */
+    public ReviewSummary summarize(ReviewSummaryRequest req) {
+        List<ReviewSummary.Side> sides = new ArrayList<>();
+        for (ReviewSummaryRequest.Item item : req.items()) {
+            Job job = jobs.get(item.id());
+            if (job == null) throw new ReviewNotFoundException(item.id());
+            ReviewResult result = job.result;
+            if (result == null) throw new ReviewNotReadyException(item.id(), job.status);
+            sides.add(new ReviewSummary.Side(item.id(), item.color(), result));
+        }
+        return ReviewAdvisor.combine(sides);
+    }
+
     /** 진행 중이거나 기다리는 작업을 멈춘다. 끝난 작업에는 아무 일도 하지 않는다. */
     public ReviewStatus cancel(String id) {
         Job job = jobs.get(id);

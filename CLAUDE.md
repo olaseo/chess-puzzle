@@ -10,7 +10,7 @@
   - puzzles/ : 테마 연습 퍼즐(Lichess CC0, resources/puzzles/<연습 종류>.json을 시작 시 읽음), `GET /api/puzzles/random`·`/{id}`.
     연습 종류 `PracticeKind` = 전술 5개 + MATE(메이트 1~4수, 채점 theme 없음) — 채점 enum `Theme`에 MATE를 넣지 않는다
   - games/   : 아이디로 최근 대국 불러오기(Lichess·Chess.com 공개 API, 키 없음), `GET /api/games`
-  - review/  : 대국 분석 — 수마다 기대 승률 손실로 부정확·실수·블런더, 규칙 기반 이유(ReviewJudge)·충고(ReviewAdvisor), 작업+진행률(`POST/GET /api/review`)
+  - review/  : 대국 분석 — 수마다 기대 승률 손실로 부정확·실수·블런더, 규칙 기반 이유(ReviewJudge)·충고(ReviewAdvisor), 작업+진행률(`POST/GET /api/review`), 여러 대국 묶기(`POST /api/review/summary`)
   - web/     : 컨트롤러, 에러 응답
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)

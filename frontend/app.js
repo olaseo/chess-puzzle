@@ -372,6 +372,10 @@ function finishPuzzle(r, problem = null) {
     } else {
         text = `퍼즐 완료: ${VERDICT_TEXT[overall]}.`
     }
+    if (puzzle.fromReview) {
+        setStatus(text + ` "분석으로 돌아가기"로 대국으로 돌아가거나 "다시 풀기"로 다시 풀 수 있습니다.`, overall.toLowerCase())
+        return
+    }
     if (puzzle.lichess) {
         showPracticeSolution()
         setStatus(text + ` 아래에 Lichess 정답 수순이 있습니다. "새 퍼즐"로 다음 퍼즐, "다시 풀기"로 처음부터.`, overall.toLowerCase())
@@ -507,6 +511,7 @@ function setMode(m) {
     document.body.classList.toggle("solving", solving)
     document.body.classList.toggle("reviewing", m === "review")
     document.body.classList.toggle("practice", solving && !!puzzle?.lichess)
+    document.body.classList.toggle("review-solve", solving && !!puzzle?.fromReview)   // 대국 분석의 실수 포지션 풀기
     els.board.classList.toggle("editing", editing)
     // 풀이 중에는 포지션·목표 입력을 잠근다 ("판 수정으로"를 눌러 돌아가서 바꿈)
     els.form.querySelectorAll("input, textarea, select").forEach(i => i.disabled = solving)
@@ -531,8 +536,8 @@ async function backToEdit() {
     els.result.hidden = true
     showSetupError(null)
     els.practiceSolution.hidden = true
-    if (puzzle?.lichess) {
-        // 연습 퍼즐은 편집기로 가져오지 않음: 편집 중이던 FEN·인식 결과가 그대로 남아 있음
+    if (puzzle?.lichess || puzzle?.fromReview) {
+        // 연습 퍼즐·대국 분석의 포지션은 편집기로 가져오지 않음: 편집 중이던 FEN·인식 결과가 그대로 남아 있음
         puzzle = null
     } else if (puzzle) {
         els.fen.value = puzzle.fen
@@ -1074,6 +1079,15 @@ const review = initReview({
         }
     },
     exit: () => backToEdit(),
+    // 실수한 수 직전 포지션을 풀이 모드로 (목표는 엔진 추정). 돌아올 때는 review.resume()
+    solve(fen) {
+        puzzle = {fen, goal: null, mateIn: null, theme: null, fromReview: true}
+        showSetupError(null)
+        return startPuzzle()
+    },
+    retrySolve() {
+        if (puzzle?.fromReview) return startPuzzle()
+    },
     // 충고의 "연습하기": 테마 연습으로 넘어감
     practice(kind) {
         els.practiceTheme.value = kind

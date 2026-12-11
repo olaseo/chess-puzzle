@@ -32,6 +32,9 @@
             <ul id="reviewReasons" class="review-reasons"></ul>
             <dl id="reviewLines"></dl>
             <p id="reviewLegend" class="hint" hidden>판 표시 — 빨강: 둔 수 · 초록: 엔진이 추천한 수</p>
+            <div class="buttons tight">
+                <button type="button" id="reviewSolve" hidden title="이 수를 두기 전 포지션에서 더 나은 수를 직접 찾아봅니다 (채점)">이 포지션 다시 풀어 보기</button>
+            </div>
         </section>
     </section>
 
@@ -106,6 +109,13 @@
                     </div>
                     <div class="buttons tight">
                         <button type="submit" id="reviewLoad">최근 대국 불러오기</button>
+                        <label class="inline" for="reviewMax">대국 수
+                            <select id="reviewMax">
+                                <option value="5">5판</option>
+                                <option value="10" selected>10판</option>
+                                <option value="20">20판</option>
+                            </select>
+                        </label>
                     </div>
                 </form>
                 <details id="reviewPgnBox">
@@ -121,7 +131,28 @@
                 <progress id="reviewProgress" value="0" max="1"></progress>
                 <button type="button" id="reviewCancel" class="secondary">취소</button>
             </div>
+            <div id="reviewAllBox" class="buttons tight" hidden>
+                <button type="button" id="reviewAll" title="불러온 대국을 차례로 분석해 여러 판에서 되풀이되는 실수 유형을 찾습니다"></button>
+            </div>
             <div id="reviewGames" class="game-list" role="group" aria-label="불러온 대국" hidden></div>
+            <div id="reviewStats" class="review-stats" hidden>
+                <h3 id="reviewStatsTitle"></h3>
+                <dl id="reviewStatsTotals"></dl>
+                <h3>여러 판에서 되풀이된 실수</h3>
+                <ul id="reviewStatsAdvice" class="review-advice"></ul>
+                <h3>대국별 <span class="hint">눌러서 그 대국 보기</span></h3>
+                <table id="reviewStatsGames" class="review-table">
+                    <thead><tr><th>대국</th><th>결과</th><th title="부정확한 수">?!</th><th title="실수">?</th><th title="블런더">??</th><th title="수마다 잃은 기대 승률 평균">손실</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div id="reviewSolveBox" class="review-solve" hidden>
+                <p id="reviewSolveText"></p>
+                <div class="buttons tight">
+                    <button type="button" id="reviewSolveBack">분석으로 돌아가기</button>
+                    <button type="button" id="reviewSolveRetry" class="secondary">다시 풀기</button>
+                </div>
+            </div>
             <div id="reviewResult" hidden>
                 <p id="reviewGameTitle" class="review-game"></p>
                 <div class="buttons tight">

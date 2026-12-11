@@ -81,6 +81,18 @@ class ReviewControllerTest {
     }
 
     @Test
+    void summaryNeedsFinishedReviews() throws Exception {
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON).content("{\"items\": []}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\": [{\"id\": \"x\", \"color\": \"white\"}]}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\": [{\"id\": \"nope\", \"color\": \"w\"}]}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("REVIEW_NOT_FOUND"));
+    }
+
+    @Test
     void illegalMoveIs400AndSaysWhichMove() throws Exception {
         assumeTrue(Files.isExecutable(Path.of(PATH)), "Stockfish 없음: " + PATH);
         start("{\"moves\": [\"e2e4\", \"e7e5\", \"e1e3\"]}").andExpect(status().isBadRequest())
@@ -122,6 +134,20 @@ class ReviewControllerTest {
         assertThat(mate.path("san").asText()).isEqualTo("Qxf7#");
         assertThat(mate.path("judgment").isNull()).isTrue();
         assertThat(mate.path("loss").asDouble()).isZero();
+
+        // 여러 대국 요약: 같은 분석을 흑·백으로 두 번 묶음
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\": [{\"id\": \"" + id + "\", \"color\": \"b\"}, {\"id\": \"" + id + "\", \"color\": \"w\"}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.games").value(2))
+                .andExpect(jsonPath("$.moves").value(7))
+                .andExpect(jsonPath("$.blunders").value(1))
+                .andExpect(jsonPath("$.advice[0].key").value("ALLOWED_MATE"))
+                .andExpect(jsonPath("$.advice[0].examples[0].game").value(0))
+                .andExpect(jsonPath("$.advice[0].examples[0].ply").value(6))
+                .andExpect(jsonPath("$.advice[0].examples[0].label").value("3… Nf6"))
+                .andExpect(jsonPath("$.perGame[1].color").value("w"))
+                .andExpect(jsonPath("$.perGame[1].blunders").value(0));
 
         JsonNode black = st.path("result").path("black");
         assertThat(black.path("moves").asInt()).isEqualTo(3);

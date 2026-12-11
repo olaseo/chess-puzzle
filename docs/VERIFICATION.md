@@ -1068,3 +1068,10 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - `chess-puzzle-update.exe`(decb634): 사용자 Windows PC에서 동작 ("됐어"). %TEMP% 복사본으로 다시 실행하는 경로 포함
 - `chess-puzzle-start.exe`(Docker Desktop 찾기 보강판): 동작 ("둘 다 됐어") — 사용자별 설치 Docker Desktop을 찾아 켜고 compose → 브라우저까지
 - 보고에 없는 세부(받은 커밋 수, Docker가 꺼진 상태에서 켜졌는지)는 확인 안 됨
+
+## 2026-12-11 — 대국 분석 2차 (DECISIONS 같은 이름)
+- backend **172개**(건너뜀 0, 2회): 요약 묶기(ReviewAdvisorTest), `/api/review/summary`(ReviewControllerTest: 정상·빈 목록·없는 id)
+- e2e **29/29**(2회) — 새 단계 3개: 불러온 2판 모두 분석 → 요약·예시 눌러 그 수로 / 실수 포지션 풀기(추천 수 CORRECT, 대국에서 둔 수 WRONG, 돌아오면 그 수) /
+  낮은 창(600px)에서 33수를 넘겨도 `window.scrollY` 0·목록 안에서만 스크롤, 처음으로 가면 목록 맨 위
+  - 스크롤 단계가 실제 결함 하나를 잡음: 처음(시작 포지션)으로 돌아가도 목록이 아래에 남던 것 → 수정
+- 실제 아이디(Lichess thibault) 5판 묶기: **109초**(186수), 유형 8개(형세 11·교환 손해 4·핀 허용 3·메이트 놓침 2 …), 콘솔 오류 0. 화면은 스크린샷으로 확인

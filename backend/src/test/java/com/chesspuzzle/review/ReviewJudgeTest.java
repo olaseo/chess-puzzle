@@ -97,7 +97,7 @@ class ReviewJudgeTest {
         Assessment a = assess("4k3/8/8/8/1n6/8/5K2/R7 w - - 0 1", "f2e1",
                 analysis(cp(400), "a1a4", "b4c6"), analysis(cp(100), "b4c2", "e1d2", "c2a1"));
         assertThat(a.findings()).containsExactly(new Finding(ReasonCode.ALLOWED_TACTIC, Theme.FORK, null, null, null, 5));
-        assertThat(ReviewJudge.describe(a.findings().get(0), a, "Ra4", "Nc2+")).contains("포크(Nc2+)를 허용");
+        assertThat(ReviewJudge.describe(a.findings().get(0), a, "Ra4", "Nc2+")).contains("포크를 허용했습니다 (Nc2+)");
     }
 
     @Test

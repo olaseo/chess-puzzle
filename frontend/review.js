@@ -41,11 +41,19 @@ export function initReview(ctx) {
         detail: $("reviewDetail"), first: $("reviewFirst"), prev: $("reviewPrev"), next: $("reviewNext"),
         last: $("reviewLast"), nextError: $("reviewNextError"), moveTitle: $("reviewMoveTitle"),
         reasons: $("reviewReasons"), lines: $("reviewLines"), legend: $("reviewLegend"),
+        max: $("reviewMax"), allBox: $("reviewAllBox"), all: $("reviewAll"), stats: $("reviewStats"),
+        statsTitle: $("reviewStatsTitle"), statsTotals: $("reviewStatsTotals"), statsAdvice: $("reviewStatsAdvice"),
+        statsGames: $("reviewStatsGames").tBodies[0], solve: $("reviewSolve"), solveBox: $("reviewSolveBox"),
+        solveText: $("reviewSolveText"), solveBack: $("reviewSolveBack"), solveRetry: $("reviewSolveRetry"),
     }
 
     let seq = 0            // 늦게 도착한 응답 무시용
     let jobId = null       // 진행 중인 분석 작업
     let view = null        // 보고 있는 분석: {meta, fens, result, ply, side}
+    let loaded = null      // 불러온 대국 목록: {user, site, games}
+    let stats = null       // 여러 대국 요약: {user, site, summary, entries: [분석 data — summary.perGame과 같은 순서]}
+    let paused = null      // 실수 포지션을 푸는 동안 접어 둔 view (돌아올 때 그 수로)
+    const done = new Map() // 끝난 분석 (PGN → data) — 같은 대국을 다시 고르면 바로 보여 줌
 
     function setStatus(text, kind = "") {
         els.status.hidden = !text
@@ -70,10 +78,11 @@ export function initReview(ctx) {
         const mine = ++seq
         const site = PLATFORM_TEXT[els.platform.value]
         els.games.hidden = true
+        els.allBox.hidden = true
         setStatus(`${site}에서 ${user}의 최근 대국을 불러오는 중…`, "busy")
         let out
         try {
-            out = await getJson(`${GAMES_URL}?${new URLSearchParams({platform: els.platform.value, username: user, max: "10"})}`)
+            out = await getJson(`${GAMES_URL}?${new URLSearchParams({platform: els.platform.value, username: user, max: els.max.value})}`)
         } catch {
             if (mine === seq) setStatus("서버에 연결할 수 없습니다.", "error")
             return
@@ -87,7 +96,11 @@ export function initReview(ctx) {
             setStatus(`${site}에 ${user}의 표준 체스 대국이 없습니다 (최근 기록 기준).`, "error")
             return
         }
-        setStatus(`대국 ${out.data.games.length}개 — 분석할 대국을 고르세요.`)
+        loaded = {user, site, games: out.data.games}
+        const mineGames = out.data.games.filter(g => g.userColor).length
+        els.all.textContent = `불러온 ${mineGames}판 모두 분석 (되풀이되는 실수 찾기)`
+        els.allBox.hidden = mineGames < 2
+        setStatus(`대국 ${out.data.games.length}개 — 분석할 대국을 고르거나, 모두 분석해 되풀이되는 실수를 찾으세요.`)
         els.games.replaceChildren(...out.data.games.map(g => {
             const day = (g.playedAt || "").slice(0, 10)
             const b = el("button", {type: "button", className: "secondary"},
@@ -112,18 +125,28 @@ export function initReview(ctx) {
     async function analyse(pgn, meta) {
         const mine = ++seq
         await cancelJob()
+        const data = await runReview(pgn, meta, mine, "")
+        if (!data || mine !== seq) return
+        setStatus(null)
+        await show(data)
+    }
+
+    // 대국 하나를 분석해 {meta, fens, result, id}를 돌려준다. 실패하면 상태 줄에 이유를 쓰고 null.
+    // mine: 시작할 때의 seq (그 사이 다른 일을 시작했으면 조용히 null). prefix: 진행 문구 앞에 붙일 말 ("3/10판 · ")
+    async function runReview(pgn, meta, mine, prefix) {
+        if (done.has(pgn)) return done.get(pgn)
         let game
         try {
             game = new Chess()
             game.loadPgn(pgn)
         } catch (err) {
-            setStatus(`PGN을 읽을 수 없습니다: ${err.message}`, "error")
-            return
+            setStatus(`${prefix}PGN을 읽을 수 없습니다: ${err.message}`, "error")
+            return null
         }
         const history = game.history({verbose: true})
         if (history.length === 0) {
-            setStatus("수가 없는 대국입니다.", "error")
-            return
+            setStatus(`${prefix}수가 없는 대국입니다.`, "error")
+            return null
         }
         // chess.js는 없는 머리말을 "?"로 채운다 → 없는 것으로 본다
         const headers = Object.fromEntries(Object.entries(game.getHeaders()).filter(([, v]) => v && v !== "?"))
@@ -136,18 +159,18 @@ export function initReview(ctx) {
         const fens = [history[0].before, ...history.map(m => m.after)]
         const body = {fen: fens[0], moves: history.map(m => m.lan)}
 
-        setStatus("분석을 시작합니다…", "busy")
+        setStatus(`${prefix}분석을 시작합니다…`, "busy")
         let out
         try {
             out = await getJson(REVIEW_URL, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
         } catch {
-            if (mine === seq) setStatus("서버에 연결할 수 없습니다.", "error")
-            return
+            if (mine === seq) setStatus(`${prefix}서버에 연결할 수 없습니다.`, "error")
+            return null
         }
-        if (mine !== seq) return
+        if (mine !== seq) return null
         if (!out.res.ok || !out.data?.id) {
-            setStatus(`분석을 시작하지 못했습니다: ${out.data?.message || out.res.statusText} (${out.data?.error || "HTTP_" + out.res.status})`, "error")
-            return
+            setStatus(`${prefix}분석을 시작하지 못했습니다: ${out.data?.message || out.res.statusText} (${out.data?.error || "HTTP_" + out.res.status})`, "error")
+            return null
         }
         jobId = out.data.id
         els.progressBox.hidden = false
@@ -156,32 +179,117 @@ export function initReview(ctx) {
         while (st.status === "QUEUED" || st.status === "RUNNING") {
             els.progress.max = st.total
             els.progress.value = st.done
-            setStatus(st.status === "QUEUED" ? "다른 대국 분석이 끝나기를 기다리는 중…"
-                : `Stockfish가 분석하는 중… ${st.done}/${st.total} 포지션`, "busy")
+            setStatus(prefix + (st.status === "QUEUED" ? "다른 대국 분석이 끝나기를 기다리는 중…"
+                : `Stockfish가 분석하는 중… ${st.done}/${st.total} 포지션`), "busy")
             await new Promise(r => setTimeout(r, POLL_MS))
-            if (mine !== seq) return
+            if (mine !== seq) return null
             try {
                 const next = await getJson(`${REVIEW_URL}/${jobId}`)
-                if (mine !== seq) return
+                if (mine !== seq) return null
                 if (!next.res.ok) throw new Error(next.data?.message || "HTTP " + next.res.status)
                 st = next.data
                 failures = 0
             } catch (err) {
-                if (mine !== seq) return
+                if (mine !== seq) return null
                 if (++failures >= 5) {   // 잠깐 끊긴 것은 넘어가고, 계속 안 되면 멈춤
                     st = {status: "FAILED", message: "서버에서 진행 상황을 받지 못했습니다", error: "NO_RESPONSE"}
                 }
             }
         }
+        const id = jobId
         jobId = null
         els.progressBox.hidden = true
         if (st.status !== "DONE") {
             setStatus(st.status === "CANCELLED" ? "분석을 취소했습니다."
-                : `분석하지 못했습니다: ${st.message || ""} (${st.error || st.status})`, st.status === "CANCELLED" ? "" : "error")
+                : `${prefix}분석하지 못했습니다: ${st.message || ""} (${st.error || st.status})`, st.status === "CANCELLED" ? "" : "error")
+            return null
+        }
+        const data = {meta: info, fens, result: st.result, id}
+        done.set(pgn, data)
+        return data
+    }
+
+    // ---------- 여러 대국 요약 ----------
+    // 불러온 대국(내 색을 아는 것)을 차례로 분석한 뒤 서버에서 내 수만 묶어 요약 (POST /api/review/summary)
+    els.all.addEventListener("click", async () => {
+        if (!loaded) return
+        const mine = ++seq
+        await cancelJob()
+        const {user, site} = loaded
+        const games = loaded.games.filter(g => g.userColor)
+        els.stats.hidden = true
+        stats = null
+        const entries = []
+        let failed = 0
+        for (let i = 0; i < games.length; i++) {
+            const data = await runReview(games[i].pgn, {...games[i], site}, mine, `${i + 1}/${games.length}판 · `)
+            if (mine !== seq) return
+            if (data) entries.push(data)
+            else failed++
+        }
+        if (entries.length === 0) return   // 이유는 runReview가 상태 줄에 씀
+        setStatus("요약하는 중…", "busy")
+        const items = entries.map(d => ({id: d.id, color: d.meta.userColor === "black" ? "b" : "w"}))
+        let out
+        try {
+            out = await getJson(`${REVIEW_URL}/summary`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items})})
+        } catch {
+            if (mine === seq) setStatus("서버에 연결할 수 없습니다.", "error")
             return
         }
-        setStatus(null)
-        await show({meta: info, fens, result: st.result})
+        if (mine !== seq) return
+        if (!out.res.ok || !out.data?.perGame) {
+            // 서버가 오래된 분석 결과를 지웠으면(30분) 다시 분석해야 함
+            if (out.data?.error === "REVIEW_NOT_FOUND") done.clear()
+            setStatus(`요약하지 못했습니다: ${out.data?.message || out.res.statusText} (${out.data?.error || "HTTP_" + out.res.status})${out.data?.error === "REVIEW_NOT_FOUND" ? " — 다시 눌러 주세요." : ""}`, "error")
+            return
+        }
+        stats = {user, site, summary: out.data, entries}
+        renderStats()
+        els.stats.hidden = false
+        setStatus(failed ? `${entries.length}판을 묶었습니다 (${failed}판은 분석하지 못함).` : null)
+    })
+
+    const opponentOf = (m) => m.userColor === "black" ? m.white : m.black
+    const outcomeOf = (m) => m.result === "1/2-1/2" ? "무" : m.result === "*" ? "-"
+        : (m.result === "1-0") === (m.userColor !== "black") ? "승" : "패"
+
+    function renderStats() {
+        const s = stats.summary
+        els.statsTitle.textContent = `${stats.user}의 최근 ${s.games}판 요약 (${stats.site})`
+        const rows = [
+            ["둔 수", `${s.moves}수 (${s.games}판)`],
+            ["실수", `부정확 ${s.inaccuracies} · 실수 ${s.mistakes} · 블런더 ${s.blunders}`],
+            ["판당", `실수·블런더 ${((s.mistakes + s.blunders) / s.games).toFixed(1)}개`],
+            ["평균 손실", `수마다 기대 승률 ${s.avgLoss}%p`],
+        ]
+        els.statsTotals.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {textContent: v})]))
+        els.statsAdvice.replaceChildren(...s.advice.map(a => {
+            const li = el("li", {}, el("span", {textContent: a.text}))
+            if (a.examples.length) {
+                const ex = el("span", {className: "examples"}, "해당 수: ")
+                a.examples.forEach((ref, i) => {
+                    const b = el("button", {type: "button", className: "link", textContent: `${ref.game + 1}번째 판 ${ref.label}`})
+                    b.addEventListener("click", () => show(stats.entries[ref.game], ref.ply))
+                    ex.append(i ? ", " : "", b)
+                })
+                if (a.count > a.examples.length) ex.append(` 외 ${a.count - a.examples.length}개`)
+                li.append(ex)
+            }
+            if (a.practice) {
+                const b = el("button", {type: "button", className: "secondary practice-link", textContent: `${PRACTICE_TEXT[a.practice] || a.practice} 연습하기`})
+                b.addEventListener("click", () => ctx.practice(a.practice))
+                li.append(b)
+            }
+            return li
+        }))
+        els.statsGames.replaceChildren(...s.perGame.map(g => {
+            const m = stats.entries[g.game].meta
+            const open = el("button", {type: "button", className: "link", textContent: `${g.game + 1}. ${g.color === "w" ? "백" : "흑"} vs ${opponentOf(m)}`})
+            open.addEventListener("click", () => show(stats.entries[g.game]))
+            return el("tr", {}, el("td", {}, open), el("td", {textContent: outcomeOf(m)}), el("td", {textContent: g.inaccuracies}),
+                el("td", {textContent: g.mistakes}), el("td", {textContent: g.blunders}), el("td", {textContent: `${g.avgLoss}%p`}))
+        }))
     }
 
     async function cancelJob() {
@@ -199,11 +307,15 @@ export function initReview(ctx) {
     })
 
     // ---------- 결과 화면 ----------
-    async function show(data) {
+    // ply: 처음 보여 줄 수 (0 = 시작 포지션), side: 볼 쪽 (없으면 내 색, 모르면 백)
+    async function show(data, ply = 0, side = null) {
         await ctx.enter()
-        view = {...data, ply: 0, side: data.meta.userColor === "black" ? "b" : "w"}
+        view = {...data, ply, side: side || (data.meta.userColor === "black" ? "b" : "w")}
         els.setup.hidden = true
         els.games.hidden = true
+        els.allBox.hidden = true
+        els.stats.hidden = true
+        els.solveBox.hidden = true
         els.result.hidden = false
         els.detail.hidden = false
         const m = view.meta
@@ -349,8 +461,9 @@ export function initReview(ctx) {
         els.moves.querySelectorAll("button").forEach(b => {
             const current = Number(b.dataset.ply) === view.ply
             b.setAttribute("aria-current", String(current))
-            if (current) b.scrollIntoView({block: "nearest"})
+            if (current) keepVisible(els.moves, b)
         })
+        if (view.ply === 0) els.moves.scrollTop = 0
         const gx = m ? view.graph.x(m.ply) : -10
         view.graph.cursor.setAttribute("x1", gx)
         view.graph.cursor.setAttribute("x2", gx)
@@ -358,6 +471,13 @@ export function initReview(ctx) {
         els.last.disabled = els.next.disabled = view.ply === n
         els.nextError.disabled = nextErrorPly() === null
         renderDetail(m)
+    }
+
+    // 수순 목록 안에서만 스크롤한다. scrollIntoView는 페이지 전체도 함께 움직여, 수를 넘길 때마다 화면이 아래로 밀렸음
+    function keepVisible(list, item) {
+        const top = item.offsetTop - list.offsetTop, bottom = top + item.offsetHeight
+        if (top < list.scrollTop) list.scrollTop = top
+        else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight
     }
 
     // 고른 쪽의 다음 실수·블런더 (끝까지 없으면 처음부터 다시 찾음)
@@ -369,6 +489,7 @@ export function initReview(ctx) {
 
     function renderDetail(m) {
         els.legend.hidden = !m?.judgment
+        els.solve.hidden = !m?.judgment
         if (!m) {
             els.moveTitle.textContent = "시작 포지션"
             els.reasons.replaceChildren()
@@ -389,6 +510,25 @@ export function initReview(ctx) {
         els.lines.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {className: k.endsWith("수순") || k.endsWith("응수") ? "san-line" : "", textContent: v})]))
         ctx.setStatus(m.judgment ? `${who}의 ${JUDGMENT_TEXT[m.judgment]}: ${moveLabel(m)}${MARK[m.judgment]}` : `${who}: ${moveLabel(m)}`,
             m.judgment === "BLUNDER" ? "wrong" : m.judgment ? "accepted" : "")
+    }
+
+    // 실수한 수 직전 포지션을 직접 풀어 보기: 분석 화면은 접어 두고(paused) 풀이 모드로, 끝나면 그 수로 돌아옴
+    els.solve.addEventListener("click", () => {
+        const m = view?.ply > 0 ? view.result.moves[view.ply - 1] : null
+        if (!m?.judgment) return
+        paused = view
+        const who = m.color === "w" ? "백" : "흑"
+        els.solveText.textContent = `${moveLabel(m)} 직전 포지션 (${who} 차례). 대국에서는 ${m.san}${MARK[m.judgment]}를 뒀습니다 — 더 나은 수를 찾아 판에서 둬 보세요.`
+        ctx.solve(view.fens[m.ply - 1])
+    })
+    els.solveBack.addEventListener("click", () => resume())
+    els.solveRetry.addEventListener("click", () => ctx.retrySolve())
+
+    async function resume() {
+        if (!paused) return
+        const v = paused
+        paused = null
+        await show(v, v.ply, v.side)
     }
 
     els.first.addEventListener("click", () => goto(0))
@@ -414,9 +554,15 @@ export function initReview(ctx) {
             view = null
             els.result.hidden = true
             els.detail.hidden = true
+            els.tip.hidden = true
+            if (paused) {   // 실수 포지션을 푸는 중: 안내와 "분석으로 돌아가기"만 보임
+                els.solveBox.hidden = false
+                return
+            }
             els.setup.hidden = false
             els.games.hidden = els.games.childElementCount === 0   // 불러온 목록은 남겨 둠 (다른 대국 고르기)
-            els.tip.hidden = true
+            els.allBox.hidden = els.games.hidden || !loaded || loaded.games.filter(g => g.userColor).length < 2
+            els.stats.hidden = !stats
         },
     }
 }

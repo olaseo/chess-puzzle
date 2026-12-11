@@ -191,6 +191,14 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
   `examples`: 해당 수("12. Nd5"), `practice`: 이어서 연습할 테마 연습 종류(`GET /api/puzzles/random`의 theme, 없으면 null)
 - 에러: 400 `BAD_REQUEST`(수 없음·600개 초과), 400 `ILLEGAL_MOVE`("3번째 수가 불법 수입니다: e1e3"), 400 `INVALID_FEN`, 404 `REVIEW_NOT_FOUND`, 503 `REVIEW_BUSY`(대기 4개 초과), 503 `ENGINE_UNAVAILABLE`
 
+### POST /api/review/summary — 여러 대국 묶기 (2026-12-11 추가)
+끝난 분석 여러 개에서 한 사람이 둔 수만 모아 요약한다 (엔진 호출 없음, 바로 응답).
+- 요청 `{"items": [{"id": "<분석 id>", "color": "w"|"b"}, ...]}` — 1~50개. 순서가 응답의 대국 번호(0부터)
+- 응답 `{games, moves, inaccuracies, mistakes, blunders, avgLoss, advice[], perGame[]}`
+  - `advice[]`: `{key, count, text, examples, practice}` — 규칙·`key`는 한 대국과 같음. `examples[]`: `{game, ply, label}` (최대 6개, `count`가 전체 수)
+  - `perGame[]`: `{game, id, color, moves, inaccuracies, mistakes, blunders, avgLoss}`
+- 에러: 400 `BAD_REQUEST`(빈 목록·50개 초과·color 형식), 404 `REVIEW_NOT_FOUND`(없는 id — 결과 보관 30분이 지남), 409 `REVIEW_NOT_READY`(아직 안 끝났거나 실패한 분석)
+
 ### 대국 분석 판정 규칙 (구현값 review/ReviewJudge, 이유는 DECISIONS "대국 분석")
 | 항목 | 값 |
 |---|---|

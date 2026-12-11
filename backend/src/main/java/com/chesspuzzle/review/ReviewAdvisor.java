@@ -20,6 +20,8 @@ import java.util.Map;
 public final class ReviewAdvisor {
     /** 충고 하나에 보여 주는 예시 수 개수. */
     static final int MAX_EXAMPLES = 3;
+    /** 여러 대국 요약의 충고 하나에 보여 주는 예시 수 개수. */
+    static final int MAX_COMBINED_EXAMPLES = 6;
     /** 실수·블런더가 이 이상이고 그 절반 넘게 한 단계에 몰리면 단계 충고를 붙인다. */
     static final int PHASE_MIN_ERRORS = 3;
 
@@ -40,24 +42,67 @@ public final class ReviewAdvisor {
     }
 
     static List<Advice> advice(List<MoveReview> mine) {
-        List<MoveReview> errors = mine.stream()
-                .filter(m -> m.judgment() == Judgment.MISTAKE || m.judgment() == Judgment.BLUNDER).toList();
-        Map<String, List<String>> groups = new LinkedHashMap<>();
-        for (MoveReview m : errors) {
-            for (Reason r : m.reasons()) {
-                groups.computeIfAbsent(key(r), k -> new ArrayList<>()).add(label(m));
+        return raw(mine.stream().map(m -> new Entry(m, 0)).toList()).stream()
+                .map(r -> new Advice(r.key(), r.count(), r.text(),
+                        r.examples().stream().limit(MAX_EXAMPLES).map(e -> label(e.move())).toList(), r.practice()))
+                .toList();
+    }
+
+    /** 수 하나와 그 수가 나온 대국 번호 (여러 대국을 묶을 때, 0부터). */
+    record Entry(MoveReview move, int game) {
+    }
+
+    /** 충고 하나 (예시는 자르기 전 전체). */
+    record Raw(String key, int count, String text, List<Entry> examples, String practice) {
+    }
+
+    /**
+     * 여러 대국에서 한 사람이 둔 수를 묶어 요약한다. sides: 대국마다 (분석 결과, 그 사람의 색 "w"/"b", 분석 id).
+     * 충고 규칙은 한 대국과 같고, 예시는 어느 대국의 몇 번째 수인지 함께 준다.
+     */
+    public static ReviewSummary combine(List<ReviewSummary.Side> sides) {
+        List<Entry> all = new ArrayList<>();
+        List<ReviewSummary.GameRow> rows = new ArrayList<>();
+        for (int g = 0; g < sides.size(); g++) {
+            ReviewSummary.Side side = sides.get(g);
+            SideSummary one = summarize(side.result().moves(), side.color());
+            rows.add(new ReviewSummary.GameRow(g, side.id(), side.color(), one.moves(), one.inaccuracies(),
+                    one.mistakes(), one.blunders(), one.avgLoss()));
+            final int game = g;
+            side.result().moves().stream().filter(m -> m.color().equals(side.color()))
+                    .forEach(m -> all.add(new Entry(m, game)));
+        }
+        List<MoveReview> moves = all.stream().map(Entry::move).toList();
+        double avg = moves.isEmpty() ? 0.0 : round1(moves.stream().mapToDouble(MoveReview::loss).sum() / moves.size());
+        List<ReviewSummary.CombinedAdvice> advice = raw(all).stream()
+                .map(r -> new ReviewSummary.CombinedAdvice(r.key(), r.count(), r.text(),
+                        r.examples().stream().limit(MAX_COMBINED_EXAMPLES)
+                                .map(e -> new ReviewSummary.Ref(e.game(), e.move().ply(), label(e.move()))).toList(),
+                        r.practice()))
+                .toList();
+        return new ReviewSummary(sides.size(), moves.size(), count(moves, Judgment.INACCURACY),
+                count(moves, Judgment.MISTAKE), count(moves, Judgment.BLUNDER), avg, advice, List.copyOf(rows));
+    }
+
+    static List<Raw> raw(List<Entry> mine) {
+        List<Entry> errors = mine.stream()
+                .filter(e -> e.move().judgment() == Judgment.MISTAKE || e.move().judgment() == Judgment.BLUNDER).toList();
+        Map<String, List<Entry>> groups = new LinkedHashMap<>();
+        for (Entry e : errors) {
+            for (Reason r : e.move().reasons()) {
+                groups.computeIfAbsent(key(r), k -> new ArrayList<>()).add(e);
             }
         }
-        List<Advice> out = new ArrayList<>();
-        groups.forEach((key, examples) -> out.add(new Advice(key, examples.size(), text(key, examples.size()),
-                examples.stream().limit(MAX_EXAMPLES).toList(), practice(key))));
-        out.sort(Comparator.comparingInt(Advice::count).reversed());   // 안정 정렬: 같은 수면 먼저 나온 유형이 앞
+        List<Raw> out = new ArrayList<>();
+        groups.forEach((key, examples) -> out.add(new Raw(key, examples.size(), text(key, examples.size()),
+                List.copyOf(examples), practice(key))));
+        out.sort(Comparator.comparingInt(Raw::count).reversed());   // 안정 정렬: 같은 수면 먼저 나온 유형이 앞
 
-        Advice phase = phaseAdvice(errors);
+        Raw phase = phaseAdvice(errors);
         if (phase != null) out.add(phase);
         if (out.isEmpty()) {
-            boolean clean = mine.stream().noneMatch(m -> m.judgment() != null);
-            out.add(new Advice("NONE", 0, clean
+            boolean clean = mine.stream().noneMatch(e -> e.move().judgment() != null);
+            out.add(new Raw("NONE", 0, clean
                     ? "눈에 띄는 실수가 없습니다."
                     : "큰 실수(실수·블런더)는 없습니다. 부정확한 수에서 엔진의 더 나은 수를 비교해 보세요.", List.of(), null));
         }
@@ -81,7 +126,7 @@ public final class ReviewAdvisor {
     private static String text(String key, int n) {
         if (key.startsWith("ALLOWED_") && !key.equals("ALLOWED_MATE")) {
             Theme t = Theme.valueOf(key.substring("ALLOWED_".length()));
-            return "상대의 " + ReviewJudge.themeName(t) + "를 " + n + "번 허용했습니다. 수를 두기 전에 상대의 다음 수 중 체크·잡기·위협을 먼저 찾아보세요. "
+            return "상대의 " + ReviewJudge.themeObject(t) + " " + n + "번 허용했습니다. 수를 두기 전에 상대의 다음 수 중 체크·잡기·위협을 먼저 찾아보세요. "
                     + allowedHint(t);
         }
         if (key.startsWith("MISSED_") && !key.equals("MISSED_MATE") && !key.equals("MISSED_MATERIAL")) {
@@ -121,11 +166,11 @@ public final class ReviewAdvisor {
         };
     }
 
-    private static Advice phaseAdvice(List<MoveReview> errors) {
+    private static Raw phaseAdvice(List<Entry> errors) {
         if (errors.size() < PHASE_MIN_ERRORS) return null;
-        Map<Phase, List<String>> byPhase = new EnumMap<>(Phase.class);
-        for (MoveReview m : errors) byPhase.computeIfAbsent(m.phase(), p -> new ArrayList<>()).add(label(m));
-        for (Map.Entry<Phase, List<String>> e : byPhase.entrySet()) {
+        Map<Phase, List<Entry>> byPhase = new EnumMap<>(Phase.class);
+        for (Entry e : errors) byPhase.computeIfAbsent(e.move().phase(), p -> new ArrayList<>()).add(e);
+        for (Map.Entry<Phase, List<Entry>> e : byPhase.entrySet()) {
             int n = e.getValue().size();
             if (n * 2 <= errors.size()) continue;
             String text = switch (e.getKey()) {
@@ -133,7 +178,7 @@ public final class ReviewAdvisor {
                 case MIDDLEGAME -> "실수·블런더 " + errors.size() + "개 중 " + n + "개가 미들게임에서 나왔습니다. 위의 유형별 충고를 수를 두기 전 확인 순서로 써 보세요.";
                 case ENDGAME -> "실수·블런더 " + errors.size() + "개 중 " + n + "개가 엔드게임에서 나왔습니다. 킹을 적극적으로 쓰고, 통과한 폰과 상대 킹의 거리를 세어 보세요.";
             };
-            return new Advice("PHASE_" + e.getKey(), n, text, e.getValue().stream().limit(MAX_EXAMPLES).toList(), null);
+            return new Raw("PHASE_" + e.getKey(), n, text, List.copyOf(e.getValue()), null);
         }
         return null;
     }

@@ -1,4 +1,4 @@
-# HANDOFF — 마지막 갱신: 2026-12-11 (대국 분석 추가)
+# HANDOFF — 마지막 갱신: 2026-12-11 (대국 분석 2차: 여러 대국 요약·실수 포지션 풀기)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
@@ -8,7 +8,8 @@
 - Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **170개**(건너뜀 0, 3회), recognizer 88, e2e **26/26**(2회). Stockfish 19
+- backend **172개**(건너뜀 0, 2회), recognizer 88, e2e **29/29**(2회). Stockfish 19
+- 대국 분석 2차(여러 대국 요약 `POST /api/review/summary`, 실수 포지션 다시 풀기, 복기 중 화면 밀림 수정) — 브랜치 `claude/great-lovelace-orkkty`, main 병합 전
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
 ## 이번 세션 (2026-12-11, 사용자: "아이디로 대국 불러와 실수·충고, 규칙 기반으로 바로")
@@ -42,7 +43,7 @@
 - README는 저장소에 없어 CI 설명은 CLAUDE.md 명령에만 넣음
 
 ## 바로 다음 할 일
-1. **대국 분석 다듬기**(사용자가 써 본 뒤 정함): 형세 실수 설명 보강, 여러 대국 묶은 통계, 실수 포지션을 바로 퍼즐로 풀기, 시간(%clk) 반영 중 무엇부터 할지
+1. 사용자가 써 본 뒤 정함 — 후보: 형세 실수 설명 보강, 요약에서 "실수 포지션 이어 풀기"(여러 판의 블런더를 연달아), 시간(%clk) 반영
 2. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거로 넣음 — DECISIONS)
 3. 서버 응수(opponentReply)가 실행마다 바뀌는 원인 — 프롬프트 docs/prompts/next-session-reply-determinism.md (그대로 남음)
 
