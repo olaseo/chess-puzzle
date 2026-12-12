@@ -137,4 +137,17 @@ class StockfishGradingTest {
         assertThat(right.feedback()).isEqualTo("정답입니다. 체크메이트! 다른 정답: Rb8#");
         assertThat(right.acceptedMoves()).contains("b1b8");
     }
+
+    // CONVERT (우세 지키기): 퀸 하나 더 많은 끝내기 — 안전한 수는 정답·이어 감, 스테일메이트는 오답
+    @Test
+    void convertKeepsTheWinOrLosesIt() {
+        String fen = "7k/8/8/8/8/8/6Q1/6K1 w - - 0 1";
+        GradeResponse safe = service.grade(new GradeRequest(fen, "g1f2", Goal.CONVERT, null, null, 6));
+        assertThat(safe.verdict()).as(safe.feedback()).isEqualTo(Verdict.CORRECT);
+        assertThat(safe.puzzleFinished()).isFalse();
+        assertThat(safe.opponentReply()).isNotNull();
+        GradeResponse stalemate = service.grade(new GradeRequest(fen, "g2g6", Goal.CONVERT, null, null, 6));
+        assertThat(stalemate.verdict()).as(stalemate.feedback()).isEqualTo(Verdict.WRONG);
+        assertThat(stalemate.puzzleFinished()).isTrue();
+    }
 }

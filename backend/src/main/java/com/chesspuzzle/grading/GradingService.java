@@ -48,6 +48,13 @@ public class GradingService {
      */
     static final int MATERIAL_EVAL_DROP_CP = 150;
 
+    /**
+     * CONVERT(우세 지키기): 기대 승률 손실(최선 − 둔 수, %p)이 이 미만이면 CORRECT / ACCEPTED, 그 이상이면 WRONG.
+     * 대국 분석의 부정확(5)·실수(10) 경계와 같은 값 — 분석에서 "실수"로 나올 수만 오답 (docs/DECISIONS.md "마무리 연습").
+     */
+    public static final double CONVERT_FULL_LOSS = 5.0;
+    public static final double CONVERT_OK_LOSS = 10.0;
+
     private final EnginePool pool;
     private final TacticDetector tactics;
 
@@ -162,6 +169,13 @@ public class GradingService {
                 lineOk = l -> l.score().isWinningMate() || evalMatchesBest(l.score(), best)
                         || (materialGain(root, l.moves()) >= need && !isLosingMate(l.score()) && evalHolds(l.score(), best));
             }
+            case CONVERT -> {
+                // 최선수는 손실 0 (둔 뒤 재분석이 흔들려도 같은 수를 떨어뜨리지 않음 — BEST와 같은 원칙)
+                double loss = playedIsBest ? 0.0 : best.winPercent() - played.winPercent();
+                ok = loss < CONVERT_OK_LOSS;
+                full = loss < CONVERT_FULL_LOSS;
+                lineOk = l -> best.winPercent() - l.score().winPercent() < CONVERT_OK_LOSS;
+            }
             default -> {
                 // 엔진 최선수는 항상 결과 OK: 둔 뒤 재분석 평가가 루트 평가와 허용 범위 넘게 흔들려도
                 // 같은 수를 WRONG으로 하지 않는다 (docs/DECISIONS.md "BEST: 최선수면 결과 OK")
@@ -194,7 +208,7 @@ public class GradingService {
         boolean continues = moreMoves && ok && !checkmate && !stalemate;
         String reply = continues ? afterAnalysis.bestMove() : null;
 
-        String feedback = feedback(verdict, goal, move, bestLine.firstMove(), checkmate, played, theme,
+        String feedback = feedback(verdict, goal, move, bestLine.firstMove(), checkmate, played, best, theme,
                 themeMissing, playedGain, bestGain, evalCollapsed, accepted, notes, san);
 
         boolean materialGoal = goal == Goal.WIN_MATERIAL;
@@ -261,7 +275,7 @@ public class GradingService {
     }
 
     private static String feedback(Verdict verdict, Goal goal, String move, String bestMove, boolean checkmate,
-                                   Score played, Theme theme, boolean themeMissing, int playedGain, int bestGain,
+                                   Score played, Score best, Theme theme, boolean themeMissing, int playedGain, int bestGain,
                                    boolean evalCollapsed, Set<String> accepted, List<String> notes, UnaryOperator<String> san) {
         StringBuilder sb = new StringBuilder();
         List<String> others = accepted.stream().filter(m -> !m.equals(move)).map(san).toList();
@@ -274,6 +288,8 @@ public class GradingService {
                 sb.append("인정합니다.");
                 if (themeMissing) {
                     sb.append(" 결과는 좋지만 목표 전술(").append(theme).append(")을 쓰지 않았습니다.");
+                } else if (goal == Goal.CONVERT) {
+                    sb.append(" 우세는 지키지만 조금 줄었습니다 (기대 승률 ").append(pct(best)).append(" → ").append(pct(played)).append(").");
                 } else if (goal == Goal.WIN_MATERIAL) {
                     sb.append(" 기물을 얻지만(").append(signed(playedGain)).append(") 최선은 ")
                             .append(signed(bestGain)).append("입니다.");
@@ -289,6 +305,7 @@ public class GradingService {
                     case WIN_MATERIAL -> sb.append(evalCollapsed
                             ? " 기물은 얻지만(" + signed(playedGain) + ") 그 뒤 형세가 크게 나빠집니다 (평가가 최선보다 크게 낮음)."
                             : " 최선의 방어에 기물 득실이 " + signed(playedGain) + "입니다 (최선 " + signed(bestGain) + ").");
+                    case CONVERT -> sb.append(" 우세가 크게 줄었습니다 (기대 승률 ").append(pct(best)).append(" → ").append(pct(played)).append(").");
                     default -> sb.append(" 최선수보다 평가가 크게 떨어집니다.");
                 }
                 sb.append(" 최선수: ").append(san.apply(bestMove));
@@ -296,6 +313,10 @@ public class GradingService {
         }
         for (String n : notes) sb.append(' ').append(n);
         return sb.toString();
+    }
+
+    private static String pct(Score s) {
+        return Math.round(s.winPercent()) + "%";
     }
 
     private static String signed(int v) {

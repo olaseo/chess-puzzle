@@ -8,6 +8,14 @@ import com.chesspuzzle.chess.Color;
  */
 public record Score(Integer cp, Integer mate) implements Comparable<Score> {
     private static final int MATE_BASE = 100_000;
+    /** 평가(센티폰) → 기대 승률 곡선의 기울기. Lichess가 공개한 값 (docs/DECISIONS.md "대국 분석"). */
+    public static final double WIN_CURVE = 0.00368208;
+
+    /** 이 평가의 주인(차례인 쪽, 또는 fromMoverView로 바꾼 쪽) 기준 기대 승률(%). 메이트는 100 / 0. */
+    public double winPercent() {
+        if (mate != null) return mate > 0 ? 100.0 : 0.0;
+        return 50.0 + 50.0 * (2.0 / (1.0 + Math.exp(-WIN_CURVE * cp)) - 1.0);
+    }
 
     public static Score centipawns(int cp) {
         return new Score(cp, null);
