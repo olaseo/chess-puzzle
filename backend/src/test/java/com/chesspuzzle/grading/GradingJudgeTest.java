@@ -257,4 +257,49 @@ class GradingJudgeTest {
         assertThat(r.puzzleFinished()).isTrue();
         assertThat(r.opponentReply()).isNull();
     }
+
+    // ---------- CONVERT (우세 지키기): 최선이 아니어도 기대 승률을 지키면 정답 — 대국 분석의 마무리 연습
+    private static final String QUEEN_UP = "7k/6pp/8/8/8/8/5PPP/3Q2K1 w - - 0 1";
+
+    private GradeResponse convert(String move, int afterCpForBlack, Integer movesLeft) {
+        Analysis root = analysis(Score.centipawns(900), "d1d8", "h8g8");   // 최선 +9.00 (기대 승률 약 96%)
+        return service.judge(new GradeRequest(QUEEN_UP, move, Goal.CONVERT, null, null, movesLeft),
+                Board.fromFen(QUEEN_UP), move, root, analysis(Score.centipawns(afterCpForBlack), "h7h6"));
+    }
+
+    @Test
+    void convertAcceptsSafeMovesThatKeepTheWin() {
+        // +9.00 → +7.00: 최선(BEST 기준이면 오답)이 아니어도 기대 승률은 96% → 93%로 거의 그대로 → 정답
+        GradeResponse safe = convert("d1d4", -700, null);
+        assertThat(safe.verdict()).isEqualTo(Verdict.CORRECT);
+        assertThat(safe.goal()).isEqualTo(Goal.CONVERT);
+        assertThat(safe.acceptedMoves()).contains("d1d8", "d1d4");
+        // 같은 수가 BEST 목표에서는 오답 (허용 범위 0.9폰을 넘음) — 두 목표가 다르게 채점함
+        assertThat(service.judge(new GradeRequest(QUEEN_UP, "d1d4", Goal.BEST, null, null), Board.fromFen(QUEEN_UP), "d1d4",
+                analysis(Score.centipawns(900), "d1d8", "h8g8"), analysis(Score.centipawns(-700), "h7h6")).verdict())
+                .isEqualTo(Verdict.WRONG);
+    }
+
+    @Test
+    void convertGradesByWinChanceLoss() {
+        // +9.00(96.5%) → +5.50(88.3%): 손실 약 8.2%p → 인정
+        GradeResponse slipped = convert("d1d4", -550, null);
+        assertThat(slipped.verdict()).isEqualTo(Verdict.ACCEPTED);
+        assertThat(slipped.feedback()).contains("우세는 지키지만 조금 줄었습니다 (기대 승률 96% → 88%)");
+        // +9.00 → +1.00(59%): 우세를 잃음 → 오답
+        GradeResponse thrown = convert("d1d4", -100, null);
+        assertThat(thrown.verdict()).isEqualTo(Verdict.WRONG);
+        assertThat(thrown.feedback()).contains("우세가 크게 줄었습니다 (기대 승률 96% → 59%)").contains("최선수: d1d8");
+        // 엔진 최선수는 둔 뒤 재분석이 낮게 나와도 정답
+        assertThat(convert("d1d8", -100, null).verdict()).isEqualTo(Verdict.CORRECT);
+    }
+
+    @Test
+    void convertContinuesWhileMovesAreLeft() {
+        GradeResponse more = convert("d1d4", -700, 6);
+        assertThat(more.puzzleFinished()).isFalse();
+        assertThat(more.opponentReply()).isEqualTo("h7h6");
+        assertThat(convert("d1d4", -700, 1).puzzleFinished()).as("마지막 수").isTrue();
+        assertThat(convert("d1d4", -100, 6).puzzleFinished()).as("오답이면 끝").isTrue();
+    }
 }

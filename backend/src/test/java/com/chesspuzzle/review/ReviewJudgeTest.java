@@ -165,6 +165,72 @@ class ReviewJudgeTest {
         assertThat(a.findings()).extracting(Finding::code).containsExactly(ReasonCode.MOVED_INTO_CAPTURE);
     }
 
+    // ---------- 이기는 형세에서 흔들린 수: 어긴 원칙 ----------
+
+    private ReasonCode slip(String fen, String move, Analysis root, Analysis after) {
+        Assessment a = assess(fen, move, root, after);
+        assertThat(a.judgment()).isNotNull();
+        assertThat(a.findings()).hasSize(1);
+        return a.findings().get(0).code();
+    }
+
+    @Test
+    void winningSlipNamesTheBrokenPrinciple() {
+        // 반격 허용: 조용한 수를 뒀더니 상대 룩이 1선 체크
+        String rookFen = "4k3/8/8/8/8/5N2/r7/4K3 w - - 0 1";
+        Assessment counter = assess(rookFen, "f3g5", analysis(cp(600), "f3d4", "e8d7"), analysis(cp(-150), "a2a1", "e1e2"));
+        assertThat(counter.findings()).containsExactly(new Finding(ReasonCode.WINNING_COUNTERPLAY, null, null, null, null, null));
+        assertThat(ReviewJudge.describe(counter.findings().get(0), counter, "Nd4", "Ra1+"))
+                .contains("반격을 줬습니다: Ra1+ 체크가 들어옵니다").contains("더 나은 수: Nd4");
+
+        // 필요 없는 체크: 체크를 걸었지만 최선은 조용한 수
+        assertThat(slip("4k3/8/8/8/8/5N2/8/4K2R w - - 0 1", "h1h8",
+                analysis(cp(600), "f3d4", "e8d7"), analysis(cp(-150), "e8e7"))).isEqualTo(ReasonCode.WINNING_CHECK);
+
+        // 욕심: 최선은 조용한 수였는데 폰을 잡음
+        assertThat(slip("4k3/8/3p4/8/4N3/8/8/4K3 w - - 0 1", "e4d6",
+                analysis(cp(600), "e4c3", "e8d7"), analysis(cp(-150), "e8e7"))).isEqualTo(ReasonCode.WINNING_GREED);
+
+        // 교환 회피: 룩+나이트 대 룩으로 앞서는데 룩 교환(최선)을 피함
+        Assessment trade = assess("3rk3/8/8/8/8/8/8/3RKN2 w - - 0 1", "f1e3",
+                analysis(cp(500), "d1d8", "e8d8"), analysis(cp(-100), "e8f7"));
+        assertThat(trade.findings()).containsExactly(
+                new Finding(ReasonCode.WINNING_AVOIDED_TRADE, null, null, null, PieceType.ROOK, null));
+        assertThat(ReviewJudge.describe(trade.findings().get(0), trade, "Rxd8+", "Kf7")).contains("룩 교환(Rxd8+)을 피했습니다");
+
+        // 엔드게임 기본: 최선이 킹 전진
+        assertThat(slip("8/8/4k3/8/8/4K3/4P3/8 w - - 0 1", "e3f3",
+                analysis(cp(700), "e3d4", "e6d6"), analysis(cp(-200), "e6e5"))).isEqualTo(ReasonCode.WINNING_ENDGAME);
+
+        // 어느 것도 아니면 일반 (이기는 형세에서 우세를 줄임)
+        Assessment plain = assess(KNIGHT_VS_PAWN, "f3g5", analysis(cp(600), "f3d4", "e8d7"), analysis(cp(-150), "e8d7"));
+        assertThat(plain.findings()).extracting(Finding::code).containsExactly(ReasonCode.WINNING_SLIP);
+        assertThat(ReviewJudge.describe(plain.findings().get(0), plain, "Nd4", "Kd7")).contains("이기는 형세 → 유리한 형세").contains("더 나은 수: Nd4.");
+
+        // 이기는 형세가 아니면(최선 75%) 예전처럼 형세 실수
+        assertThat(slip(KNIGHT_VS_PAWN, "f3g5", analysis(cp(300), "f3d4", "e8d7"), analysis(cp(-50), "e8d7")))
+                .isEqualTo(ReasonCode.POSITION);
+    }
+
+    @Test
+    void passedPawn() {
+        Board b = Board.fromFen("4k3/p7/8/1P6/4p3/8/4PP2/4K3 w - - 0 1");
+        assertThat(ReviewJudge.isPassedPawn(b, com.chesspuzzle.chess.Square.parse("b5"), com.chesspuzzle.chess.Color.WHITE))
+                .as("a7 폰이 옆줄 앞에 있음").isFalse();
+        assertThat(ReviewJudge.isPassedPawn(b, com.chesspuzzle.chess.Square.parse("f2"), com.chesspuzzle.chess.Color.WHITE))
+                .as("e4 폰이 옆줄 앞에 있음").isFalse();
+        assertThat(ReviewJudge.isPassedPawn(b, com.chesspuzzle.chess.Square.parse("a7"), com.chesspuzzle.chess.Color.BLACK))
+                .as("b5 폰은 뒤쪽(이미 지나침)이 아니라 앞쪽 옆줄").isFalse();
+        Board free = Board.fromFen("4k3/8/8/1P6/8/8/8/4K3 w - - 0 1");
+        assertThat(ReviewJudge.isPassedPawn(free, com.chesspuzzle.chess.Square.parse("b5"), com.chesspuzzle.chess.Color.WHITE)).isTrue();
+    }
+
+    @Test
+    void convertGoalUsesTheSameBoundariesAsReviewJudgments() {
+        assertThat(com.chesspuzzle.grading.GradingService.CONVERT_FULL_LOSS).isEqualTo(ReviewJudge.INACCURACY_LOSS);
+        assertThat(com.chesspuzzle.grading.GradingService.CONVERT_OK_LOSS).isEqualTo(ReviewJudge.MISTAKE_LOSS);
+    }
+
     // ---------- 좋은 수 ----------
 
     @Test

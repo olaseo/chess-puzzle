@@ -179,7 +179,8 @@ async function startPuzzle() {
     setMode("solve")
     game = new Chess(puzzle.fen)
     // 연습 퍼즐(MATE 아님): 정답 수순의 내 수 개수만큼 둔다 — 서버에 남은 수(movesLeft)를 알려 응수를 받음
-    const movesLeft = puzzle.lichess && puzzle.goal !== "MATE" ? (puzzle.lichess.solution.length + 1) / 2 : null
+    // 대국 분석의 마무리 연습(goal CONVERT)은 정한 수만큼 Stockfish 응수를 받으며 이어 둔다
+    const movesLeft = puzzle.movesLeft ?? (puzzle.lichess && puzzle.goal !== "MATE" ? (puzzle.lichess.solution.length + 1) / 2 : null)
     step = {goal: puzzle.goal, mateIn: puzzle.mateIn, theme: puzzle.theme, movesLeft}
     history = []
     renderMoveList()
@@ -213,7 +214,9 @@ async function startPuzzle() {
     await board.setPosition(puzzle.fen, false)
     if (seq !== requestSeq) return
     board.enableMoveInput(onMoveInput, color)
-    setStatus(`${side} 차례입니다. 한 수를 두세요.`)
+    setStatus(puzzle.goal === "CONVERT"
+        ? `${side} 차례 — 마무리 연습: ${movesLeft}수 동안 우세를 지키세요 (상대는 Stockfish). 최선수가 아니어도 우세를 지키면 정답입니다.`
+        : `${side} 차례입니다. 한 수를 두세요.`)
 }
 
 function setStatus(text, kind = "") {
@@ -382,6 +385,9 @@ function finishPuzzle(r, problem = null) {
         text = `퍼즐 완료: ${VERDICT_TEXT[overall]}.`
     }
     if (puzzle.fromReview) {
+        if (puzzle.goal === "CONVERT" && overall !== "WRONG") {
+            text = game.isCheckmate() ? `마무리 연습 완료: ${n}수 만에 메이트했습니다.` : `마무리 연습 완료: ${n}수 동안 우세를 지켰습니다.`
+        }
         setStatus(text + ` "분석으로 돌아가기"로 대국으로 돌아가거나 "다시 풀기"로 다시 풀 수 있습니다.`, overall.toLowerCase())
         return
     }
@@ -433,7 +439,7 @@ function renderMoveList() {
 
 // ---------- 결과 표시 ----------
 const VERDICT_TEXT = {CORRECT: "정답", ACCEPTED: "인정", WRONG: "오답"}
-const GOAL_TEXT = {MATE: "메이트", WIN_MATERIAL: "기물 이득", BEST: "최선수"}
+const GOAL_TEXT = {MATE: "메이트", WIN_MATERIAL: "기물 이득", BEST: "최선수", CONVERT: "우세 지키기"}
 const THEME_TEXT = {FORK: "포크 (FORK)", PIN: "핀 (PIN)", SKEWER: "스큐어 (SKEWER)",
     DISCOVERED_ATTACK: "디스커버드 어택 (DISCOVERED_ATTACK)", HANGING_PIECE: "공짜 기물 (HANGING_PIECE)"}
 
@@ -1089,8 +1095,11 @@ const review = initReview({
     },
     exit: () => backToEdit(),
     // 실수한 수 직전 포지션을 풀이 모드로 (목표는 엔진 추정). 돌아올 때는 review.resume()
-    solve(fen) {
-        puzzle = {fen, goal: null, mateIn: null, theme: null, fromReview: true}
+    // convertMoves를 주면 마무리 연습: 그 수만큼 Stockfish를 상대로 우세를 지키는지 채점 (goal CONVERT)
+    solve(fen, convertMoves = null) {
+        puzzle = convertMoves
+            ? {fen, goal: "CONVERT", mateIn: null, theme: null, fromReview: true, movesLeft: convertMoves}
+            : {fen, goal: null, mateIn: null, theme: null, fromReview: true}
         showSetupError(null)
         return startPuzzle()
     },

@@ -107,4 +107,18 @@ class ReviewAdvisorTest {
         assertThat(sum.perGame().get(1).color()).isEqualTo("b");
         assertThat(sum.perGame().get(1).avgLoss()).isEqualTo(8.0);
     }
+
+    @Test
+    void winningSlipsGetTheirOwnAdviceWithoutAPracticeTheme() {
+        List<MoveReview> moves = List.of(
+                move(1, Judgment.MISTAKE, Phase.MIDDLEGAME, 12.0, reason(ReasonCode.WINNING_COUNTERPLAY, null)),
+                move(3, Judgment.BLUNDER, Phase.MIDDLEGAME, 20.0, reason(ReasonCode.WINNING_COUNTERPLAY, null)),
+                move(5, Judgment.MISTAKE, Phase.ENDGAME, 11.0, reason(ReasonCode.WINNING_SLIP, null)));
+        List<Advice> advice = ReviewAdvisor.summarize(moves, "w").advice();
+        assertThat(advice.get(0).key()).isEqualTo("WINNING_COUNTERPLAY");
+        assertThat(advice.get(0).text()).contains("반격을 준 수가 2번");
+        assertThat(advice.get(0).practice()).isNull();
+        assertThat(advice.get(1).key()).isEqualTo("WINNING_SLIP");
+        assertThat(advice.get(1).practice()).isNull();
+    }
 }

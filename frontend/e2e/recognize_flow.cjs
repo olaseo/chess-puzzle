@@ -869,6 +869,49 @@ async function step(name, fn) {
         await page.setViewportSize({width: 1200, height: 1000})
     })
 
+    await step("대국 분석: 마무리 연습 — 이기던 포지션에서 Stockfish를 상대로 우세 지키기 (안전한 수 정답·응수 이어짐, 스테일메이트는 오답)", async () => {
+        // 퀸 하나 더 많은 끝내기를 스테일메이트로 비긴 대국
+        await page.fill("#reviewPgn", '[SetUp "1"]\n[FEN "7k/8/8/8/8/8/6Q1/6K1 w - - 0 1"]\n\n1. Qg6 1/2-1/2')
+        await page.click("#reviewPgnStart")
+        await page.waitForSelector("#reviewResult:not([hidden])", {timeout: 60000})
+        assert.equal(await page.isVisible("#reviewConvert"), false, "시작 포지션에서는 숨김")
+        await page.click("#reviewNextError")
+        await page.waitForFunction(() => /1\. Qg6\?\?/.test(document.querySelector("#reviewMoveTitle").textContent))
+        assert.match(await page.textContent("#reviewReasons"), /스테일메이트/)
+        assert.equal(await page.isVisible("#reviewConvert"), true, "이기던 포지션에서 흔들린 수 → 마무리 연습")
+        const grades = []
+        const onGrade = r => { if (r.url().endsWith("/api/grade")) grades.push(JSON.parse(r.postData())) }
+        page.on("request", onGrade)
+        await page.click("#reviewConvert")
+        await page.waitForFunction(() => document.body.classList.contains("review-solve"))
+        assert.match(await page.textContent("#reviewSolveText"), /마무리 연습 — 1\. Qg6 직전 포지션 \(백 차례, 기대 승률 100%\)/)
+        await page.waitForFunction(() => /6수 동안 우세를 지키세요/.test(document.querySelector("#status").textContent))
+        await waitPlacement("7k/8/8/8/8/8/6Q1/6K1", "스테일메이트 수를 두기 전 포지션")
+        // 안전한 수(최선수가 아니어도 됨): 정답 + Stockfish 응수 → 다음 수로 이어짐
+        for (const sq of ["g1", "f2"]) await clickSquare(sq)
+        await waitVerdict(1)
+        assert.match(await page.textContent("#verdict"), /CORRECT/)
+        assert.deepEqual([grades[0].goal, grades[0].movesLeft], ["CONVERT", 6])
+        assert.match(await page.textContent("#details"), /우세 지키기/)
+        await page.waitForFunction(() => /상대 응수: .* 2번째 수를 두세요 \(남은 내 수 5\)/.test(document.querySelector("#status").textContent))
+        assert.match(await page.textContent("#moveList li"), /상대 K/)
+        // 다시 풀기 → 대국에서 둔 스테일메이트 수 → 오답, 연습 끝
+        await page.click("#reviewSolveRetry")
+        await page.waitForFunction(() => document.querySelectorAll("#moveList li").length === 0)
+        await page.waitForFunction(() => /6수 동안 우세를 지키세요/.test(document.querySelector("#status").textContent))
+        for (const sq of ["g2", "g6"]) await clickSquare(sq)
+        await waitVerdict(1)
+        assert.match(await page.textContent("#verdict"), /WRONG/)
+        assert.match(await page.textContent("#feedback"), /우세가 크게 줄었습니다 \(기대 승률 100% → 50%\)/)
+        page.off("request", onGrade)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "review-5-convert.png"), fullPage: true})
+        await page.click("#reviewSolveBack")
+        await page.waitForFunction(() => document.body.classList.contains("reviewing"))
+        await page.waitForFunction(() => /1\. Qg6\?\?/.test(document.querySelector("#reviewMoveTitle").textContent))
+        await page.click("#reviewExit")
+        await page.waitForFunction(() => !document.body.classList.contains("reviewing"))
+    })
+
     await step("콘솔 오류·경고 0건", async () => {
         assert.deepEqual(consoleProblems, [])
     })

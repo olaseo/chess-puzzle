@@ -1,4 +1,4 @@
-# HANDOFF — 마지막 갱신: 2026-12-11 (대국 분석: 여러 판 요약·총평·좋은 수·속도)
+# HANDOFF — 마지막 갱신: 2026-12-11 (대국 분석: 이기는 형세 코치·마무리 연습)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
@@ -8,7 +8,8 @@
 - Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **188개**(건너뜀 0, 2회), recognizer 88, e2e **29/29**. Stockfish 19
+- backend **196개**(건너뜀 0, 2회), recognizer 88, e2e **30/30**. Stockfish 19
+- 이기는 형세 코치(원칙 `WINNING_*`)·마무리 연습(채점 목표 `CONVERT`, 6수 동안 Stockfish 상대로 우세 지키기)·여러 판 마무리 통계 — 브랜치 `claude/great-lovelace-orkkty`, main 병합 전
 - 대국 분석 속도: 전용 엔진 풀(코어 수)·엔진 분석 파일 저장(ReviewCache)·빠른 분석(여러 판 기본) — 20판 약 7분 → 102초, 다시 볼 때 5초. 최대 50판
 - 판 전체 총평(`overview`)·좋은 수(`praise`, 화면 `!`) 추가 — review/ReviewOverview.java, ReviewJudge.praises (같은 브랜치, main 병합 전)
 - 대국 분석 2차(여러 대국 요약 `POST /api/review/summary`, 실수 포지션 다시 풀기, 복기 중 화면 밀림 수정) — 브랜치 `claude/great-lovelace-orkkty`, main 병합 전
@@ -45,9 +46,10 @@
 - README는 저장소에 없어 CI 설명은 CLAUDE.md 명령에만 넣음
 
 ## 바로 다음 할 일
-1. 사용자가 써 본 뒤 정함 — 후보: 여러 대국 요약에도 총평·좋은 수, "유일한 좋은 수"(MultiPV 2 — 판정 영향 측정 필요), 형세 실수 설명 보강, 요약에서 "실수 포지션 이어 풀기"(여러 판의 블런더를 연달아), 시간(%clk) 반영
-2. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거로 넣음 — DECISIONS)
-3. 서버 응수(opponentReply)가 실행마다 바뀌는 원인 — 프롬프트 docs/prompts/next-session-reply-determinism.md (그대로 남음)
+1. 사용자가 정한 순서(2026-12-12 브레인스토밍, "효과 큰 것부터"): ① 이기는 형세 코치·마무리 연습(완료) → ② **먼저 맞혀 보기 + 상대의 위협 찾기** → ③ 시간 사용 분석(PGN %clk) → ④ 내 실수 복습장(기록 저장 필요)
+2. **분석 전용 화면**(시안: https://claude.ai/artifact/YVo9M7z4TTJA2PGP4f8Wse — 요약 성적표·핵심 장면·수순 탭, 화살표·평가 막대). 사용자 "좋다", 구현은 아직. "왜 나쁜가"(공격·수비 수 세기) 문장은 새 규칙 필요
+3. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거 — DECISIONS). CONVERT도 같은 값을 씀
+4. 서버 응수(opponentReply)가 실행마다 바뀌는 원인 — docs/prompts/next-session-reply-determinism.md (마무리 연습의 상대 응수에도 해당)
 
 ## 남은 할 일
 - [ ] 다른 책의 ● 위치·모양 확인 (이미지 필요)

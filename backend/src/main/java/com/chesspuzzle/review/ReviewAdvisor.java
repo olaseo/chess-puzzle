@@ -147,6 +147,12 @@ public final class ReviewAdvisor {
             case "LOST_MATERIAL" -> "교환 계산에서 기물을 잃은 수가 " + n + "번입니다. 한 칸에서 잡고 잡히는 순서를 끝까지 세고, 싼 기물부터 잡는지 확인하세요.";
             case "MISSED_MATERIAL" -> "기물을 얻을 기회를 " + n + "번 놓쳤습니다. 내 차례마다 체크·잡기·위협 순서로 후보 수를 먼저 살펴보세요.";
             case "STALEMATE" -> "이기던 판을 스테일메이트로 만든 수가 " + n + "번입니다. 상대에게 킹 말고 둘 수가 없을 때는 킹이 갈 칸을 남겼는지 확인하세요.";
+            case "WINNING_COUNTERPLAY" -> "이기는 형세에서 상대에게 반격을 준 수가 " + n + "번입니다. 이길 때는 수를 두기 전에 상대의 체크를 먼저 찾아 그것부터 막으세요.";
+            case "WINNING_CHECK" -> "이기는 형세에서 필요 없는 체크로 우세를 줄인 수가 " + n + "번입니다. 체크는 그 뒤 상대의 응수까지 읽고, 얻는 것이 있을 때만 거세요.";
+            case "WINNING_AVOIDED_TRADE" -> "기물이 앞서는데 교환을 피한 수가 " + n + "번입니다. 앞설 때는 기물을 바꿀수록(폰은 남기고) 이기기 쉬워집니다.";
+            case "WINNING_GREED" -> "이기는 형세에서 더 잡으러 가다 우세를 줄인 수가 " + n + "번입니다. 이미 이기고 있으면 더 얻는 것보다 내 킹과 기물을 안전하게 하는 수가 먼저입니다.";
+            case "WINNING_ENDGAME" -> "이기는 엔드게임에서 킹이나 통과한 폰을 전진시키지 않은 수가 " + n + "번입니다. 엔드게임에서는 킹이 가장 센 기물입니다 — 킹을 앞으로 내고 통과한 폰을 미세요.";
+            case "WINNING_SLIP" -> "이기는 형세에서 우세를 줄인 수가 " + n + "번입니다. 이길 때일수록 서두르지 말고 가장 단순한 수를 고르세요. 해당 수에서 \"마무리 연습\"으로 직접 끝까지 둬 보세요.";
             case "POSITION" -> "전술이 아닌 형세 판단 실수가 " + n + "번입니다. 해당 수에서 엔진의 더 나은 수와 수순을 비교해 보세요.";
             default -> key + " " + n + "번";
         };
@@ -167,7 +173,8 @@ public final class ReviewAdvisor {
         return switch (key) {
             case "HANGING" -> "HANGING_PIECE";
             case "MISSED_MATE", "ALLOWED_MATE" -> "MATE";
-            case "MISSED_MATERIAL", "LOST_MATERIAL", "STALEMATE", "POSITION" -> null;
+            case "MISSED_MATERIAL", "LOST_MATERIAL", "STALEMATE", "POSITION", "WINNING_COUNTERPLAY", "WINNING_CHECK", "WINNING_AVOIDED_TRADE",
+                    "WINNING_GREED", "WINNING_ENDGAME", "WINNING_SLIP" -> null;
             default -> key.substring(key.indexOf('_') + 1);   // ALLOWED_FORK·MISSED_PIN → FORK·PIN
         };
     }

@@ -21,8 +21,6 @@ import java.util.List;
  * 기준 값과 근거: docs/DECISIONS.md "대국 분석".
  */
 public final class ReviewJudge {
-    /** 평가(센티폰) → 기대 승률 곡선의 기울기. Lichess가 공개한 값 (docs/DECISIONS.md "대국 분석"). */
-    static final double WIN_CURVE = 0.00368208;
     /** 기대 승률 손실(%p)이 이 이상이면 부정확한 수 / 실수 / 블런더. */
     static final double INACCURACY_LOSS = 5.0;
     static final double MISTAKE_LOSS = 10.0;
@@ -43,6 +41,10 @@ public final class ReviewJudge {
     static final double GOOD_LOSS = 2.0;
     /** 희생으로 보는 구간(반수): 내 수 → 상대가 잡음 → 내 수 → 상대 수. 여기와 6반수 모두에서 기물이 줄어 있어야 한다. */
     static final int SACRIFICE_PLIES = 4;
+    /** 최선수의 기대 승률이 이 이상이면 "이기는 형세" — 여기서 흔들린 수는 어긴 원칙을 따로 짚는다. */
+    static final double WINNING_PERCENT = 80.0;
+    /** "기물이 앞선다"고 보는 기물 점수 차 (교환을 권하는 기준). */
+    static final int AHEAD_MATERIAL = 2;
     /** 이 수(풀무브)까지는 오프닝. */
     static final int OPENING_MOVES = 10;
     /** 양쪽 모두 폰·킹을 뺀 기물 점수가 이 이하면 엔드게임 (룩 2 + 마이너 1). */
@@ -91,8 +93,7 @@ public final class ReviewJudge {
 
     /** 둔 쪽 기준 평가 → 기대 승률(%). 메이트는 100 / 0. */
     public static double winPercent(Score s) {
-        if (s.isMate()) return s.mate() > 0 ? 100.0 : 0.0;
-        return 50.0 + 50.0 * (2.0 / (1.0 + Math.exp(-WIN_CURVE * s.cp())) - 1.0);
+        return s.winPercent();
     }
 
     static Judgment judgment(double loss) {
@@ -173,6 +174,10 @@ public final class ReviewJudge {
                 Theme theme = firstOf(tactics.detect(before, Move.fromUci(bestMove)), MISSED_TACTICS);
                 findings.add(new Finding(theme != null ? ReasonCode.MISSED_TACTIC : ReasonCode.MISSED_MATERIAL,
                         theme, null, null, null, missed));
+            }
+            if (findings.isEmpty() && winPercent(best) >= WINNING_PERCENT && bestMove != null) {
+                findings.add(winningSlip(before, afterBoard, played, Move.fromUci(bestMove),
+                        reply == null ? null : Move.fromUci(reply)));
             }
             if (findings.isEmpty()) {
                 // 형세 실수: 최선수가 잡는 수였으면 무엇을 잡을 수 있었는지 함께 알려 준다
@@ -269,6 +274,58 @@ public final class ReviewJudge {
         };
     }
 
+    /**
+     * 이기는 형세에서 (기물·메이트 문제 없이) 우세를 줄인 수: 어떤 원칙을 어겼는지 하나를 고른다.
+     * 교환 회피 → 욕심 → 필요 없는 체크 → 반격(체크) 허용 → 엔드게임 기본 → (해당 없음) 일반.
+     */
+    private Finding winningSlip(Board before, Board afterBoard, Move played, Move best, Move reply) {
+        Color mover = before.sideToMove();
+        Piece bestTarget = before.pieceAt(best.to());
+        Piece bestPiece = before.pieceAt(best.from());
+        Piece taken = before.pieceAt(played.to());
+        boolean bestCaptures = bestTarget != null && bestTarget.color() != mover;
+        // 1) 기물이 앞서는데 같은 값끼리의 교환(마이너 이상)을 피함
+        if (bestCaptures && bestTarget.type().value() >= MIN_CAPTURED_VALUE
+                && bestTarget.type().value() == bestPiece.type().value()
+                && before.materialBalance(mover) >= AHEAD_MATERIAL) {
+            return new Finding(ReasonCode.WINNING_AVOIDED_TRADE, null, null, null, bestTarget.type(), null);
+        }
+        // 2) 최선은 잡지 않는 수였는데 더 잡으러 감
+        if (taken != null && taken.color() != mover && !bestCaptures) {
+            return new Finding(ReasonCode.WINNING_GREED, null, null, null, taken.type(), null);
+        }
+        // 3) 체크를 걸었지만 최선은 체크가 아니었음 — 체크가 상대 킹을 안전한 곳으로 보내거나 기물을 바꿔 줌
+        if (afterBoard.inCheck(mover.opposite()) && !before.apply(best).inCheck(mover.opposite())) {
+            return new Finding(ReasonCode.WINNING_CHECK, null, null, null, null, null);
+        }
+        // 4) 상대 최선 응수가 체크 → 반격을 줌. (잡는 응수는 여기서 세지 않는다: 이 가지에는 기물 손해가 없으므로 교환일 뿐)
+        if (reply != null && afterBoard.apply(reply).inCheck(mover)) {
+            return new Finding(ReasonCode.WINNING_COUNTERPLAY, null, null, null, null, null);
+        }
+        // 5) 엔드게임: 최선이 킹 전진이거나 통과한 폰 전진
+        if (nonPawnMaterial(before, Color.WHITE) <= ENDGAME_MATERIAL && nonPawnMaterial(before, Color.BLACK) <= ENDGAME_MATERIAL) {
+            boolean kingStep = bestPiece.type() == PieceType.KING && Math.abs(Square.file(best.to()) - Square.file(best.from())) < 2;
+            boolean passedPush = bestPiece.type() == PieceType.PAWN && !bestCaptures && isPassedPawn(before, best.from(), mover);
+            if (kingStep || passedPush) {
+                return new Finding(ReasonCode.WINNING_ENDGAME, null, null, null, bestPiece.type(), null);
+            }
+        }
+        // 해당 없음: 최선이 잡는 수였으면 무엇을 잡는지 함께 알려 준다 (piece)
+        return new Finding(ReasonCode.WINNING_SLIP, null, null, null, bestCaptures ? bestTarget.type() : null, null);
+    }
+
+    /** 통과한 폰: 같은 줄과 양옆 줄의 앞쪽(승급 방향)에 상대 폰이 없다. */
+    static boolean isPassedPawn(Board b, int sq, Color c) {
+        int file = Square.file(sq), rank = Square.rank(sq), dir = c == Color.WHITE ? 1 : -1;
+        for (int f = Math.max(0, file - 1); f <= Math.min(7, file + 1); f++) {
+            for (int r = rank + dir; r >= 0 && r < 8; r += dir) {
+                Piece p = b.pieceAt(Square.of(f, r));
+                if (p != null && p.type() == PieceType.PAWN && p.color() != c) return false;
+            }
+        }
+        return true;
+    }
+
     private static List<String> head(List<String> line) {
         return line.subList(0, Math.min(line.size(), SHORT_PLIES));
     }
@@ -348,6 +405,20 @@ public final class ReviewJudge {
                     ? best + "로 보호 없는 기물을 공짜로 잡을 수 있었습니다 (기물 +" + f.amount() + ")."
                     : best + "로 " + themeObject(f.theme()) + " 걸어 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
             case MISSED_MATERIAL -> best + "부터 시작하는 수순으로 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
+            case WINNING_AVOIDED_TRADE -> "기물이 앞서는데 " + pieceName(f.piece()) + " 교환(" + best + ")을 피했습니다. "
+                    + "앞설 때는 기물을 바꿀수록 상대의 반격 수단이 줄어듭니다.";
+            case WINNING_GREED -> pieceObject(f.piece()) + " 더 잡으러 가다 우세를 줄였습니다. 이미 이기고 있으면 더 얻는 것보다 "
+                    + "지키는 것이 먼저입니다. 더 나은 수: " + best + ".";
+            case WINNING_CHECK -> "체크를 걸었지만 우세가 줄었습니다. 체크는 상대 킹을 더 안전한 칸으로 보내거나 기물을 바꿔 줄 수 있습니다 — "
+                    + "체크 뒤 상대의 응수까지 보고 두세요. 더 나은 수: " + best + ".";
+            case WINNING_COUNTERPLAY -> "이기는 형세에서 상대에게 반격을 줬습니다: " + reply + " 체크가 들어옵니다. "
+                    + "이길 때는 상대의 체크부터 막으세요. 더 나은 수: " + best + ".";
+            case WINNING_ENDGAME -> "이기는 엔드게임에서 " + best + (f.piece() == PieceType.KING ? "(킹 전진)" : "(통과한 폰 전진)")
+                    + "이 더 좋았습니다. 엔드게임에서는 킹을 앞으로 내고 통과한 폰을 밀어 주세요.";
+            case WINNING_SLIP -> "이기는 형세에서 우세를 줄였습니다"
+                    + (band(a.best()).equals(band(a.played())) ? "" : " (" + band(a.best()) + " → " + band(a.played()) + ")")
+                    + ". 이길 때일수록 가장 단순하고 안전한 수를 고르세요. 더 나은 수: "
+                    + (f.piece() != null ? pieceObject(f.piece()) + " 잡는 " : "") + best + ".";
             case POSITION -> {
                 String from = band(a.best()), to = band(a.played());
                 String change = from.equals(to) ? from + " 안에서 평가가 더 떨어집니다."

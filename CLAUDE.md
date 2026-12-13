@@ -43,7 +43,8 @@
   설치는 클라우드 환경 setup script·backend/Dockerfile·CI(.github/actions/install-stockfish)와 같은 절차 (docs/DECISIONS.md "Stockfish 버전 고정"). apt 판은 16이라 EngineVersionTest 실패
 
 ## 규칙
-- 채점은 "엔진 1순위 수 일치"가 아니다. 퍼즐 목표(MATE / WIN_MATERIAL / BEST)별 규칙으로 판정한다
+- 채점은 "엔진 1순위 수 일치"가 아니다. 퍼즐 목표(MATE / WIN_MATERIAL / BEST / CONVERT)별 규칙으로 판정한다.
+  CONVERT(우세 지키기)는 대국 분석의 마무리 연습용 — 기대 승률 손실 기준이고 경계는 분석의 부정확·실수와 같은 값으로 유지
 - 판정은 두 축: 결과(Stockfish: 메이트 유지·기물 득실) + 패턴(규칙 기반 전술 감지: 포크·핀 등)
 - 결과는 정답(CORRECT) / 인정(ACCEPTED) / 오답(WRONG) 3단계
 - 인식 결과는 항상 사용자가 확인/수정한 뒤 시작 (차례·캐슬링·앙파상은 사용자 입력)

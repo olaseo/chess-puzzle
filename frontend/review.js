@@ -5,6 +5,9 @@
 const GAMES_URL = "api/games"
 const REVIEW_URL = "api/review"
 const LOAD_TIMEOUT_MS = 30000      // 사이트 응답 대기 (서버 쪽 20초 + 여유)
+const CONVERT_MOVES = 6            // 마무리 연습에서 이어 두는 내 수
+const WINNING_PERCENT = 80         // 최선수 기준 기대 승률이 이 이상이던 수에서 마무리 연습을 권함 (서버 ReviewJudge와 같은 값)
+const CONVERTED_PERCENT = 85       // 여러 판 요약: 내 수 뒤 기대 승률이 이 이상이면 "이기는 형세를 만든 판"
 const POLL_MS = 700                // 분석 진행률 조회 간격
 const FAST_POLL_MS = 120           // 처음 FAST_POLLS번은 이 간격 (저장된 분석은 바로 끝남)
 const FAST_POLLS = 3
@@ -50,7 +53,7 @@ export function initReview(ctx) {
         reasons: $("reviewReasons"), lines: $("reviewLines"), legend: $("reviewLegend"),
         max: $("reviewMax"), allBox: $("reviewAllBox"), all: $("reviewAll"), stats: $("reviewStats"), quick: $("reviewQuick"),
         statsTitle: $("reviewStatsTitle"), statsTotals: $("reviewStatsTotals"), statsAdvice: $("reviewStatsAdvice"),
-        statsGames: $("reviewStatsGames").tBodies[0], solve: $("reviewSolve"), solveBox: $("reviewSolveBox"),
+        statsGames: $("reviewStatsGames").tBodies[0], solve: $("reviewSolve"), convert: $("reviewConvert"), solveBox: $("reviewSolveBox"),
         solveText: $("reviewSolveText"), solveBack: $("reviewSolveBack"), solveRetry: $("reviewSolveRetry"),
     }
 
@@ -274,7 +277,32 @@ export function initReview(ctx) {
             ["판당", `실수·블런더 ${((s.mistakes + s.blunders) / s.games).toFixed(1)}개`],
             ["평균 손실", `수마다 기대 승률 ${s.avgLoss}%p`],
         ]
+        // 마무리: 내 수 뒤 기대 승률이 85% 이상이던 판(이기는 형세를 만든 판)을 실제로 이겼는가
+        const conv = stats.entries.map((d, i) => {
+            const c = d.meta.userColor === "black" ? "b" : "w"
+            const mine = d.result.moves.filter(m => m.color === c)
+            const first = mine.find(m => winAfter(m) >= CONVERTED_PERCENT)
+            if (!first) return null
+            // 놓친 판을 열 때 보여 줄 수: 이기는 형세에서 가장 크게 잃은 내 수 (거기서 바로 마무리 연습을 할 수 있게).
+            // 없으면 이기는 형세를 만든 뒤 가장 크게 잃은 수
+            const after = mine.filter(m => m.ply > first.ply && m.judgment).sort((a, b) => b.loss - a.loss)
+            const worst = after.find(m => winBefore(m) >= WINNING_PERCENT) || after[0]
+            return {game: i, outcome: outcomeOf(d.meta), ply: worst ? worst.ply : first.ply}
+        }).filter(Boolean)
+        const count = (o) => conv.filter(c => c.outcome === o).length
+        if (conv.length) rows.push(["마무리", `이기는 형세를 만든 ${conv.length}판 → 승 ${count("승")} · 무 ${count("무")} · 패 ${count("패")}`])
         els.statsTotals.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {textContent: v})]))
+        const missed = conv.filter(c => c.outcome === "무" || c.outcome === "패")
+        if (missed.length) {
+            const dd = els.statsTotals.lastElementChild
+            const links = el("span", {className: "examples"}, " 놓친 판: ")
+            missed.forEach((c, i) => {
+                const b = el("button", {type: "button", className: "link", textContent: `${c.game + 1}번째 판`})
+                b.addEventListener("click", () => show(stats.entries[c.game], c.ply))
+                links.append(i ? ", " : "", b)
+            })
+            dd.append(links)
+        }
         els.statsAdvice.replaceChildren(...s.advice.map(a => {
             const li = el("li", {}, el("span", {textContent: a.text}))
             if (a.examples.length) {
@@ -517,6 +545,7 @@ export function initReview(ctx) {
     function renderDetail(m) {
         els.legend.hidden = !m?.judgment
         els.solve.hidden = !m?.judgment
+        els.convert.hidden = !(m?.judgment && winBefore(m) >= WINNING_PERCENT)
         if (!m) {
             els.moveTitle.textContent = "시작 포지션"
             els.reasons.replaceChildren()
@@ -540,6 +569,21 @@ export function initReview(ctx) {
                 : m.praise ? `${who}의 좋은 수: ${moveLabel(m)}${praiseMark(m)}` : `${who}: ${moveLabel(m)}`,
             m.judgment === "BLUNDER" ? "wrong" : m.judgment ? "accepted" : m.praise ? "correct" : "")
     }
+
+    // 그 수를 둔 쪽 기준 기대 승률: 둔 뒤 / 두기 전(최선수 기준 = 둔 뒤 + 잃은 만큼)
+    const winAfter = (m) => m.color === "w" ? m.winWhite : 100 - m.winWhite
+    const winBefore = (m) => winAfter(m) + m.loss
+
+    // 마무리 연습: 이기고 있던 포지션(그 수 직전)에서 Stockfish를 상대로 CONVERT_MOVES수 동안 우세를 지키기
+    els.convert.addEventListener("click", () => {
+        const m = view?.ply > 0 ? view.result.moves[view.ply - 1] : null
+        if (!m?.judgment) return
+        paused = view
+        const who = m.color === "w" ? "백" : "흑"
+        els.solveText.textContent = `마무리 연습 — ${moveLabel(m)} 직전 포지션 (${who} 차례, 기대 승률 ${Math.round(winBefore(m))}%). `
+            + `대국에서는 ${m.san}${MARK[m.judgment]}로 우세를 줄였습니다. ${CONVERT_MOVES}수 동안 우세를 지키며 둬 보세요 — 상대는 Stockfish이고, 최선수가 아니어도 우세를 지키면 정답입니다.`
+        ctx.solve(view.fens[m.ply - 1], CONVERT_MOVES)
+    })
 
     // 실수한 수 직전 포지션을 직접 풀어 보기: 분석 화면은 접어 두고(paused) 풀이 모드로, 끝나면 그 수로 돌아옴
     els.solve.addEventListener("click", () => {

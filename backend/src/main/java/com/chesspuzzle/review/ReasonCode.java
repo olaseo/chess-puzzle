@@ -20,6 +20,18 @@ public enum ReasonCode {
     MISSED_TACTIC,
     /** 전술로 감지되지는 않지만 기물을 얻을 수 있었음 */
     MISSED_MATERIAL,
+    /** 이기는 형세: 기물이 앞서는데 같은 값 교환을 피함 */
+    WINNING_AVOIDED_TRADE,
+    /** 이기는 형세: 최선은 잡지 않는 수였는데 더 잡으러 감 */
+    WINNING_GREED,
+    /** 이기는 형세: 체크를 걸었지만 최선은 체크가 아니었음 */
+    WINNING_CHECK,
+    /** 이기는 형세: 상대 최선 응수가 체크 (반격을 줌) */
+    WINNING_COUNTERPLAY,
+    /** 이기는 엔드게임: 최선이 킹 전진·통과한 폰 전진이었음 */
+    WINNING_ENDGAME,
+    /** 이기는 형세에서 우세를 줄임 (위에 해당 없음) */
+    WINNING_SLIP,
     /** 기물 득실 없이 평가만 떨어짐 */
     POSITION
 }
