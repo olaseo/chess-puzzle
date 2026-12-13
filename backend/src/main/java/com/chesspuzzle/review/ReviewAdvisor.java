@@ -67,6 +67,11 @@ public final class ReviewAdvisor {
      * 충고 규칙은 한 대국과 같고, 예시는 어느 대국의 몇 번째 수인지 함께 준다.
      */
     public static ReviewSummary combine(List<ReviewSummary.Side> sides) {
+        return combine(sides, Map.of());
+    }
+
+    /** lessonsDone: 커리큘럼 단계 → 읽은 개념 카드 수 (대시보드의 커리큘럼 판정에 쓴다). */
+    public static ReviewSummary combine(List<ReviewSummary.Side> sides, Map<String, Integer> lessonsDone) {
         List<Entry> all = new ArrayList<>();
         List<ReviewSummary.GameRow> rows = new ArrayList<>();
         for (int g = 0; g < sides.size(); g++) {
@@ -87,7 +92,8 @@ public final class ReviewAdvisor {
                         r.practice()))
                 .toList();
         return new ReviewSummary(sides.size(), moves.size(), count(moves, Judgment.INACCURACY),
-                count(moves, Judgment.MISTAKE), count(moves, Judgment.BLUNDER), avg, advice, List.copyOf(rows));
+                count(moves, Judgment.MISTAKE), count(moves, Judgment.BLUNDER), avg, advice, List.copyOf(rows),
+                ReviewDashboard.build(sides, lessonsDone));
     }
 
     static List<Raw> raw(List<Entry> mine) {

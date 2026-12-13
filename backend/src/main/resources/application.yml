@@ -29,6 +29,10 @@ review:
   cache-dir: ${REVIEW_CACHE_DIR:${user.home}/.chess-puzzle/review-cache}   # 엔진 분석 저장 폴더 (비우면 저장 안 함)
   cache-max-files: 3000  # 넘으면 오래된 것부터 지움 (대국 하나 약 10~20KB)
 
+profile:
+  dir: ${PROFILE_DIR:${user.home}/.chess-puzzle/profile}   # 내 기록(대시보드·커리큘럼 진행·훈련 기록) 저장 폴더 (비우면 저장 안 함)
+  max-bytes: 2000000
+
 spring:
   servlet:
     multipart:

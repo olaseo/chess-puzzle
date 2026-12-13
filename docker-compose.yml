@@ -15,8 +15,10 @@ services:
     environment:
       RECOGNIZER_URL: http://recognizer:8001
       REVIEW_CACHE_DIR: /data/review-cache   # 대국 분석 저장 (아래 볼륨 — 이미지를 다시 빌드해도 남음)
+      PROFILE_DIR: /data/profile             # 내 기록 (대시보드·커리큘럼 진행)
     volumes:
       - review-cache:/data/review-cache
+      - profile:/data/profile
     networks: [public, internal]
     depends_on:
       recognizer:
@@ -33,7 +35,8 @@ services:
     restart: unless-stopped
 
 volumes:
-  review-cache: {}   # 분석해 둔 대국 (지우기: docker compose down -v)
+  review-cache: {}   # 분석해 둔 대국 (지우기: docker compose down -v — 내 기록도 함께 지워짐)
+  profile: {}        # 내 기록
 
 networks:
   public: {}
