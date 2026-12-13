@@ -200,11 +200,40 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 
 ### POST /api/review/summary — 여러 대국 묶기 (2026-12-11 추가)
 끝난 분석 여러 개에서 한 사람이 둔 수만 모아 요약한다 (엔진 호출 없음, 바로 응답).
-- 요청 `{"items": [{"id": "<분석 id>", "color": "w"|"b"}, ...]}` — 1~50개. 순서가 응답의 대국 번호(0부터)
-- 응답 `{games, moves, inaccuracies, mistakes, blunders, avgLoss, advice[], perGame[]}`
+- 요청 `{"items": [{"id": "<분석 id>", "color": "w"|"b", "outcome": "W"|"D"|"L"}, ...], "lessonsDone": {"1": 2, ...}}` — items 1~50개. 순서가 응답의 대국 번호(0부터).
+  `outcome`(그 사람 기준 승·무·패, 선택 — 없으면 마무리 통계에서 "결과 모름")·`lessonsDone`(커리큘럼 단계별 읽은 카드 수, 선택)은 2026-12-13 추가
+- 응답 `{games, moves, inaccuracies, mistakes, blunders, avgLoss, advice[], perGame[], dashboard}`
   - `advice[]`: `{key, count, text, examples, practice}` — 규칙·`key`는 한 대국과 같음. `examples[]`: `{game, ply, label}` (최대 6개, `count`가 전체 수)
   - `perGame[]`: `{game, id, color, moves, inaccuracies, mistakes, blunders, avgLoss}`
 - 에러: 400 `BAD_REQUEST`(빈 목록·50개 초과·color 형식), 404 `REVIEW_NOT_FOUND`(없는 id — 메모리 보관 120분이 지남. 같은 대국을 다시 `POST`하면 저장분으로 바로 끝남), 409 `REVIEW_NOT_READY`(아직 안 끝났거나 실패한 분석)
+
+- `dashboard` (2026-12-13 추가, 화면 "내 기록"): `{score, avgLoss, totalPoints, deductions[], phases[], conversion, games[], positions, curriculum}`
+  - `score` = max(0, 100 − `totalPoints`), `totalPoints` = 수마다 잃은 기대 승률 평균(%p) × 10 = `deductions[].points`의 합(반올림 전 기준)
+  - `deductions[]`: `{key, label, points, count, examples[]}` 큰 순서. 수마다 원인 하나(첫 이유)로만 셈.
+    `key`: `HANGING`·`EXCHANGE`·`ALLOWED_TACTIC`·`ALLOWED_MATE`·`MISSED_MATE`·`MISSED_TACTIC`·`MISSED_MATERIAL`·`WINNING`·`POSITION`·`STALEMATE`·`SMALL`(실수로 판정되지 않은 수의 손실)
+  - `phases[]`: `{phase, avgLoss, moves}`, `conversion`: `{reached, won, drawn, lost, unknown, slips[]}` (이기는 형세 = 내 수 뒤 기대 승률 85% 이상, `slips` = 못 이긴 판에서 처음 흔들린 수)
+  - `games[]`: `{game, score, goodMoves, flowKey, flowText, outcome}` — 판별 점수(같은 식), 한 줄 총평
+  - `positions`: `{SAFETY|OPENING|POSITION|WINNING|ENDGAME|ANY: [{game, ply, label}]}` — 실수·블런더만, 영역별 손실 큰 순서 최대 12개 ("오늘 10분"의 다시 풀 포지션)
+  - `curriculum`: `{studyStep, weakStep, steps[]}`, `steps[]`: `{step, key, title, metric, value, target, unit, lowerIsBetter, metricMet, lessonsDone, lessons, learned, passed}`.
+    `value` null = 표본 부족(전체 100수·단계 30수·이기는 형세 3판 미만) 또는 측정 불가(3·4단계). `studyStep` = 카드가 남은 첫 단계, `weakStep` = 지표가 목표에 못 미친 첫 단계(없으면 studyStep)
+
+### GET·PUT /api/profile — 내 기록 저장 (2026-12-13 추가)
+화면 "내 기록"의 상태(아이디, 마지막 요약, 읽은 카드, 날짜별 한 일, 푼 포지션)를 서버의 파일 하나(`profile.dir`/profile.json)에 둔다. 사용자 구분 없음(혼자 쓰는 서버 전제).
+- `GET` → 저장된 JSON 객체 (없거나 깨졌으면 `{}`)
+- `PUT` 본문 = JSON 객체 통째 → 204. 내용은 화면이 정함(서버는 해석하지 않음)
+- 에러: 400 `BAD_REQUEST`(객체가 아님), 413 `PROFILE_TOO_LARGE`(`profile.max-bytes` 기본 2MB 초과)
+
+### 대시보드 · 커리큘럼 기준값 (구현값 review/ReviewDashboard·Curriculum, 이유는 DECISIONS "대시보드 · 커리큘럼")
+| 항목 | 값 |
+|---|---|
+| 점수 | 100 − 수마다 잃은 기대 승률 평균(%p) × 10, 0 아래는 0 |
+| 1단계 안전 | 감점(HANGING + ALLOWED_TACTIC + ALLOWED_MATE) ≤ 5점. 교환 계산 실수(EXCHANGE)는 지표에는 안 넣고 다시 풀 포지션(`positions.SAFETY`)에만 넣음 |
+| 2단계 기물 활동 | 오프닝 평균 손실 ≤ 2.5%p |
+| 3단계 폰 구조·4단계 줄과 마이너 피스 | 지표 없음 (카드 3장을 읽으면 통과) |
+| 5단계 계획 | "형세 판단" 감점 ≤ 8점 |
+| 6단계 우세 전환 | 이기는 형세를 만든 판의 승률 ≥ 75% |
+| 7단계 엔드게임 | 엔드게임 평균 손실 ≤ 2.0%p |
+| 단계 통과 | 카드 3장(`Curriculum.LESSONS_PER_STEP` = frontend/curriculum.js 카드 수) + 지표 달성. 표본이 모자라면 지표는 "미달"로 치지 않음 |
 
 ### 대국 분석 판정 규칙 (구현값 review/ReviewJudge, 이유는 DECISIONS "대국 분석")
 | 항목 | 값 |

@@ -1,21 +1,29 @@
-# HANDOFF — 마지막 갱신: 2026-12-11 (대국 분석: 이기는 형세 코치·마무리 연습)
+# HANDOFF — 마지막 갱신: 2026-12-13 (대시보드 "내 기록" · 전략 커리큘럼)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
-1. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
+1. **대시보드를 main에 병합할지** — 브랜치 `claude/great-lovelace-orkkty`에만 있음
+2. 점수 배율(평균 손실 × 10)·커리큘럼 목표 수치(안전 5점 등)가 괜찮은지 — 자체 설계, 1명 20판만 보고 정함(DECISIONS "대시보드")
+3. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
 ## 현재 상태
 - Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **196개**(건너뜀 0, 2회), recognizer 88, e2e **30/30**. Stockfish 19
-- 이기는 형세 코치(원칙 `WINNING_*`)·마무리 연습(채점 목표 `CONVERT`, 6수 동안 Stockfish 상대로 우세 지키기)·여러 판 마무리 통계 — 브랜치 `claude/great-lovelace-orkkty`, main 병합 전
-- 대국 분석 속도: 전용 엔진 풀(코어 수)·엔진 분석 파일 저장(ReviewCache)·빠른 분석(여러 판 기본) — 20판 약 7분 → 102초, 다시 볼 때 5초. 최대 50판
-- 판 전체 총평(`overview`)·좋은 수(`praise`, 화면 `!`) 추가 — review/ReviewOverview.java, ReviewJudge.praises (같은 브랜치, main 병합 전)
-- 대국 분석 2차(여러 대국 요약 `POST /api/review/summary`, 실수 포지션 다시 풀기, 복기 중 화면 밀림 수정) — 브랜치 `claude/great-lovelace-orkkty`, main 병합 전
+- backend **206개**(건너뜀 0, 3회), recognizer 88, e2e **34/34**. Stockfish 19
+- **대시보드 "내 기록"**(화면 위 탭): 점수(100 − 평균 손실 × 10)·원인별 감점·전략 커리큘럼 7단계·이것부터 3가지·오늘 10분(카드·내 실수 포지션·연습)·주 4일 목표·대국 표.
+  저장 `GET/PUT /api/profile`(파일, Docker 볼륨 `profile`) — 브랜치 `claude/great-lovelace-orkkty`, **main 병합 전**
+- 이기는 형세 코치(원칙 `WINNING_*`)·마무리 연습(채점 목표 `CONVERT`)·여러 판 마무리 통계 — main 병합 완료(PR olaseo/chess-puzzle#20)
+- 대국 분석 속도(전용 엔진 풀·ReviewCache·빠른 분석: 20판 약 102초, 다시 볼 때 5초, 최대 50판)·총평(`overview`)·좋은 수(`praise`)·여러 대국 요약·실수 포지션 다시 풀기 — main 병합 완료(PR olaseo/chess-puzzle#19)
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
-## 이번 세션 (2026-12-11, 사용자: "아이디로 대국 불러와 실수·충고, 규칙 기반으로 바로")
+## 이번 세션 (2026-12-13, 사용자: "대시보드에 커리큘럼 연결해서 같이 만들어줘")
+- backend review/{ReviewDashboard,Curriculum}.java(요약 응답 `dashboard`), profile/(저장), 요약 요청에 `outcome`·`lessonsDone`
+- frontend dashboard.js·curriculum.js(카드 21장, 자체 작성), review.js에 바깥용 API(batch·openPgn·startSolve·abandon), index.html 탭·과제 표시줄·카드 창
+- 기준값 API.md "대시보드 · 커리큘럼 기준값", 설계·출처 DECISIONS, 수치 VERIFICATION (모두 2026-12-13)
+- 화면 시안(구현 전 그림): https://claude.ai/artifact/YVo9M7z4TTJA2PGP4f8Wse ④
+
+## 지난 세션 (2026-12-11, 사용자: "아이디로 대국 불러와 실수·충고, 규칙 기반으로 바로")
 - 환경 `chess-puzzle`에 `lichess.org`·`api.chess.com` 허용(사용자 승인)
 - backend `games/`(GET /api/games), `review/`(POST·GET·DELETE /api/review: 판정 ReviewJudge, 충고 ReviewAdvisor, 작업 ReviewService), 설정 application.yml `games`·`review`
 - frontend `review.js` + index.html·style.css·app.js(review 모드): 목록 → 진행률 → 승률 그래프·요약·충고("연습하기" → 테마 연습)·수순, 판에 둔 수(빨강)·추천 수(초록)
@@ -46,7 +54,8 @@
 - README는 저장소에 없어 CI 설명은 CLAUDE.md 명령에만 넣음
 
 ## 바로 다음 할 일
-1. 사용자가 정한 순서(2026-12-12 브레인스토밍, "효과 큰 것부터"): ① 이기는 형세 코치·마무리 연습(완료) → ② **먼저 맞혀 보기 + 상대의 위협 찾기** → ③ 시간 사용 분석(PGN %clk) → ④ 내 실수 복습장(기록 저장 필요)
+0. 대시보드 뒤처리: 사용자 PC(Docker)에서 "내 기록"이 껐다 켜도 남는지 확인, 3·4단계용 구조 감지(고립·이중 폰, 열린 줄 — 지금은 지표 없음), 목표 수치를 더 많은 표본으로 조정
+1. 사용자가 정한 순서(2026-12-12 브레인스토밍, "효과 큰 것부터"): ① 이기는 형세 코치·마무리 연습(완료) → ② **먼저 맞혀 보기 + 상대의 위협 찾기** → ③ 시간 사용 분석(PGN %clk) → ④ 내 실수 복습장(대시보드의 "오늘 10분"이 일부 대신함)
 2. **분석 전용 화면**(시안: https://claude.ai/artifact/YVo9M7z4TTJA2PGP4f8Wse — 요약 성적표·핵심 장면·수순 탭, 화살표·평가 막대). 사용자 "좋다", 구현은 아직. "왜 나쁜가"(공격·수비 수 세기) 문장은 새 규칙 필요
 3. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거 — DECISIONS). CONVERT도 같은 값을 씀
 4. 서버 응수(opponentReply)가 실행마다 바뀌는 원인 — docs/prompts/next-session-reply-determinism.md (마무리 연습의 상대 응수에도 해당)
@@ -58,6 +67,8 @@
 - [ ] (낮음) 앱 스크린샷 다른 기물 세트, 배포, 휴대폰 Firefox·안드로이드 확인
 
 ## 알게 된 것 / 주의할 점
+- "내 기록"은 `profile.json` 하나(로컬 `~/.chess-puzzle/profile`, e2e는 시작할 때 `PUT {}`로 비움 — **e2e를 실제 쓰는 서버에 돌리면 기록이 지워짐**)
+- 숨겼던 판을 다시 보이게 한 직후에는 cm-chessboard가 다시 그리는 중 — 바로 배치를 바꾸면 콘솔 경고(dashboard.js `BOARD_SETTLE_MS`)
 - **Stockfish 버전·분석 명령을 바꾸면 `ReviewCache.VERSION`도 올린다**(저장된 엔진 분석이 예전 것이 됨). 저장 폴더: 로컬 `~/.chess-puzzle/review-cache`, Docker 볼륨 `review-cache`(지우기 `docker compose down -v`)
 - 빠른 분석(20만 노드)은 경계선 수의 판정이 보통 분석과 다르다 — e2e·테스트를 경계선 판정에 기대지 않게 쓸 것
 - CI docker job의 Maven Central 429가 2026-12-11에만 2번(재실행으로 통과) — 되풀이되면 이미지 빌드의 의존성 받기를 손봐야 함
@@ -79,6 +90,7 @@
 ## 관련 파일
 - Windows 업데이트: chess-puzzle-update.exe(루트, 커밋), 소스 tools/updater/
 - Windows 실행기: chess-puzzle-start.exe(루트, 커밋), 소스 tools/launcher/{main.go,platform_windows.go,platform_other.go,build.sh}
+- 대시보드: backend/src/main/java/com/chesspuzzle/{review/ReviewDashboard.java,review/Curriculum.java,profile/}, frontend/{dashboard.js,curriculum.js}, e2e "내 기록" 4단계
 - 대국 분석: backend/src/main/java/com/chesspuzzle/{games,review}/, 테스트 같은 패키지, frontend/review.js, e2e 대국 분석 3단계, experiments/review_check.mjs
 - CI: .github/workflows/ci.yml, .github/actions/{install-stockfish,setup-playwright}/action.yml, .github/scripts/check_junit.py
 - 메이트 연습: puzzles/PracticeKind.java, resources/puzzles/mate.json, PuzzleLibrary·PuzzleController, frontend/{index.html,app.js}(practiceMateIn), e2e 메이트 단계

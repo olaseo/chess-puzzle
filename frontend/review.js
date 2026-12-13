@@ -65,7 +65,9 @@ export function initReview(ctx) {
     let paused = null      // 실수 포지션을 푸는 동안 접어 둔 view (돌아올 때 그 수로)
     const done = new Map() // 끝난 분석 ((빠른 분석 여부 + PGN) → data) — 같은 대국을 다시 고르면 바로 보여 줌
 
+    let statusSink = null   // 대시보드가 분석을 돌릴 때: 진행 문구를 대시보드로 보냄
     function setStatus(text, kind = "") {
+        if (statusSink) statusSink(text, kind)
         els.status.hidden = !text
         els.status.textContent = text || ""
         els.status.className = "recog-status " + kind
@@ -229,40 +231,50 @@ export function initReview(ctx) {
         const mine = ++seq
         await cancelJob()
         const {user, site} = loaded
-        const games = loaded.games.filter(g => g.userColor)
         const quick = els.quick.checked
         els.stats.hidden = true
         stats = null
-        const entries = []
+        const out = await analyseGames(loaded.games.filter(g => g.userColor), site, quick, mine, null)
+        if (!out) return
+        stats = {user, site, summary: out.summary, entries: out.entries, quick}
+        renderStats()
+        els.stats.hidden = false
+        setStatus(out.failed ? `${out.entries.length}판을 묶었습니다 (${out.failed}판은 분석하지 못함).` : null)
+    })
+
+    // 대국 여러 판을 차례로 분석하고 요약을 받는다 → {summary, entries, games(분석된 판만, entries와 같은 순서), failed} 또는 null.
+    // lessonsDone: 커리큘럼 단계 → 읽은 카드 수 (대시보드가 넘김)
+    async function analyseGames(games, site, quick, mine, lessonsDone) {
+        const entries = [], used = []
         let failed = 0
         for (let i = 0; i < games.length; i++) {
             const data = await runReview(games[i].pgn, {...games[i], site}, mine, `${i + 1}/${games.length}판 · `, quick)
-            if (mine !== seq) return
-            if (data) entries.push(data)
-            else failed++
+            if (mine !== seq) return null
+            if (data) {
+                entries.push(data)
+                used.push(games[i])
+            } else failed++
         }
-        if (entries.length === 0) return   // 이유는 runReview가 상태 줄에 씀
+        if (entries.length === 0) return null   // 이유는 runReview가 상태 줄에 씀
         setStatus("요약하는 중…", "busy")
-        const items = entries.map(d => ({id: d.id, color: d.meta.userColor === "black" ? "b" : "w"}))
+        const OUTCOME = {"승": "W", "무": "D", "패": "L"}
+        const items = entries.map(d => ({id: d.id, color: d.meta.userColor === "black" ? "b" : "w", outcome: OUTCOME[outcomeOf(d.meta)] || null}))
         let out
         try {
-            out = await getJson(`${REVIEW_URL}/summary`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items})})
+            out = await getJson(`${REVIEW_URL}/summary`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items, lessonsDone})})
         } catch {
             if (mine === seq) setStatus("서버에 연결할 수 없습니다.", "error")
-            return
+            return null
         }
-        if (mine !== seq) return
+        if (mine !== seq) return null
         if (!out.res.ok || !out.data?.perGame) {
-            // 서버가 오래된 분석 결과를 지웠으면(30분) 다시 분석해야 함
+            // 서버가 오래된 분석 결과를 지웠으면 다시 분석해야 함 (저장해 둔 엔진 분석이 있어 금방 끝남)
             if (out.data?.error === "REVIEW_NOT_FOUND") done.clear()
             setStatus(`요약하지 못했습니다: ${out.data?.message || out.res.statusText} (${out.data?.error || "HTTP_" + out.res.status})${out.data?.error === "REVIEW_NOT_FOUND" ? " — 다시 눌러 주세요." : ""}`, "error")
-            return
+            return null
         }
-        stats = {user, site, summary: out.data, entries, quick}
-        renderStats()
-        els.stats.hidden = false
-        setStatus(failed ? `${entries.length}판을 묶었습니다 (${failed}판은 분석하지 못함).` : null)
-    })
+        return {summary: out.data, entries, games: used, failed}
+    }
 
     const opponentOf = (m) => m.userColor === "black" ? m.white : m.black
     const outcomeOf = (m) => m.result === "1/2-1/2" ? "무" : m.result === "*" ? "-"
@@ -575,25 +587,27 @@ export function initReview(ctx) {
     const winBefore = (m) => winAfter(m) + m.loss
 
     // 마무리 연습: 이기고 있던 포지션(그 수 직전)에서 Stockfish를 상대로 CONVERT_MOVES수 동안 우세를 지키기
-    els.convert.addEventListener("click", () => {
+    els.convert.addEventListener("click", () => beginConvert())
+    function beginConvert() {
         const m = view?.ply > 0 ? view.result.moves[view.ply - 1] : null
-        if (!m?.judgment) return
+        if (!m?.judgment) return false
         paused = view
         const who = m.color === "w" ? "백" : "흑"
         els.solveText.textContent = `마무리 연습 — ${moveLabel(m)} 직전 포지션 (${who} 차례, 기대 승률 ${Math.round(winBefore(m))}%). `
             + `대국에서는 ${m.san}${MARK[m.judgment]}로 우세를 줄였습니다. ${CONVERT_MOVES}수 동안 우세를 지키며 둬 보세요 — 상대는 Stockfish이고, 최선수가 아니어도 우세를 지키면 정답입니다.`
-        ctx.solve(view.fens[m.ply - 1], CONVERT_MOVES)
-    })
+        return Promise.resolve(ctx.solve(view.fens[m.ply - 1], CONVERT_MOVES)).then(() => true)   // 풀이 판이 다 놓인 뒤 끝남
+    }
 
     // 실수한 수 직전 포지션을 직접 풀어 보기: 분석 화면은 접어 두고(paused) 풀이 모드로, 끝나면 그 수로 돌아옴
-    els.solve.addEventListener("click", () => {
+    els.solve.addEventListener("click", () => beginSolve())
+    function beginSolve() {
         const m = view?.ply > 0 ? view.result.moves[view.ply - 1] : null
-        if (!m?.judgment) return
+        if (!m?.judgment) return false
         paused = view
         const who = m.color === "w" ? "백" : "흑"
         els.solveText.textContent = `${moveLabel(m)} 직전 포지션 (${who} 차례). 대국에서는 ${m.san}${MARK[m.judgment]}를 뒀습니다 — 더 나은 수를 찾아 판에서 둬 보세요.`
-        ctx.solve(view.fens[m.ply - 1])
-    })
+        return Promise.resolve(ctx.solve(view.fens[m.ply - 1])).then(() => true)
+    }
     els.solveBack.addEventListener("click", () => resume())
     els.solveRetry.addEventListener("click", () => ctx.retrySolve())
 
@@ -637,5 +651,63 @@ export function initReview(ctx) {
             els.allBox.hidden = els.games.hidden || !loaded || loaded.games.filter(g => g.userColor).length < 2
             els.stats.hidden = !stats
         },
+
+        // ---------- 대시보드(dashboard.js)가 쓰는 것 ----------
+        // 아이디의 최근 대국을 불러와 모두 분석·요약한다. onStatus(text, kind)로 진행 상황을 알림.
+        // → {user, site, platform, summary, entries, games, failed} 또는 null (이유는 onStatus로 이미 알림)
+        async batch({platform, user, max, quick, lessonsDone, onStatus}) {
+            const mine = ++seq
+            await cancelJob()
+            statusSink = onStatus
+            try {
+                const site = PLATFORM_TEXT[platform]
+                setStatus(`${site}에서 ${user}의 최근 대국을 불러오는 중…`, "busy")
+                let out
+                try {
+                    out = await getJson(`${GAMES_URL}?${new URLSearchParams({platform, username: user, max: String(max)})}`)
+                } catch {
+                    setStatus("서버에 연결할 수 없습니다.", "error")
+                    return null
+                }
+                if (mine !== seq) return null
+                if (!out.res.ok || !out.data?.games) {
+                    setStatus(`불러오지 못했습니다: ${out.data?.message || out.res.statusText} (${out.data?.error || "HTTP_" + out.res.status})`, "error")
+                    return null
+                }
+                const games = out.data.games.filter(g => g.userColor)
+                if (games.length === 0) {
+                    setStatus(`${site}에 ${user}의 표준 체스 대국이 없습니다 (최근 기록 기준).`, "error")
+                    return null
+                }
+                const done = await analyseGames(games, site, quick, mine, lessonsDone)
+                if (!done) return null
+                setStatus(null)
+                return {user, site, platform, ...done}
+            } finally {
+                statusSink = null
+            }
+        },
+        // 저장해 둔 대국(PGN)을 분석 화면으로 연다 (엔진 분석은 서버에 저장돼 있어 금방 뜸). 성공하면 true
+        async openPgn(pgn, meta, ply = 0, quick = true) {
+            const mine = ++seq
+            await cancelJob()
+            const data = await runReview(pgn, meta, mine, "", quick)
+            if (!data || mine !== seq) return false
+            setStatus(null)
+            await show(data, ply)
+            return true
+        },
+        // 그 대국의 ply번째 수 직전 포지션을 바로 풀이로 연다 (convert: 마무리 연습). 그 수가 실수가 아니면 false
+        async startSolve(pgn, meta, ply, convert = false) {
+            if (!await this.openPgn(pgn, meta, ply, true)) return false
+            return convert ? beginConvert() : beginSolve()
+        },
+        // 풀이·분석 화면을 정리하고 편집 상태로 (대시보드로 돌아갈 때)
+        async abandon() {
+            paused = null
+            els.solveBox.hidden = true
+            await ctx.exit()
+        },
+        siteName: (platform) => PLATFORM_TEXT[platform],
     }
 }

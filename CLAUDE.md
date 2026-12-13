@@ -12,8 +12,11 @@
   - games/   : 아이디로 최근 대국 불러오기(Lichess·Chess.com 공개 API, 키 없음), `GET /api/games`
   - review/  : 대국 분석 — 수마다 기대 승률 손실로 부정확·실수·블런더, 규칙 기반 이유·좋은 수(ReviewJudge)·충고(ReviewAdvisor)·판 전체 총평(ReviewOverview), 작업+진행률(`POST/GET /api/review`), 여러 대국 묶기(`POST /api/review/summary`).
     분석 전용 엔진 풀(코어 수), 엔진 분석 파일 저장(ReviewCache, `review.cache-dir`), 빠른 분석(`quick`, 여러 판 요약 기본)
+    대시보드 숫자(ReviewDashboard: 점수 = 100 − 평균 손실 × 10, 원인별 감점)·전략 커리큘럼 7단계(Curriculum)는 요약 응답의 `dashboard`
+  - profile/ : "내 기록" 저장 — JSON 파일 하나(`profile.dir`), `GET/PUT /api/profile` (사용자 구분 없음)
   - web/     : 컨트롤러, 에러 응답
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
+  - dashboard.js("내 기록": 점수·감점·오늘 10분)·curriculum.js(개념 카드 7단계 × 3장 — 장 수는 `Curriculum.LESSONS_PER_STEP`과 같게)
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
 - recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)
   - app/recognize.py: 판 찾기·칸 분류·방향 추정, app/main.py: `POST /recognize`
@@ -57,6 +60,7 @@
 - 화면 변경은 브라우저(Playwright)로 직접 확인한다. 기물 그림은 CC BY-SA 3.0 → 화면 하단 출처 표기 유지
 - 라이브러리 추가 시 라이선스 확인 (GPL 제외: chessground 등)
 - 대국 분석의 이유·충고는 규칙 기반(AI 문장 생성 없음), PGN 해석은 화면의 chess.js — 등급 경계·기물 기준을 바꾸면 docs/API.md "대국 분석 판정 규칙" 표와 DECISIONS도 함께
+- 대시보드 점수 식·커리큘럼 목표 값을 바꾸면 docs/API.md "대시보드 · 커리큘럼 기준값" 표와 DECISIONS도 함께
 - 판정 허용 범위 값을 바꾸면 docs/API.md 판정 규칙 표와 docs/DECISIONS.md도 함께 고친다
 - API 형식은 docs/API.md, 결정 이유는 docs/DECISIONS.md, 검증 기록은 docs/VERIFICATION.md, 현재 진행 상황은 docs/HANDOFF.md 참고
 
