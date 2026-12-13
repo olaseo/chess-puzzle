@@ -62,6 +62,7 @@ function turnBoard(color) {
 
 // 퍼즐 상태: 적용된 시작 포지션과 그 위의 chess.js 인스턴스
 let puzzle = null        // {fen, goal, mateIn, theme, lichess} — 시작 조건 ("다시 풀기"는 여기로). lichess: 연습 퍼즐 API 응답(아니면 없음)
+                         // 대국 분석에서 온 풀이: fromReview, singleMove(한 수만 채점), orientation("w"|"b": 판 방향, 없으면 둘 차례 쪽), prompt(시작 안내)
 let game = null          // Chess — 현재 판 (내 수 + 상대 응수까지 반영)
 let step = null          // 다음 채점 요청에 쓸 {goal, mateIn, theme}
 let history = []         // 수순: [{number, color, san, uci, verdict|null(채점 중), reply: {san, uci}|null}]
@@ -192,7 +193,8 @@ async function startPuzzle() {
     els.practiceSolution.hidden = true
     els.practiceReveal.disabled = false
     const color = game.turn() === "w" ? COLOR.white : COLOR.black
-    await turnBoard(color)
+    // 상대의 위협 찾기: 상대 수를 두지만 판은 내 쪽에서 본다
+    await turnBoard(puzzle.orientation ? (puzzle.orientation === "w" ? COLOR.white : COLOR.black) : color)
     if (seq !== requestSeq) return   // 판을 돌리는 사이 "판 수정으로"·다른 퍼즐로 넘어감
     const side = color === COLOR.white ? "백" : "흑"
     if (puzzle.lichess) {
@@ -215,9 +217,9 @@ async function startPuzzle() {
     await board.setPosition(puzzle.fen, false)
     if (seq !== requestSeq) return
     board.enableMoveInput(onMoveInput, color)
-    setStatus(puzzle.goal === "CONVERT"
+    setStatus(puzzle.prompt || (puzzle.goal === "CONVERT"
         ? `${side} 차례 — 마무리 연습: ${movesLeft}수 동안 우세를 지키세요 (상대는 Stockfish). 최선수가 아니어도 우세를 지키면 정답입니다.`
-        : `${side} 차례입니다. 한 수를 두세요.`)
+        : `${side} 차례입니다. 한 수를 두세요.`))
 }
 
 function setStatus(text, kind = "") {
@@ -323,7 +325,7 @@ async function grade(rootFen, entry) {
 // 응수가 있으면 판에 두고 다음 수를 받는다. WRONG·체크메이트, MATE 외 목표는 남은 수(movesLeft)가 없거나 1이면 서버가 puzzleFinished=true.
 // 상대 응수 고르기: 연습 퍼즐에서 지금까지 Lichess 수순대로 뒀으면 Lichess 다음 응수, 벗어났으면 서버 응수 (DECISIONS "정답 수순 끝까지")
 function chooseReply(r) {
-    if (r.puzzleFinished || !r.opponentReply) return null
+    if (r.puzzleFinished || !r.opponentReply || puzzle.singleMove) return null
     if (!puzzle.lichess) return r.opponentReply
     const sol = puzzle.lichess.solution
     const onLine = history.every((h, i) => h.uci === sol[2 * i] && (i === history.length - 1 || h.reply?.uci === sol[2 * i + 1]))
@@ -370,8 +372,10 @@ async function continueOrFinish(seq, r, uci) {
 }
 
 function finishPuzzle(r, problem = null) {
-    dashboard.puzzleFinished()   // "오늘 10분" 진행 중이면 한 개 끝난 것으로 셈 (dashboard.js)
     const overall = overallVerdict()
+    // 대국 분석의 맞혀 보기 훈련은 단계가 여럿 — 훈련이 끝날 때 review.js가 drillFinished로 알림
+    const stage = puzzle.fromReview ? review.stageFinished(overall, history[0]?.uci) : null
+    if (!stage) dashboard.puzzleFinished()   // "오늘 10분" 진행 중이면 한 개 끝난 것으로 셈 (dashboard.js)
     els.verdict.className = "verdict " + overall.toLowerCase()
     els.verdict.textContent = `퍼즐 ${VERDICT_TEXT[overall]} · ${overall}`
     if (problem) {
@@ -390,7 +394,7 @@ function finishPuzzle(r, problem = null) {
         if (puzzle.goal === "CONVERT" && overall !== "WRONG") {
             text = game.isCheckmate() ? `마무리 연습 완료: ${n}수 만에 메이트했습니다.` : `마무리 연습 완료: ${n}수 동안 우세를 지켰습니다.`
         }
-        setStatus(text + ` "분석으로 돌아가기"로 대국으로 돌아가거나 "다시 풀기"로 다시 풀 수 있습니다.`, overall.toLowerCase())
+        setStatus(text + (stage ? " " + stage.text : ` "분석으로 돌아가기"로 대국으로 돌아가거나 "다시 풀기"로 다시 풀 수 있습니다.`), overall.toLowerCase())
         return
     }
     if (puzzle.lichess) {
@@ -1098,16 +1102,20 @@ const review = initReview({
     exit: () => backToEdit(),
     // 실수한 수 직전 포지션을 풀이 모드로 (목표는 엔진 추정). 돌아올 때는 review.resume()
     // convertMoves를 주면 마무리 연습: 그 수만큼 Stockfish를 상대로 우세를 지키는지 채점 (goal CONVERT)
-    solve(fen, convertMoves = null) {
+    // singleMove·orientation·prompt: 상대의 위협 찾기 (상대 수 한 개만 채점, 판은 내 쪽에서)
+    solve(fen, {convertMoves = null, singleMove = false, orientation = null, prompt = null} = {}) {
+        const extra = {fromReview: true, singleMove, orientation, prompt}
         puzzle = convertMoves
-            ? {fen, goal: "CONVERT", mateIn: null, theme: null, fromReview: true, movesLeft: convertMoves}
-            : {fen, goal: null, mateIn: null, theme: null, fromReview: true}
+            ? {fen, goal: "CONVERT", mateIn: null, theme: null, movesLeft: convertMoves, ...extra}
+            : {fen, goal: null, mateIn: null, theme: null, ...extra}
         showSetupError(null)
         return startPuzzle()
     },
     retrySolve() {
         if (puzzle?.fromReview) return startPuzzle()
     },
+    // 맞혀 보기 훈련 하나가 끝남 (대시보드 "오늘 10분"에서 한 개로 셈)
+    drillFinished: () => dashboard.puzzleFinished(),
     // 충고의 "연습하기": 테마 연습으로 넘어감
     practice(kind) {
         els.practiceTheme.value = kind
