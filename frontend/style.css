@@ -247,6 +247,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .review-detail { margin: 12px 0 0; }
 .review-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .review-nav button { padding: 5px 12px; font-size: .9rem; }
+.review-nav .guess-toggle { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: .9rem; cursor: pointer; }
+.review-reasons li.guess-note { color: var(--muted, #6b6b6b); }
 .review-detail h2 { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.1rem; }
 .review-reasons { margin: 0 0 10px; padding-left: 20px; }
 .review-reasons:empty { display: none; }

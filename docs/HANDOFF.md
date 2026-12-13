@@ -1,8 +1,8 @@
-# HANDOFF — 마지막 갱신: 2026-12-13 (대시보드 "내 기록" · 전략 커리큘럼)
+# HANDOFF — 마지막 갱신: 2026-12-13 (먼저 맞혀 보기 · 상대의 위협 찾기)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
-1. **대시보드를 main에 병합할지** — 브랜치 `claude/great-lovelace-orkkty`에만 있음
+1. **먼저 맞혀 보기·위협 찾기를 main에 병합할지** — 브랜치 `claude/great-lovelace-orkkty`에만 있음
 2. 점수 배율(평균 손실 × 10)·커리큘럼 목표 수치(안전 5점 등)가 괜찮은지 — 자체 설계, 1명 20판만 보고 정함(DECISIONS "대시보드")
 3. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
@@ -10,14 +10,19 @@
 - Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **206개**(건너뜀 0, 3회), recognizer 88, e2e **34/34**. Stockfish 19
+- backend **206개**(건너뜀 0, 3회), recognizer 88, e2e **35/35**. Stockfish 19
+- **먼저 맞혀 보기 + 상대의 위협 찾기**(대국 분석의 켜기 버튼, 오늘 10분의 실수 포지션): ① 내 수 맞혀 보기 → ② 내 수 뒤 상대 최선 응수 찾기 — 브랜치만, **main 병합 전**
 - **대시보드 "내 기록"**(화면 위 탭): 점수(100 − 평균 손실 × 10)·원인별 감점·전략 커리큘럼 7단계·이것부터 3가지·오늘 10분(카드·내 실수 포지션·연습)·주 4일 목표·대국 표.
-  저장 `GET/PUT /api/profile`(파일, Docker 볼륨 `profile`) — 브랜치 `claude/great-lovelace-orkkty`, **main 병합 전**
+  저장 `GET/PUT /api/profile`(파일, Docker 볼륨 `profile`) — main 병합 완료(PR olaseo/chess-puzzle#21), 사용자 PC Docker에서 동작 확인(2026-12-13)
 - 이기는 형세 코치(원칙 `WINNING_*`)·마무리 연습(채점 목표 `CONVERT`)·여러 판 마무리 통계 — main 병합 완료(PR olaseo/chess-puzzle#20)
 - 대국 분석 속도(전용 엔진 풀·ReviewCache·빠른 분석: 20판 약 102초, 다시 볼 때 5초, 최대 50판)·총평(`overview`)·좋은 수(`praise`)·여러 대국 요약·실수 포지션 다시 풀기 — main 병합 완료(PR olaseo/chess-puzzle#19)
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
-## 이번 세션 (2026-12-13, 사용자: "대시보드에 커리큘럼 연결해서 같이 만들어줘")
+## 이번 세션 (2026-12-13, 사용자: "먼저 맞혀 보기랑 상대 위협 찾기 만들어줘")
+- frontend review.js(답 가림·훈련 단계 drill, `stageFinished`), app.js(풀이 옵션 singleMove·orientation·prompt), index.html 켜기 버튼·"다음" 버튼
+- "위협" = 내 수 뒤 상대 최선 응수로 정의(DECISIONS 같은 날), 실제 20판 40개 점검 VERIFICATION
+
+## 앞 세션 (2026-12-13, 사용자: "대시보드에 커리큘럼 연결해서 같이 만들어줘")
 - backend review/{ReviewDashboard,Curriculum}.java(요약 응답 `dashboard`), profile/(저장), 요약 요청에 `outcome`·`lessonsDone`
 - frontend dashboard.js·curriculum.js(카드 21장, 자체 작성), review.js에 바깥용 API(batch·openPgn·startSolve·abandon), index.html 탭·과제 표시줄·카드 창
 - 기준값 API.md "대시보드 · 커리큘럼 기준값", 설계·출처 DECISIONS, 수치 VERIFICATION (모두 2026-12-13)
@@ -55,7 +60,8 @@
 
 ## 바로 다음 할 일
 0. 대시보드 뒤처리: 사용자 PC(Docker)에서 "내 기록"이 껐다 켜도 남는지 확인, 3·4단계용 구조 감지(고립·이중 폰, 열린 줄 — 지금은 지표 없음), 목표 수치를 더 많은 표본으로 조정
-1. 사용자가 정한 순서(2026-12-12 브레인스토밍, "효과 큰 것부터"): ① 이기는 형세 코치·마무리 연습(완료) → ② **먼저 맞혀 보기 + 상대의 위협 찾기** → ③ 시간 사용 분석(PGN %clk) → ④ 내 실수 복습장(대시보드의 "오늘 10분"이 일부 대신함)
+1. 사용자가 정한 순서(2026-12-12 브레인스토밍, "효과 큰 것부터"): ① 이기는 형세 코치·마무리 연습(완료) → ② 먼저 맞혀 보기 + 상대의 위협 찾기(완료) → ③ **시간 사용 분석**(PGN %clk) → ④ 내 실수 복습장(대시보드의 "오늘 10분"이 일부 대신함)
+   - ②의 뒤처리 후보: 맞힌 비율을 profile에 기록해 커리큘럼 1단계 지표로
 2. **분석 전용 화면**(시안: https://claude.ai/artifact/YVo9M7z4TTJA2PGP4f8Wse — 요약 성적표·핵심 장면·수순 탭, 화살표·평가 막대). 사용자 "좋다", 구현은 아직. "왜 나쁜가"(공격·수비 수 세기) 문장은 새 규칙 필요
 3. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거 — DECISIONS). CONVERT도 같은 값을 씀
 4. 서버 응수(opponentReply)가 실행마다 바뀌는 원인 — docs/prompts/next-session-reply-determinism.md (마무리 연습의 상대 응수에도 해당)

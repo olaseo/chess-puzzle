@@ -7,6 +7,9 @@ const REVIEW_URL = "api/review"
 const LOAD_TIMEOUT_MS = 30000      // 사이트 응답 대기 (서버 쪽 20초 + 여유)
 const CONVERT_MOVES = 6            // 마무리 연습에서 이어 두는 내 수
 const WINNING_PERCENT = 80         // 최선수 기준 기대 승률이 이 이상이던 수에서 마무리 연습을 권함 (서버 ReviewJudge와 같은 값)
+// 상대의 위협 찾기: 이 이유가 붙은 실수는 "내 수 뒤 상대의 최선 응수"가 곧 내가 못 본 위협 (기물을 잃거나 전술·메이트를 허용)
+const THREAT_CODES = new Set(["MOVED_INTO_CAPTURE", "LEFT_HANGING", "ALLOWED_TACTIC", "ALLOWED_MATE", "LOST_MATERIAL"])
+const GUESS_KEY = "chess-puzzle.guessFirst"   // "먼저 맞혀 보기" 켜 둠 (브라우저에 기억)
 const CONVERTED_PERCENT = 85       // 여러 판 요약: 내 수 뒤 기대 승률이 이 이상이면 "이기는 형세를 만든 판"
 const POLL_MS = 700                // 분석 진행률 조회 간격
 const FAST_POLL_MS = 120           // 처음 FAST_POLLS번은 이 간격 (저장된 분석은 바로 끝남)
@@ -55,6 +58,7 @@ export function initReview(ctx) {
         statsTitle: $("reviewStatsTitle"), statsTotals: $("reviewStatsTotals"), statsAdvice: $("reviewStatsAdvice"),
         statsGames: $("reviewStatsGames").tBodies[0], solve: $("reviewSolve"), convert: $("reviewConvert"), solveBox: $("reviewSolveBox"),
         solveText: $("reviewSolveText"), solveBack: $("reviewSolveBack"), solveRetry: $("reviewSolveRetry"),
+        solveNext: $("reviewSolveNext"), guess: $("reviewGuess"), guessStart: $("reviewGuessStart"), reveal: $("reviewReveal"),
     }
 
     let seq = 0            // 늦게 도착한 응답 무시용
@@ -63,6 +67,7 @@ export function initReview(ctx) {
     let loaded = null      // 불러온 대국 목록: {user, site, games}
     let stats = null       // 여러 대국 요약: {user, site, summary, entries: [분석 data — summary.perGame과 같은 순서]}
     let paused = null      // 실수 포지션을 푸는 동안 접어 둔 view (돌아올 때 그 수로)
+    let drill = null       // 맞혀 보기 훈련: {m, fens, stages: ["guess", "threat"?], index, results[], counted}
     const done = new Map() // 끝난 분석 ((빠른 분석 여부 + PGN) → data) — 같은 대국을 다시 고르면 바로 보여 줌
 
     let statusSink = null   // 대시보드가 분석을 돌릴 때: 진행 문구를 대시보드로 보냄
@@ -361,7 +366,7 @@ export function initReview(ctx) {
     // ply: 처음 보여 줄 수 (0 = 시작 포지션), side: 볼 쪽 (없으면 내 색, 모르면 백)
     async function show(data, ply = 0, side = null) {
         await ctx.enter()
-        view = {...data, ply, side: side || (data.meta.userColor === "black" ? "b" : "w")}
+        view = {...data, ply, side: side || (data.meta.userColor === "black" ? "b" : "w"), revealed: data.revealed || new Set()}
         els.setup.hidden = true
         els.games.hidden = true
         els.allBox.hidden = true
@@ -439,6 +444,7 @@ export function initReview(ctx) {
     }
 
     const moveLabel = (m) => `${m.moveNumber}${m.color === "w" ? ". " : "… "}${m.san}`
+    const moveNo = (m) => `${m.moveNumber}${m.color === "w" ? "." : "…"}`
 
     function renderMoves() {
         els.moves.replaceChildren(...view.result.moves.map(m => {
@@ -520,7 +526,7 @@ export function initReview(ctx) {
             const played = m.judgment ? MARK_BAD : MARKER_TYPE.frame
             board.addMarker(played, m.uci.slice(0, 2))
             board.addMarker(played, m.uci.slice(2, 4))
-            if (m.judgment && m.bestUci && m.bestUci !== m.uci) {
+            if (m.judgment && m.bestUci && m.bestUci !== m.uci && !hidden(m)) {
                 board.addMarker(MARK_BEST, m.bestUci.slice(0, 2))
                 board.addMarker(MARK_BEST, m.bestUci.slice(2, 4))
             }
@@ -554,10 +560,26 @@ export function initReview(ctx) {
         return (errors.find(m => m.ply > view.ply) || errors[0]).ply
     }
 
+    // "먼저 맞혀 보기"를 켜면 고른 쪽의 실수·블런더는 답(이유·추천 수)을 가린다 — 맞혀 보거나 "답 보기"를 누르면 보임
+    const isMyError = (m) => !!m && m.color === view.side && (m.judgment === "MISTAKE" || m.judgment === "BLUNDER")
+    const hidden = (m) => els.guess.checked && isMyError(m) && !view.revealed.has(m.ply)
+
     function renderDetail(m) {
-        els.legend.hidden = !m?.judgment
-        els.solve.hidden = !m?.judgment
-        els.convert.hidden = !(m?.judgment && winBefore(m) >= WINNING_PERCENT)
+        const hide = hidden(m)
+        els.legend.hidden = !m?.judgment || hide
+        els.solve.hidden = !m?.judgment || hide
+        els.convert.hidden = !(m?.judgment && winBefore(m) >= WINNING_PERCENT) || hide
+        els.guessStart.hidden = els.reveal.hidden = !hide
+        if (hide) {
+            const who = m.color === "w" ? "백" : "흑"
+            els.moveTitle.replaceChildren(`${moveLabel(m)}${MARK[m.judgment]} `,
+                el("span", {className: "badge " + m.judgment.toLowerCase(), textContent: JUDGMENT_TEXT[m.judgment]}))
+            els.reasons.replaceChildren(el("li", {className: "guess-note",
+                textContent: `답을 가렸습니다. 이 수를 두기 전 포지션에서 무엇을 둬야 했는지 먼저 맞혀 보세요${threatOf(m) ? " — 이어서 상대가 노리던 수도 찾습니다" : ""}.`}))
+            els.lines.replaceChildren()
+            ctx.setStatus(`${who}의 ${JUDGMENT_TEXT[m.judgment]}: ${moveLabel(m)}${MARK[m.judgment]} — 답을 가렸습니다 ("맞혀 보기" 또는 "답 보기").`, "accepted")
+            return
+        }
         if (!m) {
             els.moveTitle.textContent = "시작 포지션"
             els.reasons.replaceChildren()
@@ -595,7 +617,8 @@ export function initReview(ctx) {
         const who = m.color === "w" ? "백" : "흑"
         els.solveText.textContent = `마무리 연습 — ${moveLabel(m)} 직전 포지션 (${who} 차례, 기대 승률 ${Math.round(winBefore(m))}%). `
             + `대국에서는 ${m.san}${MARK[m.judgment]}로 우세를 줄였습니다. ${CONVERT_MOVES}수 동안 우세를 지키며 둬 보세요 — 상대는 Stockfish이고, 최선수가 아니어도 우세를 지키면 정답입니다.`
-        return Promise.resolve(ctx.solve(view.fens[m.ply - 1], CONVERT_MOVES)).then(() => true)   // 풀이 판이 다 놓인 뒤 끝남
+        setSolveButtons(false)
+        return Promise.resolve(ctx.solve(view.fens[m.ply - 1], {convertMoves: CONVERT_MOVES})).then(() => true)   // 풀이 판이 다 놓인 뒤 끝남
     }
 
     // 실수한 수 직전 포지션을 직접 풀어 보기: 분석 화면은 접어 두고(paused) 풀이 모드로, 끝나면 그 수로 돌아옴
@@ -606,13 +629,83 @@ export function initReview(ctx) {
         paused = view
         const who = m.color === "w" ? "백" : "흑"
         els.solveText.textContent = `${moveLabel(m)} 직전 포지션 (${who} 차례). 대국에서는 ${m.san}${MARK[m.judgment]}를 뒀습니다 — 더 나은 수를 찾아 판에서 둬 보세요.`
+        setSolveButtons(false)
         return Promise.resolve(ctx.solve(view.fens[m.ply - 1])).then(() => true)
     }
+
+    // ---------- 먼저 맞혀 보기 + 상대의 위협 찾기 ----------
+    // 1단계: 실수한 수 직전 포지션에서 내 수를 맞혀 봄 (대국에서 둔 수는 알려 주지 않음)
+    // 2단계(기물·전술·메이트를 허용한 실수만): 대국에서 둔 수 뒤 포지션에서 상대가 노리던 수를 상대 기물로 둬 봄 — 엔진이 본 상대 최선 응수
+    const threatOf = (m) => m.refutation?.length && m.reasons.some(r => THREAT_CODES.has(r.code)) ? m.refutation[0] : null
+
+    els.guess.checked = localStorage.getItem(GUESS_KEY) === "1"
+    els.guess.addEventListener("change", () => {
+        localStorage.setItem(GUESS_KEY, els.guess.checked ? "1" : "0")
+        if (view) goto(view.ply, false)
+    })
+    els.reveal.addEventListener("click", () => {
+        if (!view?.ply) return
+        view.revealed.add(view.ply)
+        goto(view.ply, false)
+    })
+    els.guessStart.addEventListener("click", () => beginDrill())
+
+    function beginDrill() {
+        const m = view?.ply > 0 ? view.result.moves[view.ply - 1] : null
+        if (!m?.judgment) return false
+        paused = view
+        drill = {m, fens: view.fens, stages: threatOf(m) ? ["guess", "threat"] : ["guess"], index: 0, results: [], counted: false}
+        return runStage()
+    }
+
+    function runStage() {
+        const {m, fens, stages, index} = drill
+        const who = m.color === "w" ? "백" : "흑", opp = m.color === "w" ? "흑" : "백"
+        const step = stages.length > 1 ? `${index + 1}/${stages.length} · ` : ""
+        setSolveButtons(true)
+        if (stages[index] === "guess") {
+            els.solveText.textContent = `${step}먼저 맞혀 보기 — ${moveNo(m)} ${who} 차례. 대국에서는 여기서 ${JUDGMENT_TEXT[m.judgment]}가 나왔습니다. `
+                + `무엇을 두겠습니까? 답은 둔 뒤에 보입니다.`
+            return Promise.resolve(ctx.solve(fens[m.ply - 1])).then(() => true)
+        }
+        els.solveText.textContent = `${step}상대의 위협 찾기 — 대국에서는 ${m.san}${MARK[m.judgment]}를 뒀습니다. 이 수 뒤 ${opp} 차례입니다. `
+            + `상대가 노리던 수를 찾아 ${opp} 기물로 둬 보세요.`
+        return Promise.resolve(ctx.solve(fens[m.ply], {singleMove: true, orientation: m.color,
+            prompt: `${opp}(상대) 차례 — 상대가 노리는 수를 찾아 두세요. 한 수만 채점합니다.`})).then(() => true)
+    }
+
+    // 맞혀 보기 중에는 "분석으로 돌아가기"가 "답 보기"(그 수의 답을 펼쳐 둠), 단계 사이에는 "다음" 버튼
+    function setSolveButtons(inDrill) {
+        if (!inDrill) drill = null
+        els.solveBack.textContent = inDrill ? "답 보기" : "분석으로 돌아가기"
+        els.solveNext.hidden = true
+    }
+
+    els.solveNext.addEventListener("click", () => {
+        if (!drill || drill.index + 1 >= drill.stages.length) return
+        drill.index++
+        runStage()
+    })
     els.solveBack.addEventListener("click", () => resume())
-    els.solveRetry.addEventListener("click", () => ctx.retrySolve())
+    els.solveRetry.addEventListener("click", () => {
+        els.solveNext.hidden = true
+        ctx.retrySolve()
+    })
+
+    // 한 단계라도 끝낸 훈련은 한 개 한 것으로 셈 (대시보드 "오늘 10분") — 끝까지 했거나, 중간에 "답 보기"를 눌렀을 때 한 번
+    function countDrill() {
+        if (!drill || drill.counted || drill.results.length === 0) return
+        drill.counted = true
+        ctx.drillFinished()
+    }
 
     async function resume() {
         if (!paused) return
+        if (drill) {
+            countDrill()
+            paused.revealed.add(drill.m.ply)
+            drill = null
+        }
         const v = paused
         paused = null
         await show(v, v.ply, v.side)
@@ -697,14 +790,33 @@ export function initReview(ctx) {
             await show(data, ply)
             return true
         },
-        // 그 대국의 ply번째 수 직전 포지션을 바로 풀이로 연다 (convert: 마무리 연습). 그 수가 실수가 아니면 false
+        // 그 대국의 ply번째 수를 바로 훈련으로 연다: 맞혀 보기(+ 상대의 위협 찾기), convert면 마무리 연습. 그 수가 실수가 아니면 false
         async startSolve(pgn, meta, ply, convert = false) {
             if (!await this.openPgn(pgn, meta, ply, true)) return false
-            return convert ? beginConvert() : beginSolve()
+            return convert ? beginConvert() : beginDrill()   // 오늘 10분의 실수 포지션은 맞혀 보기 훈련으로
+        },
+        // app.js: 대국 분석에서 연 풀이 하나가 끝남. 맞혀 보기 훈련 중이면 {more, text}(more: 다음 단계가 있음), 아니면 null
+        stageFinished(verdict, uci) {
+            if (!drill) return null
+            const {m, stages, index} = drill
+            drill.results[index] = verdict
+            let text
+            if (stages[index] === "guess") {
+                text = uci === m.uci ? `대국에서 둔 ${m.san}와 같은 수입니다.`
+                    : `대국에서는 ${m.san}${MARK[m.judgment]}를 뒀습니다${m.bestSan ? ` (엔진 추천 ${m.bestSan})` : ""}.`
+            } else {
+                text = `상대가 노리던 수는 ${threatOf(m)}였습니다${m.refutation.length > 1 ? ` (엔진 수순 ${m.refutation.join(" ")})` : ""}.`
+            }
+            const more = index + 1 < stages.length
+            els.solveNext.hidden = !more
+            if (more) els.solveNext.textContent = "다음: 상대의 위협 찾기"
+            else countDrill()
+            return {more, text: text + (more ? ` "다음: 상대의 위협 찾기"로 이어 가세요.` : ` "답 보기"로 돌아가면 이유와 추천 수가 보입니다.`)}
         },
         // 풀이·분석 화면을 정리하고 편집 상태로 (대시보드로 돌아갈 때)
         async abandon() {
             paused = null
+            drill = null
             els.solveBox.hidden = true
             await ctx.exit()
         },

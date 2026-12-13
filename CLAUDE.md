@@ -16,6 +16,7 @@
   - profile/ : "내 기록" 저장 — JSON 파일 하나(`profile.dir`), `GET/PUT /api/profile` (사용자 구분 없음)
   - web/     : 컨트롤러, 에러 응답
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
+  - review.js의 "먼저 맞혀 보기": 내 실수의 답을 가리고 ① 내 수 맞혀 보기 → ② 상대의 위협 찾기(기물·전술·메이트를 허용한 실수만, 정답 = 분석의 상대 응수 refutation[0]). 오늘 10분의 실수 포지션도 이 훈련
   - dashboard.js("내 기록": 점수·감점·오늘 10분)·curriculum.js(개념 카드 7단계 × 3장 — 장 수는 `Curriculum.LESSONS_PER_STEP`과 같게)
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
 - recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)
