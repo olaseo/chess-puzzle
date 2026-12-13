@@ -7,10 +7,13 @@ import java.util.List;
  * advice의 규칙은 한 대국과 같다 (실수·블런더의 이유를 유형별로 셈).
  */
 public record ReviewSummary(int games, int moves, int inaccuracies, int mistakes, int blunders, double avgLoss,
-                            List<CombinedAdvice> advice, List<GameRow> perGame) {
+                            List<CombinedAdvice> advice, List<GameRow> perGame, ReviewDashboard.Report dashboard) {
 
-    /** 묶을 대국 하나: 분석 결과와 그 사람의 색("w"/"b"). */
-    public record Side(String id, String color, ReviewResult result) {
+    /** 묶을 대국 하나: 분석 결과, 그 사람의 색("w"/"b"), 그 사람의 결과("W"·"D"·"L", 모르면 null). */
+    public record Side(String id, String color, ReviewResult result, String outcome) {
+        public Side(String id, String color, ReviewResult result) {
+            this(id, color, result, null);
+        }
     }
 
     /** examples: 해당 수가 나온 대국(요청 순서, 0부터)·ply·표기("12. Nd5"). */

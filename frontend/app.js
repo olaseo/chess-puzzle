@@ -10,6 +10,7 @@ import {Markers, MARKER_TYPE} from "./vendor/cm-chessboard/src/extensions/marker
 import {PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE} from "./vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js"
 import {Chess} from "./vendor/chess.js/chess.js"
 import {initReview} from "./review.js"
+import {initDashboard} from "./dashboard.js"
 
 const API_URL = "api/grade"          // 같은 출처 (Spring이 정적 파일과 API를 함께 서빙)
 const REQUEST_TIMEOUT_MS = 20000     // 서버 응답 ≈ 2초 + 엔진 대기 최대 3초, 여유 있게
@@ -369,6 +370,7 @@ async function continueOrFinish(seq, r, uci) {
 }
 
 function finishPuzzle(r, problem = null) {
+    dashboard.puzzleFinished()   // "오늘 10분" 진행 중이면 한 개 끝난 것으로 셈 (dashboard.js)
     const overall = overallVerdict()
     els.verdict.className = "verdict " + overall.toLowerCase()
     els.verdict.textContent = `퍼즐 ${VERDICT_TEXT[overall]} · ${overall}`
@@ -1107,6 +1109,16 @@ const review = initReview({
         if (puzzle?.fromReview) return startPuzzle()
     },
     // 충고의 "연습하기": 테마 연습으로 넘어감
+    practice(kind) {
+        els.practiceTheme.value = kind
+        syncPracticeMateIn()
+        return newPracticePuzzle()
+    },
+})
+
+// ---------- 대시보드 "내 기록" (dashboard.js) ----------
+const dashboard = initDashboard({
+    review,
     practice(kind) {
         els.practiceTheme.value = kind
         syncPracticeMateIn()

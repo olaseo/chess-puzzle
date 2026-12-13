@@ -181,9 +181,9 @@ public class ReviewService {
             if (job == null) throw new ReviewNotFoundException(item.id());
             ReviewResult result = job.result;
             if (result == null) throw new ReviewNotReadyException(item.id(), job.status);
-            sides.add(new ReviewSummary.Side(item.id(), item.color(), result));
+            sides.add(new ReviewSummary.Side(item.id(), item.color(), result, item.outcome()));
         }
-        return ReviewAdvisor.combine(sides);
+        return ReviewAdvisor.combine(sides, req.lessonsDone() == null ? Map.of() : req.lessonsDone());
     }
 
     /** 진행 중이거나 기다리는 작업을 멈춘다. 끝난 작업에는 아무 일도 하지 않는다. */

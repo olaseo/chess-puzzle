@@ -280,3 +280,109 @@ label.inline input[type=checkbox] { margin: 0; }
 .review-moves button.good .san { color: var(--correct); font-weight: 700; }
 .badge.good { background: var(--correct); }
 .g-mark.good { fill: var(--correct); }
+
+/* ---------- 대시보드 "내 기록" (dashboard.js) ---------- */
+.top-nav { display: flex; gap: 0; margin-bottom: 10px; }
+.top-nav button { border-radius: 0; padding: 8px 16px; }
+.top-nav button:first-child { border-radius: 6px 0 0 6px; }
+.top-nav button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.top-nav button[aria-pressed=true] { background: var(--accent); color: #fff; }
+/* 내 기록을 보는 동안에는 판·풀이 화면과 긴 안내 문구를 숨긴다 */
+body.dash-view main, body.dash-view header .sub, body.dash-view header h1 { display: none; }
+.dash { max-width: 1120px; margin: 0 auto; padding: 0 24px 16px; }
+.dash-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 24px; margin-bottom: 12px; }
+.dash-head h2 { font-size: 1.5rem; margin: 0; }
+.dash-head .hint { margin: 2px 0 0; }
+#dashForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#dashForm select, #dashForm input { width: auto; }
+#dashForm input { width: 11em; }
+.dash-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; margin-bottom: 16px; }
+.dash-card { flex: 1 1 280px; min-width: 0; margin-bottom: 0; }
+.dash-card h3 { margin: 0 0 4px; font-size: 1rem; }
+.dash-card h3 .hint { font-weight: 400; }
+.dash-deductions { flex: 2 1 480px; }
+.dash-big { font-size: 4.4rem; font-weight: 800; line-height: 1; }
+.dash-big small { font-size: 1.2rem; font-weight: 400; color: var(--muted); }
+.dash-compare { margin: 8px 0 0; font-size: .92rem; }
+.dash-spark { display: block; width: 100%; height: auto; margin-top: 10px; }
+.dash-spark rect { fill: #a9b8ad; }
+.dash-spark rect.recent { fill: var(--accent); }
+.dash-spark .avg { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; }
+.dash-spark-legend { margin: 4px 0 0; }
+.dash-ded { display: grid; grid-template-columns: minmax(96px, 190px) minmax(0, 1fr) 56px 52px; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #f0ece3; font-size: .92rem; }
+.dash-ded .name small { display: block; color: var(--muted); font-size: .78rem; }
+.dash-ded.top .name { font-weight: 700; }
+.dash-ded .bar, .dash-bar .bar { height: 14px; background: var(--bg); border-radius: 0 4px 4px 0; }
+.dash-ded .bar i, .dash-bar .bar i { display: block; height: 100%; background: #d2a39d; border-radius: 0 4px 4px 0; }
+.dash-ded.top .bar i { background: var(--wrong); }
+.dash-ded .pts { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dash-ded .cnt { text-align: right; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.dash-ded.total { border-top: 2px solid var(--ink); font-weight: 700; padding-top: 8px; }
+.dash-curriculum { margin-bottom: 16px; }
+.dash-steps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.dash-step { flex: 1 1 130px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 8px 10px;
+    background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.dash-step .n { font-size: .75rem; color: var(--muted); }
+.dash-step .t { font-weight: 600; font-size: .92rem; }
+.dash-step .m { font-size: .75rem; color: var(--muted); }
+.dash-step.learned { background: #eef3ef; }
+.dash-step.study { border: 2px solid var(--accent); }
+.dash-step.weak .n::after { content: " · 연습"; color: var(--wrong); font-weight: 700; }
+.dash-step.study .n::before { content: "읽는 중 · "; color: var(--accent); font-weight: 700; }
+.dash-fixes { flex: 2 1 480px; min-width: 0; display: flex; flex-direction: column; }
+.dash-fixes h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.dash-fix-row { display: flex; flex-wrap: wrap; gap: 12px; flex: 1; }
+.dash-fix { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.dash-fix .head { display: flex; justify-content: space-between; align-items: baseline; }
+.dash-fix .head b { font-size: 1.25rem; color: var(--wrong); font-variant-numeric: tabular-nums; }
+.dash-fix .gain { color: #1f6b41; font-weight: 600; font-size: .85rem; }
+.dash-fix button { margin-top: auto; padding: 8px 10px; font-size: .88rem; }
+.dash-today-head { display: flex; justify-content: space-between; align-items: baseline; }
+.dash-task { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; text-align: left; padding: 10px 0;
+    background: none; color: var(--ink); border: 0; border-top: 1px solid #f0ece3; border-radius: 0; }
+.dash-task .check { width: 24px; height: 24px; border: 2px solid var(--line); border-radius: 6px; text-align: center; line-height: 20px; font-size: .85rem; }
+.dash-task.done .check { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dash-task .what strong { display: block; font-size: .95rem; }
+.dash-task .what small { display: block; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.dash-task .min { color: var(--muted); font-size: .82rem; white-space: nowrap; }
+.dash-week { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.dash-days { display: flex; gap: 5px; }
+.dash-day { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.dash-day i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); font-style: normal; color: #fff; font-size: .8rem; line-height: 20px; text-align: center; }
+.dash-day.on i { background: var(--accent); border-color: var(--accent); }
+.dash-day small { font-size: .72rem; color: var(--muted); }
+.dash-bar { display: grid; grid-template-columns: 70px minmax(0, 1fr) 62px; align-items: center; gap: 10px; margin-top: 8px; font-size: .92rem; }
+.dash-bar .bar i { background: var(--accent); }
+.dash-bar.worst .bar i { background: var(--wrong); }
+.dash-bar b { text-align: right; font-variant-numeric: tabular-nums; }
+.dash-mid span { font-size: 2.4rem; font-weight: 800; line-height: 1.1; }
+.dash-squares { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+.dash-squares i { width: 20px; height: 20px; border-radius: 4px; border: 2px solid var(--accent); }
+.dash-squares i.won { background: var(--accent); }
+.dash-squares i.drawn { border-color: var(--muted); }
+.dash-squares i.lost { border-color: var(--wrong); }
+.dash-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.dash-three b { display: block; font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.dash-three b.blunder { color: var(--wrong); }
+.dash-three b.mistake { color: #8a5a12; }
+.dash-three small { font-size: .82rem; }
+.dash-games { margin-bottom: 12px; }
+.dash-scroll { overflow-x: auto; }
+.dash-games td, .dash-games th { text-align: left; white-space: nowrap; }
+.dash-games .num { text-align: right; font-variant-numeric: tabular-nums; }
+.dash-games .strong { font-weight: 700; }
+.dash-games .muted { color: var(--muted); }
+.dash-games .outcome { font-weight: 700; }
+.dash-games .outcome.W { color: #1f6b41; }
+.dash-games .outcome.L { color: var(--wrong); }
+.task-bar { max-width: 1120px; margin: 0 auto 8px; padding: 8px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.task-bar span { flex: 1 1 240px; font-weight: 600; }
+.task-bar button { padding: 6px 14px; font-size: .9rem; }
+body.dash-view .task-bar { display: none; }
+.lesson { max-width: 560px; width: calc(100% - 32px); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; color: var(--ink); }
+.lesson::backdrop { background: rgba(34, 33, 31, .45); }
+.lesson h2 { font-size: 1.3rem; margin: 4px 0 10px; }
+.lesson-ask { background: var(--bg); border-radius: 8px; padding: 10px 14px; }
+.lesson-ask strong { display: block; font-size: .8rem; color: var(--muted); }
+.dash-fix .why { font-size: .88rem; }
+.dash-week-text strong, .dash-week-text small { display: block; white-space: nowrap; }

@@ -179,7 +179,25 @@ class ReviewControllerTest {
                 .andExpect(jsonPath("$.advice[0].examples[0].ply").value(6))
                 .andExpect(jsonPath("$.advice[0].examples[0].label").value("3… Nf6"))
                 .andExpect(jsonPath("$.perGame[1].color").value("w"))
-                .andExpect(jsonPath("$.perGame[1].blunders").value(0));
+                .andExpect(jsonPath("$.perGame[1].blunders").value(0))
+                // 대시보드: 감점 1순위는 메이트 허용, 커리큘럼 7단계 (수가 7개뿐이라 지표는 표본 부족)
+                .andExpect(jsonPath("$.dashboard.deductions[0].key").value("ALLOWED_MATE"))
+                .andExpect(jsonPath("$.dashboard.deductions[0].label").value("메이트 허용"))
+                .andExpect(jsonPath("$.dashboard.games[0].flowKey").value("FLOW_OUTPLAYED"))
+                .andExpect(jsonPath("$.dashboard.positions.ANY[0].ply").value(6))
+                .andExpect(jsonPath("$.dashboard.curriculum.steps.length()").value(7))
+                .andExpect(jsonPath("$.dashboard.curriculum.studyStep").value(1));
+        // 결과·읽은 카드 수를 함께 보내면 마무리 통계와 커리큘럼에 반영
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\": [{\"id\": \"" + id + "\", \"color\": \"w\", \"outcome\": \"W\"}], \"lessonsDone\": {\"1\": 3}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dashboard.conversion.reached").value(1))
+                .andExpect(jsonPath("$.dashboard.conversion.won").value(1))
+                .andExpect(jsonPath("$.dashboard.games[0].outcome").value("W"))
+                .andExpect(jsonPath("$.dashboard.curriculum.studyStep").value(2));
+        mvc.perform(post("/api/review/summary").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\": [{\"id\": \"" + id + "\", \"color\": \"w\", \"outcome\": \"X\"}]}"))
+                .andExpect(status().isBadRequest());
 
         JsonNode black = st.path("result").path("black");
         assertThat(black.path("moves").asInt()).isEqualTo(3);
