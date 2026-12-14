@@ -101,15 +101,17 @@ public class UciEngine implements AutoCloseable {
         send(goCommand(movetimeMs, nodes));
 
         Map<Integer, PvLine> latest = new TreeMap<>();
+        long[] nodesTime = {-1, -1};
         long deadline = System.currentTimeMillis() + movetimeMs + GRACE_MS;
         while (true) {
             String line = next(deadline);
             if (line.startsWith("bestmove")) {
                 String[] t = line.split("\\s+");
                 String best = t.length > 1 && !t[1].equals("(none)") ? t[1] : null;
-                return new Analysis(List.copyOf(latest.values()), best);
+                return new Analysis(List.copyOf(latest.values()), best, nodesTime[0], nodesTime[1]);
             }
             if (line.startsWith("info ") && !line.startsWith("info string")) {
+                readNodesTime(line, nodesTime);
                 PvLine pv = parseInfo(line);
                 if (pv != null) latest.put(pv.rank(), pv);
             }
@@ -119,6 +121,16 @@ public class UciEngine implements AutoCloseable {
     /** 분석 명령. nodes > 0이면 노드 한도와 시간 상한을 함께 건다. */
     static String goCommand(long movetimeMs, long nodes) {
         return nodes > 0 ? "go nodes " + nodes + " movetime " + movetimeMs : "go movetime " + movetimeMs;
+    }
+
+    /** info 줄에 nodes·time이 있으면 nodesTime[0]·[1]에 덮어쓴다 (마지막 값이 탐색 전체). */
+    static void readNodesTime(String line, long[] nodesTime) {
+        String[] t = line.split("\\s+");
+        for (int i = 1; i + 1 < t.length; i++) {
+            if (t[i].equals("pv")) return;
+            if (t[i].equals("nodes")) nodesTime[0] = Long.parseLong(t[i + 1]);
+            else if (t[i].equals("time")) nodesTime[1] = Long.parseLong(t[i + 1]);
+        }
     }
 
     /** "info ... multipv k score cp X ... pv m1 m2" 파싱. 경계값(lowerbound/upperbound) 줄은 무시. */
