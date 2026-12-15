@@ -1183,3 +1183,7 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
 - CI(브랜치 9b3d8a2): 러너와 Docker 이미지 모두 `node_limit_check` **8/8**(상한 2000ms), 4개 job 통과
 - **안 한 것**: 연습 리소스 6개 재생성(바이트 동일 확인) — Lichess DB를 다시 받아 약 1시간. 넣어 둔 퍼즐이 모두 끝까지 CORRECT인 것은 위 흐름으로 확인했지만,
   2초로 바뀌어 새로 통과할 후보가 생기는지(리소스 구성이 바뀌는지)는 확인 안 함. 사용자 PC Docker에서의 node_limit_check도 안 함
+
+## 2026-12-15 — 화면 디자인 변경 (style.css·index.html 머리 문구·판 cssClass)
+- Playwright 스크린샷으로 확인: 데스크톱 1366(편집·테마 연습·채점 정답·내 기록 실제 10판·대국 분석 실수 화면), 휴대폰 390(머리 탭이 제목 위로 쌓임)
+- e2e `node frontend/e2e/recognize_flow.cjs` **35/35**, 콘솔 오류·경고 0

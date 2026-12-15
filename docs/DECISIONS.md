@@ -922,3 +922,10 @@ Stockfish 설치는 `.github/actions/install-stockfish/action.yml`(composite), �
 - 남은 경계: 한 채점 요청이 엔진을 최대 약 4초(분석 2번) 잡을 수 있다(전에는 약 2초). 풀 크기 2·대기 상한 `acquire-timeout-ms: 3000`은 그대로 —
   동시 요청이 몰리고 분석이 모두 상한까지 가는 드문 경우에만 503이 늘 수 있음. 측정에서 평균 응답은 같았음(VERIFICATION)
 - 아주 느린 기기(사용자 PC Docker 등)에서 50만 노드에 2초를 넘기면 다시 흔들린다 → WARN "시간 상한에 닿음"으로 확인, `node_limit_check.sh 500000 2000`
+
+## 2026-12-15 — 화면 디자인 다시 잡기 (사용자: "프론트엔드 디자인 미감 좋게 하고 싶어")
+- 이전: 크림 바탕(#f4f1ea) + 초록 강조 + 시스템 글꼴 — 흔한 기본 조합이라 이 서비스만의 인상이 없었음
+- 콘셉트 "체스 책 한 페이지": 기보지 볼펜 잉크 파랑(#2a4a94)·흰 종이·차가운 회백 바탕(#eff1f3), 판은 회청색(#edf0f2/#a3b1be, cm-chessboard `cssClass: "ink"`)
+- 기억에 남을 요소 하나만: 채점 판정을 체스 주석 기호로 크게(정답 `!`, 인정 `!?`, 오답 `?`) — CSS `::before`라 `#verdict` 글자(e2e가 읽음)는 그대로
+- 글꼴: 수 표기(SAN)·판정 기호·대시보드 큰 숫자만 Source Serif 4(OFL, 라틴 부분집합 120KB를 vendor/fonts에 포함 — Docker·오프라인에서도 되게). 한글은 시스템 고딕, `word-break: keep-all`로 어절 단위 줄바꿈
+- 손대지 않음: DOM 구조·id·JS 동작(app.js는 판 cssClass 한 줄), 판정 색의 의미(초록·주황·빨강)

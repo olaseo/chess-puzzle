@@ -1,4 +1,4 @@
-# HANDOFF — 마지막 갱신: 2026-12-15 (세션 마무리: 시간 상한 2초 main 병합)
+# HANDOFF — 마지막 갱신: 2026-12-15 (화면 디자인 다시 잡기)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty`·`claude/sweet-darwin-mj413h` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
@@ -18,7 +18,11 @@
 - 대국 분석 속도(전용 엔진 풀·ReviewCache·빠른 분석: 20판 약 102초, 다시 볼 때 5초, 최대 50판)·총평(`overview`)·좋은 수(`praise`)·여러 대국 요약·실수 포지션 다시 풀기 — main 병합 완료(PR olaseo/chess-puzzle#19)
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
-## 이번 세션 (2026-12-15, 사용자: "시간 상한 2초로 바꿔줘")
+## 이번 세션 (2026-12-15, 사용자: "프론트엔드 디자인 미감 좋게 하고 싶어") — 브랜치 claude/sleepy-maxwell-4g7n0q
+- frontend/style.css 전면 개편("체스 책 한 페이지": 볼펜 파랑·회청색 판·판정 주석 기호 ! !? ?), index.html 머리 문구 짧게, app.js 판 `cssClass: "ink"`, vendor/fonts(Source Serif 4, OFL)
+- 근거 DECISIONS, 검증 VERIFICATION(같은 날): 스크린샷 데스크톱·휴대폰, e2e 35/35. main 병합 안 함 — 사용자 확인 후
+
+## 앞 세션 (2026-12-15, 사용자: "시간 상한 2초로 바꿔줘")
 - application.yml `engine.analysis-time-ms: 2000`(노드 50만 그대로, 대국 분석 전용 풀 5초·ReviewCache는 무관), node_limit_check.sh 둘째 인자(기본 2000), CI 문구, CLAUDE.md·API.md
 - 검증(VERIFICATION 2026-12-15): backend 208 ×3, node_limit 8/8, 부하 재현 흔들림 0·WARN 0, 흐름 2회 1000/1000·400/400 차이 0·WARN 0, e2e 35/35. 리소스 재생성은 안 함
 
