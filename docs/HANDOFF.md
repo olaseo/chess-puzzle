@@ -1,18 +1,17 @@
-# HANDOFF — 마지막 갱신: 2026-12-15 (채점 시간 상한 1초 → 2초)
+# HANDOFF — 마지막 갱신: 2026-12-15 (세션 마무리: 시간 상한 2초 main 병합)
 
 ## 사용자 판단 필요
-- (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
-1. **시간 상한 2초 변경을 main에 병합할지** — 브랜치 `claude/great-lovelace-orkkty`에만 있음 (2026-12-15 사용자 결정 "시간 상한 2초로 바꿔줘")
-2. 점수 배율(평균 손실 × 10)·커리큘럼 목표 수치(안전 5점 등)가 괜찮은지 — 자체 설계, 1명 20판만 보고 정함(DECISIONS "대시보드")
-3. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
+- (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty`·`claude/sweet-darwin-mj413h` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
+1. 점수 배율(평균 손실 × 10)·커리큘럼 목표 수치(안전 5점 등)가 괜찮은지 — 자체 설계, 1명 20판만 보고 정함(DECISIONS "대시보드")
+2. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
 ## 현재 상태
 - Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **206개**(건너뜀 0, 3회), recognizer 88, e2e **35/35**. Stockfish 19
+- backend **208개**(건너뜀 0, 3회), recognizer 88, e2e **35/35**. Stockfish 19. 채점 시간 상한 **2초**·노드 50만
 - **먼저 맞혀 보기 + 상대의 위협 찾기**(대국 분석의 켜기 버튼, 오늘 10분의 실수 포지션): ① 내 수 맞혀 보기 → ② 내 수 뒤 상대 최선 응수 찾기 — main 병합 완료(PR olaseo/chess-puzzle#22)
-- **서버 응수 결정성 조사**(PR olaseo/chess-puzzle#13, 다른 세션 2026-12-10): 원인 1초 시간 상한, 채점 분석이 시간 상한에 먼저 닿으면 WARN 로그(engine/Analysis `stoppedByTime`). main 병합 완료(PR olaseo/chess-puzzle#23). **채점 시간 상한은 2026-12-15 2초로 바꿈**(사용자 결정 A, 브랜치만)
+- **서버 응수 결정성 조사**(PR olaseo/chess-puzzle#13, 다른 세션 2026-12-10): 원인 1초 시간 상한, 채점 분석이 시간 상한에 먼저 닿으면 WARN 로그(engine/Analysis `stoppedByTime`). main 병합 완료(PR olaseo/chess-puzzle#23). **채점 시간 상한은 2026-12-15 2초로 바꿈**(사용자 결정 A, main 병합 완료 PR olaseo/chess-puzzle#24, main CI 초록)
 - **대시보드 "내 기록"**(화면 위 탭): 점수(100 − 평균 손실 × 10)·원인별 감점·전략 커리큘럼 7단계·이것부터 3가지·오늘 10분(카드·내 실수 포지션·연습)·주 4일 목표·대국 표.
   저장 `GET/PUT /api/profile`(파일, Docker 볼륨 `profile`) — main 병합 완료(PR olaseo/chess-puzzle#21), 사용자 PC Docker에서 동작 확인(2026-12-13)
 - 이기는 형세 코치(원칙 `WINNING_*`)·마무리 연습(채점 목표 `CONVERT`)·여러 판 마무리 통계 — main 병합 완료(PR olaseo/chess-puzzle#20)
