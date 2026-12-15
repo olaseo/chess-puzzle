@@ -41,8 +41,8 @@ jobs:
           cpu="$(lscpu | awk -F': *' '/^Model name/ && !s {print $2; s=1}'), $(nproc) vCPU"
           out=$(sh experiments/node_limit_check.sh 500000)
           echo "$cpu"; echo "$out"
-          { echo "### 노드 한도 50만이 1초 상한보다 먼저 닿는지 (러너: $cpu)"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          echo "$out" | tail -1 | grep -q " 8/8$" || echo "::warning::러너에서 1초 상한이 먼저 닿은 포지션이 있음 — 채점이 실행마다 흔들릴 수 있음 (DECISIONS '채점 흔들림')"
+          { echo "### 노드 한도 50만이 2초 상한보다 먼저 닿는지 (러너: $cpu)"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "$out" | tail -1 | grep -q " 8/8$" || echo "::warning::러너에서 2초 상한이 먼저 닿은 포지션이 있음 — 채점이 실행마다 흔들릴 수 있음 (DECISIONS '채점 흔들림')"
       - name: ./gradlew test
         working-directory: backend
         run: ./gradlew test --no-daemon --console=plain
@@ -158,7 +158,7 @@ jobs:
           out=$(docker compose exec -T backend sh /tmp/node_limit_check.sh 500000)
           echo "$out"
           { echo "### docker backend: $v"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          echo "$out" | tail -1 | grep -q " 8/8$" || echo "::warning::컨테이너에서 1초 상한이 먼저 닿은 포지션이 있음"
+          echo "$out" | tail -1 | grep -q " 8/8$" || echo "::warning::컨테이너에서 2초 상한이 먼저 닿은 포지션이 있음"
       - uses: ./.github/actions/setup-playwright
       - name: e2e (compose에 대고)
         env:
