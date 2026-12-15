@@ -1,13 +1,8 @@
-# HANDOFF — 마지막 갱신: 2026-12-14 (PR #13 서버 응수 결정성 병합)
+# HANDOFF — 마지막 갱신: 2026-12-15 (채점 시간 상한 1초 → 2초)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
-1. **(결정) 분석 시간 상한 1초를 바꿀까요?** (PR olaseo/chess-puzzle#13, 2026-12-10 조사, 2026-12-14 main 병합) 서버 응수가 실행마다 바뀌는 원인은 1초 상한:
-   어떤 포지션은 50만 노드에 1초 가까이 걸려 CPU가 느린 순간 탐색이 덜 된 채 멈춤. 지금은 경고 로그(WARN "시간 상한에 닿음")만. 선택지 (DECISIONS "서버 응수가 실행마다 바뀌는 원인" 표):
-   - A(추천) 채점 상한 2초 (`analysis-time-ms: 2000`, 노드 50만 그대로): 같은 부하 55회에서 흔들린 수 2 → 0, 평균 응답 그대로
-   - B 상한 없이 노드만 (+ Java 쪽 안전 시간): 기기와 무관하게 같음, 느린 기기에서 응답이 길어짐
-   - 그대로: 연습 리소스 첫 수 1,400요청 중 5요청(0.4%)이 매번 1초를 넘음(이 컨테이너, 부하 시 증가)
-   → A·B면 CLAUDE.md "기본 1초"·application.yml·DECISIONS를 고치고 같은 검증(리소스·흐름 2회 등)을 다시 함. 대국 분석은 전용 풀(상한 5초)이라 별개
+1. **시간 상한 2초 변경을 main에 병합할지** — 브랜치 `claude/great-lovelace-orkkty`에만 있음 (2026-12-15 사용자 결정 "시간 상한 2초로 바꿔줘")
 2. 점수 배율(평균 손실 × 10)·커리큘럼 목표 수치(안전 5점 등)가 괜찮은지 — 자체 설계, 1명 20판만 보고 정함(DECISIONS "대시보드")
 3. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
 
@@ -17,14 +12,18 @@
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
 - backend **206개**(건너뜀 0, 3회), recognizer 88, e2e **35/35**. Stockfish 19
 - **먼저 맞혀 보기 + 상대의 위협 찾기**(대국 분석의 켜기 버튼, 오늘 10분의 실수 포지션): ① 내 수 맞혀 보기 → ② 내 수 뒤 상대 최선 응수 찾기 — main 병합 완료(PR olaseo/chess-puzzle#22)
-- **서버 응수 결정성 조사**(PR olaseo/chess-puzzle#13, 다른 세션 2026-12-10): 원인 1초 시간 상한, 채점 분석이 시간 상한에 먼저 닿으면 WARN 로그(engine/Analysis `stoppedByTime`). 시간 상한 값은 위 결정 대기
+- **서버 응수 결정성 조사**(PR olaseo/chess-puzzle#13, 다른 세션 2026-12-10): 원인 1초 시간 상한, 채점 분석이 시간 상한에 먼저 닿으면 WARN 로그(engine/Analysis `stoppedByTime`). main 병합 완료(PR olaseo/chess-puzzle#23). **채점 시간 상한은 2026-12-15 2초로 바꿈**(사용자 결정 A, 브랜치만)
 - **대시보드 "내 기록"**(화면 위 탭): 점수(100 − 평균 손실 × 10)·원인별 감점·전략 커리큘럼 7단계·이것부터 3가지·오늘 10분(카드·내 실수 포지션·연습)·주 4일 목표·대국 표.
   저장 `GET/PUT /api/profile`(파일, Docker 볼륨 `profile`) — main 병합 완료(PR olaseo/chess-puzzle#21), 사용자 PC Docker에서 동작 확인(2026-12-13)
 - 이기는 형세 코치(원칙 `WINNING_*`)·마무리 연습(채점 목표 `CONVERT`)·여러 판 마무리 통계 — main 병합 완료(PR olaseo/chess-puzzle#20)
 - 대국 분석 속도(전용 엔진 풀·ReviewCache·빠른 분석: 20판 약 102초, 다시 볼 때 5초, 최대 50판)·총평(`overview`)·좋은 수(`praise`)·여러 대국 요약·실수 포지션 다시 풀기 — main 병합 완료(PR olaseo/chess-puzzle#19)
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
-## 이번 세션 (2026-12-14, 사용자: "PR 13 내용 확인하고 머지해줘")
+## 이번 세션 (2026-12-15, 사용자: "시간 상한 2초로 바꿔줘")
+- application.yml `engine.analysis-time-ms: 2000`(노드 50만 그대로, 대국 분석 전용 풀 5초·ReviewCache는 무관), node_limit_check.sh 둘째 인자(기본 2000), CI 문구, CLAUDE.md·API.md
+- 검증(VERIFICATION 2026-12-15): backend 208 ×3, node_limit 8/8, 부하 재현 흔들림 0·WARN 0, 흐름 2회 1000/1000·400/400 차이 0·WARN 0, e2e 35/35. 리소스 재생성은 안 함
+
+## 앞 세션 (2026-12-14, 사용자: "PR 13 내용 확인하고 머지해줘")
 - PR #13 브랜치를 main 위로 병합: 충돌은 GradingService(CONVERT 상수 + 경고 로거 둘 다 유지)와 문서(양쪽 절 모두 유지)뿐
 
 ## 앞 세션 (2026-12-13, 사용자: "먼저 맞혀 보기랑 상대 위협 찾기 만들어줘")
@@ -73,7 +72,7 @@
    - ②의 뒤처리 후보: 맞힌 비율을 profile에 기록해 커리큘럼 1단계 지표로
 2. **분석 전용 화면**(시안: https://claude.ai/artifact/YVo9M7z4TTJA2PGP4f8Wse — 요약 성적표·핵심 장면·수순 탭, 화살표·평가 막대). 사용자 "좋다", 구현은 아직. "왜 나쁜가"(공격·수비 수 세기) 문장은 새 규칙 필요
 3. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거 — DECISIONS). CONVERT도 같은 값을 씀
-4. 서버 응수 흔들림: 원인 확인됨(PR #13) — 위 "사용자 판단 필요" 1 답에 따라 시간 상한 변경·재검증 (답이 "그대로"면 할 일 없음). 마무리 연습의 상대 응수에도 해당
+4. 서버 응수 흔들림: 시간 상한 2초로 해결(2026-12-15). 사용자 PC(Docker)에서 `node_limit_check.sh 500000 2000`이 8/8인지는 확인 안 함
 
 ## 남은 할 일
 - [ ] 다른 책의 ● 위치·모양 확인 (이미지 필요)
@@ -92,7 +91,7 @@
 - 이 컨테이너에는 recognizer 파이썬 패키지가 없었음: e2e 전에 `pip install -r recognizer/requirements-dev.txt`
 - e2e에서 판 배치를 읽을 때는 그리기 대기열 때문에 기다려야 함(`waitPlacement`)
 - 같은 채점 요청의 응수·평가가 실행마다 다르면: 서버 로그 WARN "시간 상한에 닿음"부터 볼 것. 재현 experiments/reply_repro.sh(서버 재시작 반복, SERVER_ARGS·JAR로 설정·빌드 비교), 엔진 직접 engine_determinism_probe.py --server-order
-- 이 컨테이너는 같은 분석도 시간이 ±30% 흔들림 → 1초 근처 포지션은 부하에 민감. 측정 직전 서버 종료·컴파일도 영향(node_limit_check는 quit 대기 5초로 고침)
+- 이 컨테이너는 같은 분석도 시간이 ±30% 흔들림 → 2초 상한에서는 이 컨테이너 최대(1.15초)에 여유 1.7배. 느린 기기·심한 부하면 다시 닿을 수 있음(WARN). 측정 직전 서버 종료·컴파일도 영향(node_limit_check는 quit 대기 5초로 고침)
 - CI: 같은 커밋에 push·PR 실행이 겹치면 docker job의 이미지 빌드가 Maven Central 429로 가끔 실패(2026-12-09 1회, 재실행으로 통과). → 이미지 빌드 실패 시 60초 뒤 1회 재시도를 넣음. 그래도 되풀이되면 docker job을 PR·main에서만 돌리기
 - Lichess DB는 앞 60만 행만 씀(약 30MB만 받아도 됨). 2026-12-08 판 GameUrl은 `https://lichess.org/game/<id>/...` 형식
 - 생성·검증은 서버 채점이 결정적이어야 같은 결과: **측정 중에 컴파일 등 CPU 작업 금지**(1초 시간 상한에 먼저 닿으면 평가가 흔들림 — 재생성 때 평가값만 다른 1건 있었음)

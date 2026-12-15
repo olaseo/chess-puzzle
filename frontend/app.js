@@ -13,7 +13,7 @@ import {initReview} from "./review.js"
 import {initDashboard} from "./dashboard.js"
 
 const API_URL = "api/grade"          // 같은 출처 (Spring이 정적 파일과 API를 함께 서빙)
-const REQUEST_TIMEOUT_MS = 20000     // 서버 응답 ≈ 2초 + 엔진 대기 최대 3초, 여유 있게
+const REQUEST_TIMEOUT_MS = 20000     // 서버 응답: 분석 2번(각 최대 2초, 보통 1초 안) + 엔진 대기 최대 3초, 여유 있게
 const REPLY_DELAY_MS = 400           // 채점 결과를 본 뒤 상대 응수가 움직이기까지의 간격
 const RECOGNIZE_URL = "api/recognize"   // Spring이 인식 서버로 중계 (docs/DECISIONS.md)
 const RECOGNIZE_TIMEOUT_MS = 60000      // 판 여러 개인 큰 페이지는 수 초

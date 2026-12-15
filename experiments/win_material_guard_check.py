@@ -1,7 +1,7 @@
 """WIN_MATERIAL 평가 붕괴 검사(둔 뒤 평가 ≥ 최선 − 150cp, docs/DECISIONS.md "WIN_MATERIAL 평가 붕괴")가 퍼즐 밖 포지션에서
 좋은 수를 오답으로 만드는지 측정한다 (docs/VERIFICATION.md "WIN_MATERIAL 검사: 퍼즐 밖 포지션").
 
-python-chess(GPL) 안 씀: FEN·후보는 로컬 Stockfish(서버와 같은 설정 Threads 1, Hash 16, MultiPV 5, go nodes 500000 movetime 1000).
+python-chess(GPL) 안 씀: FEN·후보는 로컬 Stockfish(서버와 같은 설정 Threads 1, Hash 16, MultiPV 5, go nodes 500000 movetime 2000).
 서버 먼저: cd backend && java -jar build/libs/chess-puzzle-backend-0.1.0.jar
 
 python3 experiments/win_material_guard_check.py run <후보.json> <결과.json> [--n 400] [--goals WIN_MATERIAL,auto]
@@ -51,7 +51,7 @@ def fen_after(fen, moves):
 
 def multipv(fen):
     """→ {순위: (첫 수, ("cp"|"mate", 값))} 마지막 info 기준 (둔 쪽 관점)"""
-    send("ucinewgame"); send(f"position fen {fen}"); send("go nodes 500000 movetime 1000")
+    send("ucinewgame"); send(f"position fen {fen}"); send("go nodes 500000 movetime 2000")
     lines = {}
     for line in SF.stdout:
         t = line.split()

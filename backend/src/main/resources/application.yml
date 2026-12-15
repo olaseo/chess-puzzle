@@ -2,7 +2,7 @@ engine:
   path: ${STOCKFISH_PATH:/usr/games/stockfish}   # 환경 변수 STOCKFISH_PATH (또는 ENGINE_PATH)로 변경
   pool-size: 2           # 동시에 분석할 수 있는 Stockfish 프로세스 수
   acquire-timeout-ms: 3000   # 풀이 모두 사용 중일 때 기다리는 최대 시간 → 초과 시 503
-  analysis-time-ms: 1000     # 분석 1회 시간 상한 (CLAUDE.md: 기본 1초)
+  analysis-time-ms: 2000     # 분석 1회 시간 상한 (CLAUDE.md: 기본 2초 — 2026-12-15 사용자 결정, 1초는 느린 순간 노드 한도 전에 닿아 응수가 흔들렸음)
   analysis-nodes: 500000     # 분석 1회 노드 한도 (0이면 시간만). 시간 상한보다 먼저 닿아야 결과가 실행마다 같음 — DECISIONS "채점 흔들림"
   multi-pv: 5
   hash-mb: 16
