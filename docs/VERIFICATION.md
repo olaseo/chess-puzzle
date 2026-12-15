@@ -1180,5 +1180,6 @@ docker compose exec -T backend sh /tmp/node_limit_check.sh 500000   # PowerShell
   (1초 상한 때 같은 조건 2번 — 2026-12-10 표: 응수 2종인 수 1·0, 평가 2종인 수 2·2, 두 번째에 WARN 7)
 - `theme_puzzle_flow.py run` 연습 6종 × **2회**(회차마다 서버 새로 시작): 전술 **1000/1000**·메이트 **400/400** 모든 수 CORRECT로 끝까지, 두 회차 수별 차이 **0**, 서버 WARN **0** (회차당 약 50분)
 - e2e **35/35** 1회, 서버 WARN 0
+- CI(브랜치 9b3d8a2): 러너와 Docker 이미지 모두 `node_limit_check` **8/8**(상한 2000ms), 4개 job 통과
 - **안 한 것**: 연습 리소스 6개 재생성(바이트 동일 확인) — Lichess DB를 다시 받아 약 1시간. 넣어 둔 퍼즐이 모두 끝까지 CORRECT인 것은 위 흐름으로 확인했지만,
   2초로 바뀌어 새로 통과할 후보가 생기는지(리소스 구성이 바뀌는지)는 확인 안 함. 사용자 PC Docker에서의 node_limit_check도 안 함
