@@ -20,7 +20,7 @@
 
 ## 이번 세션 (2026-12-15, 사용자: "프론트엔드 디자인 미감 좋게 하고 싶어") — 브랜치 claude/sleepy-maxwell-4g7n0q
 - frontend/style.css 전면 개편("체스 책 한 페이지": 볼펜 파랑·회청색 판·판정 주석 기호 ! !? ?), index.html 머리 문구 짧게, app.js 판 `cssClass: "ink"`, vendor/fonts(Source Serif 4, OFL)
-- 근거 DECISIONS, 검증 VERIFICATION(같은 날): 스크린샷 데스크톱·휴대폰, e2e 35/35. main 병합 안 함 — 사용자 확인 후
+- 근거 DECISIONS, 검증 VERIFICATION(같은 날): 스크린샷 데스크톱·휴대폰, e2e 35/35. **main 병합 완료**(PR olaseo/chess-puzzle#26, 브랜치 CI 초록)
 
 ## 앞 세션 (2026-12-15, 사용자: "시간 상한 2초로 바꿔줘")
 - application.yml `engine.analysis-time-ms: 2000`(노드 50만 그대로, 대국 분석 전용 풀 5초·ReviewCache는 무관), node_limit_check.sh 둘째 인자(기본 2000), CI 문구, CLAUDE.md·API.md
