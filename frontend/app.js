@@ -47,7 +47,7 @@ const els = {
 
 const board = new Chessboard($("board"), {
     assetsUrl: "vendor/cm-chessboard/assets/",
-    style: {pieces: {file: "pieces/standard.svg"}, animationDuration: 200},
+    style: {cssClass: "ink", pieces: {file: "pieces/standard.svg"}, animationDuration: 200},
     extensions: [{class: Markers, props: {autoMarkers: MARKER_TYPE.square}}, {class: PromotionDialog}],
 })
 
