@@ -1,6 +1,7 @@
 # HANDOFF — 마지막 갱신: 2026-12-15 (화면 디자인 다시 잡기)
 
 ## 사용자 판단 필요
+- **배포(2026-12-19, 사용자 고민 중)**: 목적 = 나 혼자, PC 안 켜 두고 쓰기 → 안: x86 VPS + docker compose + Tailscale(비공개, 무료). 후보 가격(제3자 출처, 결제 전 공식 재확인): Hetzner CX23 2코어·4GB 약 €6/월(추천), Lightsail 2GB $12/월. Oracle 무료는 AMD micro 너무 작음·A1은 ARM이라 Stockfish 설치 변경 필요. 정해지면 설치 스크립트·안내 문서 작성
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty`·`claude/sweet-darwin-mj413h` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
 1. 점수 배율(평균 손실 × 10)·커리큘럼 목표 수치(안전 5점 등)가 괜찮은지 — 자체 설계, 1명 20판만 보고 정함(DECISIONS "대시보드")
 2. (확인) "세션 후반" 결정들(메이트 칸당 25, 결과 패널 감지 전술 숨김, docker job 유지, 작은 책 판 안내 14px)을 되돌리고 싶으면 말씀만 — 각각 DECISIONS에 근거
