@@ -180,14 +180,20 @@ public final class ReviewJudge {
                         reply == null ? null : Move.fromUci(reply)));
             }
             if (findings.isEmpty()) {
-                // 형세 실수: 최선수가 잡는 수였으면 무엇을 잡을 수 있었는지 함께 알려 준다
-                // amount 0 = 같은 종류끼리 잡는 수(교환)
                 Move bm = bestMove == null ? null : Move.fromUci(bestMove);
-                Piece target = bm == null ? null : before.pieceAt(bm.to());
-                boolean capture = target != null && target.color() != mover;
-                boolean trade = capture && before.pieceAt(bm.from()).type() == target.type();
-                findings.add(new Finding(ReasonCode.POSITION, null, null, null,
-                        capture ? target.type() : null, trade ? Integer.valueOf(0) : null));
+                Finding detail = bm == null ? null
+                        : positionDetail(before, afterBoard, played, bm, reply == null ? null : Move.fromUci(reply));
+                if (detail != null) {
+                    findings.add(detail);
+                } else {
+                    // 형세 실수: 최선수가 잡는 수였으면 무엇을 잡을 수 있었는지 함께 알려 준다
+                    // amount 0 = 같은 종류끼리 잡는 수(교환)
+                    Piece target = bm == null ? null : before.pieceAt(bm.to());
+                    boolean capture = target != null && target.color() != mover;
+                    boolean trade = capture && before.pieceAt(bm.from()).type() == target.type();
+                    findings.add(new Finding(ReasonCode.POSITION, null, null, null,
+                            capture ? target.type() : null, trade ? Integer.valueOf(0) : null));
+                }
             }
         }
         Praise praise = judgment == null && loss <= GOOD_LOSS
@@ -314,6 +320,52 @@ public final class ReviewJudge {
         return new Finding(ReasonCode.WINNING_SLIP, null, null, null, bestCaptures ? bestTarget.type() : null, null);
     }
 
+    /**
+     * 형세 실수(기물·메이트 문제 없음, 이기는 형세도 아님)의 세부 이유를 하나 고른다. 해당 없으면 null (일반 POSITION).
+     * 엔드게임 킹(둔 수도 킹이면 칸 선택, 아니면 킹 활용) → 통과한 폰(내 폰 밀기 / 상대 폰 막기) → 상대 체크 허용 → 되잡는 기물 선택.
+     * 실제 대국 20판의 형세 실수 83개를 보고 정한 순서·조건 (docs/DECISIONS.md "형세 실수 세분화").
+     */
+    private Finding positionDetail(Board before, Board afterBoard, Move played, Move best, Move reply) {
+        Color mover = before.sideToMove();
+        Piece bestPiece = before.pieceAt(best.from());
+        Piece playedPiece = before.pieceAt(played.from());
+        Piece bestTarget = before.pieceAt(best.to());
+        boolean bestCaptures = bestTarget != null && bestTarget.color() != mover;
+        boolean endgame = nonPawnMaterial(before, Color.WHITE) <= ENDGAME_MATERIAL
+                && nonPawnMaterial(before, Color.BLACK) <= ENDGAME_MATERIAL;
+        // 1) 엔드게임: 최선이 킹 한 칸 이동 (캐슬링 제외, 잡는 수 제외)
+        if (endgame && bestPiece.type() == PieceType.KING && !bestCaptures
+                && Math.abs(Square.file(best.to()) - Square.file(best.from())) < 2) {
+            boolean kingMoved = playedPiece.type() == PieceType.KING;
+            return new Finding(kingMoved ? ReasonCode.POSITION_KING_SQUARE : ReasonCode.POSITION_KING_ACTIVITY,
+                    null, null, Square.name(best.to()), null, null);
+        }
+        // 2) 통과한 폰: 최선이 내 통과한 폰 전진 / 상대 최선 응수가 상대 통과한 폰 전진
+        if (bestPiece.type() == PieceType.PAWN && !bestCaptures && isPassedPawn(before, best.from(), mover)) {
+            return new Finding(ReasonCode.POSITION_PASSER_PUSH, null, null, Square.name(best.from()), null, null);
+        }
+        if (reply != null) {
+            Piece replyPiece = afterBoard.pieceAt(reply.from());
+            Piece replyTarget = afterBoard.pieceAt(reply.to());
+            if (replyPiece != null && replyPiece.type() == PieceType.PAWN && replyTarget == null
+                    && Square.file(reply.from()) == Square.file(reply.to())
+                    && isPassedPawn(afterBoard, reply.from(), mover.opposite())) {
+                return new Finding(ReasonCode.POSITION_PASSER_STOP, null, null, Square.name(reply.from()), null, null);
+            }
+            // 3) 상대 최선 응수가 체크
+            if (afterBoard.apply(reply).inCheck(mover)) {
+                return new Finding(ReasonCode.POSITION_CHECK, null, null, null, null, null);
+            }
+        }
+        // 4) 같은 칸을 다른 기물로 잡는 것이 최선 (되잡기 선택)
+        Piece taken = before.pieceAt(played.to());
+        if (bestCaptures && taken != null && taken.color() != mover && best.to() == played.to()
+                && best.from() != played.from()) {
+            return new Finding(ReasonCode.POSITION_RECAPTURE, null, null, Square.name(best.to()), bestPiece.type(), null);
+        }
+        return null;
+    }
+
     /** 통과한 폰: 같은 줄과 양옆 줄의 앞쪽(승급 방향)에 상대 폰이 없다. */
     static boolean isPassedPawn(Board b, int sq, Color c) {
         int file = Square.file(sq), rank = Square.rank(sq), dir = c == Color.WHITE ? 1 : -1;
@@ -328,6 +380,12 @@ public final class ReviewJudge {
 
     private static List<String> head(List<String> line) {
         return line.subList(0, Math.min(line.size(), SHORT_PLIES));
+    }
+
+    /** 형세 표현이 바뀌었으면 " (유리한 형세 → 비슷한 형세)", 같으면 빈 문자열. */
+    private static String change(Assessment a) {
+        String from = band(a.best()), to = band(a.played());
+        return from.equals(to) ? "" : " (" + from + " → " + to + ")";
     }
 
     /** 둔 쪽 기준 평가를 말로: 이기는 / 유리한 / 비슷한 / 불리한 / 지는 형세. */
@@ -419,13 +477,27 @@ public final class ReviewJudge {
                     + (band(a.best()).equals(band(a.played())) ? "" : " (" + band(a.best()) + " → " + band(a.played()) + ")")
                     + ". 이길 때일수록 가장 단순하고 안전한 수를 고르세요. 더 나은 수: "
                     + (f.piece() != null ? pieceObject(f.piece()) + " 잡는 " : "") + best + ".";
+            case POSITION_KING_ACTIVITY -> "엔드게임에서 킹을 움직일 때를 놓쳤습니다" + change(a) + ". 더 나은 수: 킹을 " + f.square()
+                    + " 칸으로 옮기는 " + best + ". 기물이 줄면 킹 이동도 늘 후보 수에 넣으세요.";
+            case POSITION_KING_SQUARE -> "킹을 옮길 칸을 잘못 골랐습니다" + change(a) + ". 더 나은 수: 킹을 " + f.square() + " 칸으로 옮기는 "
+                    + best + ". 킹을 옮기기 전에 그 칸에서 상대의 체크·폰 전진을 받지 않는지, 어느 폰을 잡거나 지키러 가는지 보세요.";
+            case POSITION_PASSER_PUSH -> "통과한 폰을 밀 때를 놓쳤습니다" + change(a) + ". 더 나은 수: " + f.square() + " 폰을 미는 " + best
+                    + ". 통과한 폰은 막히기 전에 밀어야 힘이 됩니다.";
+            case POSITION_PASSER_STOP -> "이 수 뒤 상대가 " + f.square() + "의 통과한 폰을 밉니다(" + reply + ")" + change(a)
+                    + ". 상대의 통과한 폰은 일찍 막으세요. 더 나은 수: " + best + ".";
+            case POSITION_CHECK -> "이 수 뒤 상대에게 " + reply + " 체크가 생깁니다" + change(a)
+                    + ". 수를 두기 전에 상대가 둘 수 있는 체크부터 확인하세요. 더 나은 수: " + best + ".";
+            case POSITION_RECAPTURE -> f.square() + "에서 되잡을 기물을 잘못 골랐습니다" + change(a) + ". 더 나은 수: "
+                    + pieceName(f.piece()) + (f.piece() == PieceType.KNIGHT ? "로" : "으로") + " 잡는 " + best
+                    + ". 되잡을 때는 어느 기물이 빠져도 되는지, 폰 구조가 어떻게 되는지 보세요.";
             case POSITION -> {
                 String from = band(a.best()), to = band(a.played());
                 String change = from.equals(to) ? from + " 안에서 평가가 더 떨어집니다."
                         : from + "에서 " + to + "로 바뀝니다.";
                 yield change + " 기물을 바로 잃는 수는 아닙니다. " + (f.piece() == null ? "더 나은 수: " + best + "."
                         : f.amount() != null ? "더 나은 수: " + best + " (" + pieceName(f.piece()) + " 교환)."
-                        : "더 나은 수: " + pieceObject(f.piece()) + " 잡는 " + best + ".");
+                        : "더 나은 수: " + pieceObject(f.piece()) + " 잡는 " + best + ".")
+                        + (reply == null ? "" : " 둔 뒤 상대의 최선 응수는 " + reply + "입니다 — 그 수가 무엇을 노리는지 보세요.");
             }
         };
     }
