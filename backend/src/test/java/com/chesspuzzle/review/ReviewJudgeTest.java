@@ -206,14 +206,14 @@ class ReviewJudgeTest {
         Assessment check = positional("4k3/8/8/8/8/5N2/r7/4K3 w - - 0 1", "f3g5", "f3d4", "a2a1");
         assertThat(check.findings().get(0).code()).isEqualTo(ReasonCode.POSITION_CHECK);
         assertThat(ReviewJudge.describe(check.findings().get(0), check, "Nd4", "Ra1+"))
-                .contains("Ra1+ 체크가 생깁니다").contains("더 나은 수: Nd4");
+                .contains("최선 응수는 Ra1+ 체크입니다").contains("더 나은 수: Nd4");
 
         // 같은 칸을 다른 기물로 되잡는 것이 최선
         Assessment recapture = positional("4k3/8/8/3p4/2P1P3/8/8/4K3 w - - 0 1", "e4d5", "c4d5", "e8d7");
         assertThat(recapture.findings().get(0)).isEqualTo(
                 new Finding(ReasonCode.POSITION_RECAPTURE, null, null, "d5", PieceType.PAWN, null));
         assertThat(ReviewJudge.describe(recapture.findings().get(0), recapture, "cxd5", "Kd7"))
-                .contains("d5에서 되잡을 기물을 잘못 골랐습니다").contains("폰으로 잡는 cxd5");
+                .contains("d5의 기물은 다른 기물로 잡는 것이 나았습니다").contains("폰으로 잡는 cxd5");
     }
 
     @Test

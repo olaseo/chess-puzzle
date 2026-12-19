@@ -322,7 +322,7 @@ public final class ReviewJudge {
 
     /**
      * 형세 실수(기물·메이트 문제 없음, 이기는 형세도 아님)의 세부 이유를 하나 고른다. 해당 없으면 null (일반 POSITION).
-     * 엔드게임 킹(둔 수도 킹이면 칸 선택, 아니면 킹 활용) → 통과한 폰(내 폰 밀기 / 상대 폰 막기) → 상대 체크 허용 → 되잡는 기물 선택.
+     * 엔드게임 킹(둔 수도 킹이면 칸 선택, 아니면 킹 활용) → 통과한 폰(내 폰 밀기 / 상대 폰 막기) → 상대 최선 응수가 체크 → 같은 칸을 잡는 기물 선택.
      * 실제 대국 20판의 형세 실수 83개를 보고 정한 순서·조건 (docs/DECISIONS.md "형세 실수 세분화").
      */
     private Finding positionDetail(Board before, Board afterBoard, Move played, Move best, Move reply) {
@@ -357,7 +357,7 @@ public final class ReviewJudge {
                 return new Finding(ReasonCode.POSITION_CHECK, null, null, null, null, null);
             }
         }
-        // 4) 같은 칸을 다른 기물로 잡는 것이 최선 (되잡기 선택)
+        // 4) 같은 칸을 다른 기물로 잡는 것이 최선 (잡는 기물 선택)
         Piece taken = before.pieceAt(played.to());
         if (bestCaptures && taken != null && taken.color() != mover && best.to() == played.to()
                 && best.from() != played.from()) {
@@ -485,11 +485,11 @@ public final class ReviewJudge {
                     + ". 통과한 폰은 막히기 전에 밀어야 힘이 됩니다.";
             case POSITION_PASSER_STOP -> "이 수 뒤 상대가 " + f.square() + "의 통과한 폰을 밉니다(" + reply + ")" + change(a)
                     + ". 상대의 통과한 폰은 일찍 막으세요. 더 나은 수: " + best + ".";
-            case POSITION_CHECK -> "이 수 뒤 상대에게 " + reply + " 체크가 생깁니다" + change(a)
+            case POSITION_CHECK -> "둔 뒤 상대의 최선 응수는 " + reply + " 체크입니다" + change(a)
                     + ". 수를 두기 전에 상대가 둘 수 있는 체크부터 확인하세요. 더 나은 수: " + best + ".";
-            case POSITION_RECAPTURE -> f.square() + "에서 되잡을 기물을 잘못 골랐습니다" + change(a) + ". 더 나은 수: "
+            case POSITION_RECAPTURE -> f.square() + "의 기물은 다른 기물로 잡는 것이 나았습니다" + change(a) + ". 더 나은 수: "
                     + pieceName(f.piece()) + (f.piece() == PieceType.KNIGHT ? "로" : "으로") + " 잡는 " + best
-                    + ". 되잡을 때는 어느 기물이 빠져도 되는지, 폰 구조가 어떻게 되는지 보세요.";
+                    + ". 같은 칸을 잡을 기물이 여럿이면 어느 기물이 빠져도 되는지, 폰 구조가 어떻게 되는지 비교하세요.";
             case POSITION -> {
                 String from = band(a.best()), to = band(a.played());
                 String change = from.equals(to) ? from + " 안에서 평가가 더 떨어집니다."
