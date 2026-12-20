@@ -92,6 +92,31 @@ public class TacticDetector {
         return out;
     }
 
+    /**
+     * 대국 분석용 PIN: 새 핀 중 묶인 기물이 폰이 아닌 것이 있거나, 묶인 폰이 방금 움직인 기물의 칸을
+     * (핀 줄 밖으로) 잡을 수 있었던 것 — 핀 때문에 되잡지 못하는 경우 — 이 있으면 참.
+     * 그 밖의 폰 핀(예: 킹 앞 g2 폰이 g파일로 묶임)은 실제 대국에서 기물 득실의 이유가 아닌 경우가 대부분이라 뺀다.
+     * 채점·테마 연습은 이 판정을 쓰지 않는다 (docs/DECISIONS.md "대국 분석의 전술 이름").
+     */
+    public boolean createsMeaningfulPin(Board before, Move move) {
+        Board after = before.apply(move);
+        Color me = before.pieceAt(move.from()).color();
+        Set<Pin> existing = pins(before, me);
+        for (Pin p : pins(after, me)) {
+            if (existing.contains(p)) continue;
+            if (after.pieceAt(p.pinned()).type() != PieceType.PAWN) return true;
+            if (after.attacksFrom(p.pinned()).contains(move.to()) && !onLine(p.pinned(), p.behind(), move.to())) return true;
+        }
+        return false;
+    }
+
+    /** c가 a·b를 잇는 직선 위에 있는가. */
+    private static boolean onLine(int a, int b, int c) {
+        int df = Square.file(b) - Square.file(a), dr = Square.rank(b) - Square.rank(a);
+        int ef = Square.file(c) - Square.file(a), er = Square.rank(c) - Square.rank(a);
+        return df * er == dr * ef;
+    }
+
     /** 스큐어 하나: 앞(공격받는, 더 비싸거나 킹) 상대 기물 칸과 그 뒤 상대 기물 칸. */
     record Skewer(int front, int behind) {}
 

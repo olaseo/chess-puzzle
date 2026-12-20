@@ -52,8 +52,12 @@ public final class ReviewJudge {
 
     private static final List<Theme> REPLY_TACTICS =
             List.of(Theme.FORK, Theme.PIN, Theme.SKEWER, Theme.DISCOVERED_ATTACK);
+    /**
+     * 내 수(놓친 수·좋은 수)의 전술 이름 순서. 공짜 기물이 먼저: 함께 감지되면 실제 대국에서는 거의 항상 공짜 기물이 득실의 이유였다
+     * (90판 27건, docs/DECISIONS.md "대국 분석의 전술 이름").
+     */
     private static final List<Theme> MISSED_TACTICS =
-            List.of(Theme.FORK, Theme.PIN, Theme.SKEWER, Theme.DISCOVERED_ATTACK, Theme.HANGING_PIECE);
+            List.of(Theme.HANGING_PIECE, Theme.FORK, Theme.PIN, Theme.SKEWER, Theme.DISCOVERED_ATTACK);
 
     private final TacticDetector tactics;
 
@@ -171,7 +175,7 @@ public final class ReviewJudge {
                 findings.add(gaveAway(afterBoard, played, Move.fromUci(reply), lost));
             }
             if (!missedMate && bestMove != null && missed != null) {
-                Theme theme = firstOf(tactics.detect(before, Move.fromUci(bestMove)), MISSED_TACTICS);
+                Theme theme = firstOf(themes(before, Move.fromUci(bestMove)), MISSED_TACTICS);
                 findings.add(new Finding(theme != null ? ReasonCode.MISSED_TACTIC : ReasonCode.MISSED_MATERIAL,
                         theme, null, null, null, missed));
             }
@@ -222,7 +226,7 @@ public final class ReviewJudge {
         // 프로모션은 제외: 득실이 승격에서 나온 것이라 전술로 얻은 기물이 아님
         int gain = playedShort >= MATERIAL_SWING ? playedShort : playedGain;
         if (gain >= MATERIAL_SWING && played.promotion() == null) {
-            Theme theme = firstOf(tactics.detect(before, played), MISSED_TACTICS);
+            Theme theme = firstOf(themes(before, played), MISSED_TACTICS);
             if (theme != null) {
                 Piece captured = before.pieceAt(played.to());
                 return new Praise(PraiseCode.FOUND_TACTIC, theme, null, captured == null ? null : captured.type(), gain);
@@ -398,7 +402,7 @@ public final class ReviewJudge {
     /** 기물을 잃는 수: 상대 최선 응수가 무엇을 하는지로 유형을 나눈다. */
     private Finding gaveAway(Board afterBoard, Move played, Move reply, int lost) {
         Piece victim = afterBoard.pieceAt(reply.to());
-        List<Theme> themes = tactics.detect(afterBoard, reply);
+        List<Theme> themes = themes(afterBoard, reply);
         if (victim != null && reply.to() == played.to() && victim.type().value() >= MIN_CAPTURED_VALUE) {
             return new Finding(ReasonCode.MOVED_INTO_CAPTURE, null, null, Square.name(reply.to()), victim.type(), lost);
         }
@@ -408,6 +412,13 @@ public final class ReviewJudge {
         Theme theme = firstOf(themes, REPLY_TACTICS);
         if (theme != null) return new Finding(ReasonCode.ALLOWED_TACTIC, theme, null, null, null, lost);
         return new Finding(ReasonCode.LOST_MATERIAL, null, null, null, null, lost);
+    }
+
+    /** 대국 분석에서 쓰는 감지 결과: 채점과 같은 감지기에서 의미 없는 폰 핀만 뺀다 (TacticDetector.createsMeaningfulPin). */
+    private List<Theme> themes(Board before, Move move) {
+        List<Theme> found = new ArrayList<>(tactics.detect(before, move));
+        if (found.contains(Theme.PIN) && !tactics.createsMeaningfulPin(before, move)) found.remove(Theme.PIN);
+        return found;
     }
 
     private static Theme firstOf(List<Theme> found, List<Theme> order) {

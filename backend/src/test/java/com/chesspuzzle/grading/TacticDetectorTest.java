@@ -48,6 +48,21 @@ class TacticDetectorTest {
     }
 
     @Test
+    void reviewPinIgnoresPawnPinsThatDoNotMatter() {
+        // 실제 대국(Chess.com olaseo) 5… Qxg5: 공짜 나이트를 잡으며 g2(→g1 킹)·d2(→c1 비숍) 폰을 묶는 모양 — 감지기는 PIN이지만 대국 분석에서는 뺀다
+        Board b = Board.fromFen("rnbqkbnr/pp3p1p/3pp1p1/2p3N1/2B1P3/8/PPPP1PPP/RNBQ1RK1 b kq - 1 5");
+        Move qxg5 = Move.fromUci("d8g5");
+        assertThat(detector.detect(b, qxg5)).containsExactly(Theme.PIN, Theme.HANGING_PIECE);
+        assertThat(detector.createsMeaningfulPin(b, qxg5)).isFalse();
+        // 묶인 폰이 방금 움직인 기물을 (핀 줄 밖으로) 잡을 수 있었던 핀은 남긴다: Nh6+ — 열린 g파일로 g7 폰이 묶여 gxh6 불가
+        Board pawnGuard = Board.fromFen("6k1/6p1/8/8/6N1/8/8/4K1R1 w - - 0 1");
+        assertThat(detector.createsMeaningfulPin(pawnGuard, Move.fromUci("g4h6"))).isTrue();
+        // 기물이 묶이는 핀은 그대로
+        Board piece = Board.fromFen("4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1");
+        assertThat(detector.createsMeaningfulPin(piece, Move.fromUci("f1b5"))).isTrue();
+    }
+
+    @Test
     void plainAttackIsNotPin() {
         // 뒤에 아무것도 없음
         Board nothingBehind = Board.fromFen("6k1/8/2n5/8/8/8/8/4KB2 w - - 0 1");
