@@ -32,6 +32,18 @@ public enum ReasonCode {
     WINNING_ENDGAME,
     /** 이기는 형세에서 우세를 줄임 (위에 해당 없음) */
     WINNING_SLIP,
-    /** 기물 득실 없이 평가만 떨어짐 */
+    /** 형세 실수 — 엔드게임: 최선이 킹 한 칸 이동(방향 무관)이었는데 다른 기물·폰을 둠 */
+    POSITION_KING_ACTIVITY,
+    /** 형세 실수 — 엔드게임: 킹을 옮겼지만 최선은 다른 칸으로 가는 킹 이동 */
+    POSITION_KING_SQUARE,
+    /** 형세 실수: 최선이 내 통과한 폰 전진 */
+    POSITION_PASSER_PUSH,
+    /** 형세 실수: 둔 뒤 상대 최선 응수가 상대 통과한 폰 전진 */
+    POSITION_PASSER_STOP,
+    /** 형세 실수: 둔 뒤 상대 최선 응수가 체크 */
+    POSITION_CHECK,
+    /** 형세 실수: 같은 칸을 다른 기물로 잡는 것이 최선 */
+    POSITION_RECAPTURE,
+    /** 기물 득실 없이 평가만 떨어짐 (위 세부 이유에 해당 없음) */
     POSITION
 }

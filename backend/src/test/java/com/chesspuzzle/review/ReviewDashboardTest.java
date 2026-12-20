@@ -97,4 +97,13 @@ class ReviewDashboardTest {
         assertThat(r.conversion().unknown()).isEqualTo(1);
         assertThat(r.conversion().won() + r.conversion().lost() + r.conversion().drawn()).isZero();
     }
+
+    @Test
+    void positionalDetailsStillCountAsPosition() {
+        Report r = ReviewDashboard.build(List.of(side("p", "w", "D",
+                mv(1, 50, 12.0, Judgment.MISTAKE, Phase.ENDGAME, ReasonCode.POSITION_KING_SQUARE),
+                mv(3, 40, 12.0, Judgment.MISTAKE, Phase.MIDDLEGAME, ReasonCode.POSITION_CHECK))), Map.of());
+        assertThat(r.deductions()).extracting(Deduction::key).containsExactly("POSITION");
+        assertThat(r.positions().get("POSITION")).extracting(Ref::ply).containsExactly(1, 3);
+    }
 }

@@ -121,4 +121,24 @@ class ReviewAdvisorTest {
         assertThat(advice.get(1).key()).isEqualTo("WINNING_SLIP");
         assertThat(advice.get(1).practice()).isNull();
     }
+
+    @Test
+    void positionalDetailsGetTheirOwnAdviceWithoutPractice() {
+        List<MoveReview> moves = List.of(
+                move(1, Judgment.MISTAKE, Phase.ENDGAME, 12.0, reason(ReasonCode.POSITION_KING_ACTIVITY, null)),
+                move(3, Judgment.MISTAKE, Phase.ENDGAME, 12.0, reason(ReasonCode.POSITION_KING_ACTIVITY, null)),
+                move(5, Judgment.BLUNDER, Phase.MIDDLEGAME, 20.0, reason(ReasonCode.POSITION_CHECK, null)));
+        List<Advice> advice = ReviewAdvisor.summarize(moves, "w").advice();
+        assertThat(advice).extracting(Advice::key).startsWith("POSITION_KING_ACTIVITY", "POSITION_CHECK");
+        assertThat(advice.get(0).text()).contains("킹을 움직여야 할 때를 놓친 수가 2번");
+        // 새 이유는 연습 종류가 없다 (키 이름에서 연습 종류를 잘라 내지 않는다)
+        for (ReasonCode c : List.of(ReasonCode.POSITION_KING_ACTIVITY, ReasonCode.POSITION_KING_SQUARE, ReasonCode.POSITION_PASSER_PUSH,
+                ReasonCode.POSITION_PASSER_STOP, ReasonCode.POSITION_CHECK, ReasonCode.POSITION_RECAPTURE)) {
+            Advice a = ReviewAdvisor.summarize(List.of(move(1, Judgment.MISTAKE, Phase.MIDDLEGAME, 12.0, reason(c, null))), "w")
+                    .advice().get(0);
+            assertThat(a.key()).isEqualTo(c.name());
+            assertThat(a.practice()).isNull();
+            assertThat(a.text()).doesNotStartWith(c.name());
+        }
+    }
 }

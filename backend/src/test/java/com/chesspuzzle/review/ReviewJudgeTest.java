@@ -165,6 +165,64 @@ class ReviewJudgeTest {
         assertThat(a.findings()).extracting(Finding::code).containsExactly(ReasonCode.MOVED_INTO_CAPTURE);
     }
 
+    // ---------- 형세 실수의 세부 이유 (이기는 형세가 아님: 최선 +1.50) ----------
+
+    private Assessment positional(String fen, String move, String best, String reply) {
+        Assessment a = assess(fen, move, analysis(cp(150), best, reply), analysis(cp(150), reply));
+        assertThat(a.judgment()).isNotNull();
+        assertThat(a.findings()).hasSize(1);
+        return a;
+    }
+
+    @Test
+    void positionalMistakeDetails() {
+        String kingPawn = "8/8/4k3/8/8/4K3/P7/8 w - - 0 1";
+        // 엔드게임: 최선은 킹 전진인데 폰을 둠 → 킹 활용
+        Assessment activity = positional(kingPawn, "a2a3", "e3d4", "e6d6");
+        assertThat(activity.findings().get(0)).isEqualTo(
+                new Finding(ReasonCode.POSITION_KING_ACTIVITY, null, null, "d4", null, null));
+        assertThat(ReviewJudge.describe(activity.findings().get(0), activity, "Kd4", "Kd6"))
+                .contains("킹을 움직일 때를 놓쳤습니다").contains("킹을 d4 칸으로 옮기는 Kd4");
+        // 둔 수도 킹이면 "킹이 갈 칸"을 짚는다 (킹 활용이라고 하지 않음)
+        Assessment square = positional(kingPawn, "e3f3", "e3d4", "e6d6");
+        assertThat(square.findings().get(0).code()).isEqualTo(ReasonCode.POSITION_KING_SQUARE);
+        assertThat(ReviewJudge.describe(square.findings().get(0), square, "Kd4", "Kd6"))
+                .contains("킹을 옮길 칸을 잘못 골랐습니다").contains("d4 칸으로 옮기는 Kd4");
+
+        // 최선이 내 통과한 폰 전진
+        Assessment push = positional("4k3/8/8/8/8/8/P7/4K2R w - - 0 1", "h1h2", "a2a4", "e8d7");
+        assertThat(push.findings().get(0)).isEqualTo(
+                new Finding(ReasonCode.POSITION_PASSER_PUSH, null, null, "a2", null, null));
+        assertThat(ReviewJudge.describe(push.findings().get(0), push, "a4", "Kd7")).contains("a2 폰을 미는 a4");
+
+        // 상대 최선 응수가 상대 통과한 폰 전진
+        Assessment stop = positional("4k3/p7/8/8/8/8/8/4K2R w - - 0 1", "h1h2", "h1a1", "a7a5");
+        assertThat(stop.findings().get(0)).isEqualTo(
+                new Finding(ReasonCode.POSITION_PASSER_STOP, null, null, "a7", null, null));
+        assertThat(ReviewJudge.describe(stop.findings().get(0), stop, "Ra1", "a5"))
+                .contains("a7의 통과한 폰을 밉니다(a5)").contains("더 나은 수: Ra1");
+
+        // 상대 최선 응수가 체크
+        Assessment check = positional("4k3/8/8/8/8/5N2/r7/4K3 w - - 0 1", "f3g5", "f3d4", "a2a1");
+        assertThat(check.findings().get(0).code()).isEqualTo(ReasonCode.POSITION_CHECK);
+        assertThat(ReviewJudge.describe(check.findings().get(0), check, "Nd4", "Ra1+"))
+                .contains("최선 응수는 Ra1+ 체크입니다").contains("더 나은 수: Nd4");
+
+        // 같은 칸을 다른 기물로 되잡는 것이 최선
+        Assessment recapture = positional("4k3/8/8/3p4/2P1P3/8/8/4K3 w - - 0 1", "e4d5", "c4d5", "e8d7");
+        assertThat(recapture.findings().get(0)).isEqualTo(
+                new Finding(ReasonCode.POSITION_RECAPTURE, null, null, "d5", PieceType.PAWN, null));
+        assertThat(ReviewJudge.describe(recapture.findings().get(0), recapture, "cxd5", "Kd7"))
+                .contains("d5의 기물은 다른 기물로 잡는 것이 나았습니다").contains("폰으로 잡는 cxd5");
+    }
+
+    @Test
+    void positionalFallbackNamesTheReply() {
+        Assessment a = positional(KNIGHT_VS_PAWN, "f3g5", "f3d4", "e8d7");
+        assertThat(a.findings()).extracting(Finding::code).containsExactly(ReasonCode.POSITION);
+        assertThat(ReviewJudge.describe(a.findings().get(0), a, "Nd4", "Kd7")).contains("상대의 최선 응수는 Kd7");
+    }
+
     // ---------- 이기는 형세에서 흔들린 수: 어긴 원칙 ----------
 
     private ReasonCode slip(String fen, String move, Analysis root, Analysis after) {
