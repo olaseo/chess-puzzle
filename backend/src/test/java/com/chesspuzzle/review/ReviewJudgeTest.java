@@ -109,6 +109,15 @@ class ReviewJudgeTest {
     }
 
     @Test
+    void missedFreePieceIsNotCalledPin() {
+        // 실제 대국 5… Bg7?? (최선 Qxg5): 공짜 나이트. 함께 생기는 폰 핀(g2·d2)은 이름이 되지 않는다
+        Assessment a = assess("rnbqkbnr/pp3p1p/3pp1p1/2p3N1/2B1P3/8/PPPP1PPP/RNBQ1RK1 b kq - 1 5", "f8g7",
+                analysis(cp(536), "d8g5", "d2d4", "g5d8"), analysis(cp(29), "g5f3"));
+        assertThat(a.findings()).extracting(Finding::code, Finding::theme)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(ReasonCode.MISSED_TACTIC, Theme.HANGING_PIECE));
+    }
+
+    @Test
     void allowedMate() {
         // 1.e4 e5 2.Bc4 Nc6 3.Qh5 Nf6?? 4.Qxf7#
         Assessment a = assess("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3", "g8f6",
