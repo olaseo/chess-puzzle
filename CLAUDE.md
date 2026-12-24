@@ -19,6 +19,7 @@
 - frontend/   : 체스판 UI — **구현됨**. 빌드 도구 없는 ES 모듈, cm-chessboard(MIT) + chess.js(BSD-2)를 vendor/에 포함
   - 디자인: "체스 책 한 페이지" — 볼펜 파랑 잉크·회청색 판(cm-chessboard cssClass `ink`)·판정은 주석 기호(! !? ?, CSS ::before). 수 표기·큰 숫자만 Source Serif 4(vendor/fonts, OFL)
   - review.js의 "먼저 맞혀 보기": 내 실수의 답을 가리고 ① 내 수 맞혀 보기 → ② 상대의 위협 찾기(기물·전술·메이트를 허용한 실수만, 정답 = 분석의 상대 응수 refutation[0]). 오늘 10분의 실수 포지션도 이 훈련
+  - book.js(내 실수 복습장: 간격 1·3·7·21일 일정 계산, DOM 없음 — 카드가 대국 PGN을 직접 보관)
   - dashboard.js("내 기록": 점수·감점·오늘 10분)·curriculum.js(개념 카드 7단계 × 3장 — 장 수는 `Curriculum.LESSONS_PER_STEP`과 같게)
   - Spring이 같은 출처로 서빙 (build.gradle이 frontend/ → static/ 복사)
 - recognizer/ : Python + FastAPI (화면 캡쳐 → FEN 배치) — **구현됨** (1차: cburnett 기물만, 템플릿 합성 비교)

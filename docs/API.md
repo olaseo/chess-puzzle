@@ -219,10 +219,13 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
     `value` null = 표본 부족(전체 100수·단계 30수·이기는 형세 3판 미만) 또는 측정 불가(3·4단계). `studyStep` = 카드가 남은 첫 단계, `weakStep` = 지표가 목표에 못 미친 첫 단계(없으면 studyStep)
 
 ### GET·PUT /api/profile — 내 기록 저장 (2026-12-13 추가)
-화면 "내 기록"의 상태(아이디, 마지막 요약, 읽은 카드, 날짜별 한 일, 푼 포지션)를 서버의 파일 하나(`profile.dir`/profile.json)에 둔다. 사용자 구분 없음(혼자 쓰는 서버 전제).
+화면 "내 기록"의 상태(아이디, 마지막 요약, 읽은 카드, 날짜별 한 일, 푼 포지션, 복습장)를 서버의 파일 하나(`profile.dir`/profile.json)에 둔다. 사용자 구분 없음(혼자 쓰는 서버 전제).
 - `GET` → 저장된 JSON 객체 (없거나 깨졌으면 `{}`)
 - `PUT` 본문 = JSON 객체 통째 → 204. 내용은 화면이 정함(서버는 해석하지 않음)
 - 에러: 400 `BAD_REQUEST`(객체가 아님), 413 `PROFILE_TOO_LARGE`(`profile.max-bytes` 기본 2MB 초과)
+
+- `book` (2026-12-24 추가, 복습장 — frontend/book.js): `{cards: {"<대국 주소>#<ply>": {game, ply, label, step, due, seen, passed}}, games: {"<대국 주소>": 대국 정보 + pgn(주석 뺌)}, mastered: ["<대국 주소>#<ply>"]}`.
+  `step` 0~3 = 다음 복습까지 1·3·7·21일, `due` = "YYYY-MM-DD"(브라우저 날짜). `games`는 카드가 가리키는 대국만
 
 ### 대시보드 · 커리큘럼 기준값 (구현값 review/ReviewDashboard·Curriculum, 이유는 DECISIONS "대시보드 · 커리큘럼")
 | 항목 | 값 |
