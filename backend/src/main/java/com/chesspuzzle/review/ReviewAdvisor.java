@@ -165,6 +165,17 @@ public final class ReviewAdvisor {
             case "POSITION_PASSER_STOP" -> "상대의 통과한 폰을 내버려 둔 수가 " + n + "번입니다. 상대 통과한 폰의 앞 칸은 기물이나 킹으로 일찍 막으세요.";
             case "POSITION_CHECK" -> "둔 뒤 상대의 최선 응수가 체크였던 수가 " + n + "번입니다. 수를 두기 전에 상대가 둘 수 있는 체크를 모두 찾아보세요.";
             case "POSITION_RECAPTURE" -> "같은 칸을 잡을 기물을 잘못 고른 수가 " + n + "번입니다. 잡기 전에 어느 기물로 잡아야 킹 안전과 폰 구조가 나은지 비교하세요.";
+            case "POSITION_THREAT_ALLOWED" -> "상대의 조용한 수에 담긴 위협을 못 본 수가 " + n + "번입니다. 잡거나 체크하는 수가 아니어도, 상대가 한 수 더 두면 무엇을 잡는지 물어보세요.";
+            case "POSITION_THREAT_MISSED" -> "위협을 만드는 조용한 수를 놓친 것이 " + n + "번입니다. 바로 잡는 수가 없으면, 다음 수에 잡겠다고 위협하는 수를 후보에 넣으세요.";
+            case "POSITION_PAWN_LOST" -> "폰 하나 값만큼 손해 본 수가 " + n + "번입니다. 수를 두기 전에 지키던 폰이 풀리지 않는지, 바꾼 뒤 폰 수가 맞는지 세어 보세요.";
+            case "POSITION_PAWN_MISSED" -> "폰 하나 값을 더 얻을 기회를 놓친 수가 " + n + "번입니다. 보호 없는 상대 폰도 매 수마다 확인하세요.";
+            case "POSITION_CASTLING_LOST" -> "캐슬링 전에 킹이 움직이게 된 수가 " + n + "번입니다. 오프닝에서는 중앙이 열리기 전에 캐슬링할 길부터 만드세요.";
+            case "POSITION_CASTLING_DENIED" -> "상대의 캐슬링을 막을 기회를 놓친 수가 " + n + "번입니다. 상대 킹이 아직 가운데 있으면 체크와 줄을 여는 수를 먼저 보세요.";
+            case "POSITION_TRADE" -> "교환을 잘못 고른 수가 " + n + "번입니다. 바꾸기 전에 남는 기물이 어느 쪽이 더 활발한지 비교하세요.";
+            case "POSITION_CENTER_PUSH" -> "중앙 폰을 밀 때를 놓친 수가 " + n + "번입니다. d·e 폰을 밀 수 있는지 매 수마다 후보에 넣으세요.";
+            case "POSITION_CENTER_ALLOWED" -> "상대의 중앙 폰 전진을 내준 수가 " + n + "번입니다. 상대가 d·e 폰을 밀면 어떻게 되는지 먼저 확인하세요.";
+            case "POSITION_DEVELOPMENT" -> "전개를 미룬 수가 " + n + "번입니다. 오프닝에서는 제자리에 있는 나이트·비숍을 내고 캐슬링하는 수를 먼저 보세요.";
+            case "POSITION_ROOK_FILE" -> "룩을 쓸 줄을 놓친 수가 " + n + "번입니다. 내 폰이 없는 줄이 있으면 룩을 그 줄로 옮길 수 있는지 보세요.";
             case "POSITION" -> "전술이 아닌 형세 판단 실수가 " + n + "번입니다. 해당 수에서 엔진의 더 나은 수와, 둔 뒤 상대의 최선 응수가 무엇을 노리는지 비교해 보세요.";
             default -> key + " " + n + "번";
         };
@@ -182,12 +193,11 @@ public final class ReviewAdvisor {
 
     /** 이 유형을 연습할 테마 연습 종류 (PracticeKind 이름). */
     private static String practice(String key) {
+        if (key.startsWith("POSITION") || key.startsWith("WINNING")) return null;
         return switch (key) {
             case "HANGING" -> "HANGING_PIECE";
             case "MISSED_MATE", "ALLOWED_MATE" -> "MATE";
-            case "MISSED_MATERIAL", "LOST_MATERIAL", "STALEMATE", "POSITION", "POSITION_KING_ACTIVITY", "POSITION_KING_SQUARE",
-                    "POSITION_PASSER_PUSH", "POSITION_PASSER_STOP", "POSITION_CHECK", "POSITION_RECAPTURE", "WINNING_COUNTERPLAY", "WINNING_CHECK", "WINNING_AVOIDED_TRADE",
-                    "WINNING_GREED", "WINNING_ENDGAME", "WINNING_SLIP" -> null;
+            case "MISSED_MATERIAL", "LOST_MATERIAL", "STALEMATE" -> null;
             default -> key.substring(key.indexOf('_') + 1);   // ALLOWED_FORK·MISSED_PIN → FORK·PIN
         };
     }

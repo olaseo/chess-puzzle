@@ -43,7 +43,7 @@ public class GradingService {
      */
     static final int BEST_RELATIVE_TOLERANCE_PCT = 10;
     /** 득실 계산 시 따라가는 수순 최대 길이 (반수). */
-    static final int MAX_PV_PLIES = 12;
+    public static final int MAX_PV_PLIES = 12;
     /**
      * WIN_MATERIAL: 득실이 충분해도 둔 뒤 평가가 최선 평가보다 이만큼(센티폰) 넘게 낮으면 결과 OK가 아니다 (메이트 평가가 끼면 검사 안 함).
      * PV 12반수 득실만 보면 기물을 얻고 지는 수가 인정되던 문제 — docs/DECISIONS.md "WIN_MATERIAL 평가 붕괴"

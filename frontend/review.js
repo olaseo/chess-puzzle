@@ -26,6 +26,12 @@ const PRACTICE_TEXT = {FORK: "포크", PIN: "핀", SKEWER: "스큐어", DISCOVER
 // 판 표시: 실수로 판정된 둔 수(빨강)·엔진 추천 수(초록) — markers.svg의 칸 채우기 + style.css 색
 const MARK_BAD = {class: "marker-review-bad", slice: "markerSquare"}
 const MARK_BEST = {class: "marker-review-best", slice: "markerSquare"}
+// 화살표: 엔진 추천 수(초록)·상대의 최선 응수(주황)·수순을 볼 때 방금 둔 수(파랑) — style.css 색
+const ARROW_BEST = {class: "arrow-review-best"}
+const ARROW_REPLY = {class: "arrow-review-reply"}
+const ARROW_LINE = {class: "arrow-review-line"}
+const LINE_STEP_MS = 1100          // 수순 재생: 한 수를 보여 주는 시간
+const ADVICE_SHOWN = 5             // 충고는 많이 나온 유형부터 이만큼만 펼쳐 둠
 // 그래프 크기 (SVG 좌표). 화면 너비에 맞춰 같은 비율로 늘어남
 const G = {w: 600, h: 120, left: 8, right: 8, top: 8, bottom: 8}
 
@@ -53,6 +59,7 @@ export function initReview(ctx) {
         overview: $("reviewOverview"),
         detail: $("reviewDetail"), first: $("reviewFirst"), prev: $("reviewPrev"), next: $("reviewNext"),
         last: $("reviewLast"), nextError: $("reviewNextError"), moveTitle: $("reviewMoveTitle"),
+        lineBar: $("reviewLineBar"), lineText: $("reviewLineText"), lineBack: $("reviewLineBack"),
         reasons: $("reviewReasons"), lines: $("reviewLines"), legend: $("reviewLegend"),
         max: $("reviewMax"), allBox: $("reviewAllBox"), all: $("reviewAll"), stats: $("reviewStats"), quick: $("reviewQuick"),
         statsTitle: $("reviewStatsTitle"), statsTotals: $("reviewStatsTotals"), statsAdvice: $("reviewStatsAdvice"),
@@ -320,7 +327,7 @@ export function initReview(ctx) {
             })
             dd.append(links)
         }
-        els.statsAdvice.replaceChildren(...s.advice.map(a => {
+        fillAdvice(els.statsAdvice, s.advice.map(a => {
             const li = el("li", {}, el("span", {textContent: a.text}))
             if (a.examples.length) {
                 const ex = el("span", {className: "examples"}, "해당 수: ")
@@ -431,7 +438,7 @@ export function initReview(ctx) {
             if (f.examples.length) li.append(exampleLinks(f.examples))
             return li
         }))
-        els.advice.replaceChildren(...s.advice.map(a => {
+        fillAdvice(els.advice, s.advice.map(a => {
             const li = el("li", {}, el("span", {textContent: a.text}))
             if (a.examples.length) li.append(exampleLinks(a.examples))
             if (a.practice) {
@@ -514,14 +521,18 @@ export function initReview(ctx) {
     }
 
     // ---------- 수 이동 ----------
+    let moveSeq = 0   // 판이 움직이는 사이 다른 수로 가면, 늦게 끝난 쪽이 표시를 덧그리지 않게
     async function goto(ply, animated = true) {
         if (!view) return
+        const mine = ++moveSeq
+        leaveLine()
         const n = view.result.moves.length
         view.ply = Math.max(0, Math.min(n, ply))
         const m = view.ply > 0 ? view.result.moves[view.ply - 1] : null
         board.removeMarkers()
+        board.removeArrows()
         await board.setPosition(view.fens[view.ply], animated)
-        if (!view) return
+        if (!view || mine !== moveSeq) return
         if (m) {
             const played = m.judgment ? MARK_BAD : MARKER_TYPE.frame
             board.addMarker(played, m.uci.slice(0, 2))
@@ -529,6 +540,11 @@ export function initReview(ctx) {
             if (m.judgment && m.bestUci && m.bestUci !== m.uci && !hidden(m)) {
                 board.addMarker(MARK_BEST, m.bestUci.slice(0, 2))
                 board.addMarker(MARK_BEST, m.bestUci.slice(2, 4))
+                board.addArrow(ARROW_BEST, m.bestUci.slice(0, 2), m.bestUci.slice(2, 4))
+            }
+            if (m.judgment && m.refutation.length && !hidden(m)) {
+                const reply = stepsOf(view.fens[m.ply], m.refutation.slice(0, 1))[0]
+                if (reply) board.addArrow(ARROW_REPLY, reply.from, reply.to)
             }
         }
         els.moves.querySelectorAll("button").forEach(b => {
@@ -544,6 +560,111 @@ export function initReview(ctx) {
         els.last.disabled = els.next.disabled = view.ply === n
         els.nextError.disabled = nextErrorPly() === null
         renderDetail(m)
+    }
+
+    // ---------- 엔진 수순을 판에서 보기 ----------
+    // 추천 수순·상대의 응수·이유에 딸린 위협 수순을 누르면 그 포지션을 판에 놓는다. 대국의 위치(view.ply)는 그대로 — Esc나 다른 수로 가면 돌아옴
+
+    // SAN 수순 → [{san, from, to, fen(둔 뒤)}] (읽을 수 없는 수가 나오면 거기까지)
+    function stepsOf(fen, sans) {
+        const out = []
+        try {
+            const g = new Chess(fen)
+            for (const san of sans) {
+                const mv = g.move(san)
+                out.push({san: mv.san, from: mv.from, to: mv.to, fen: mv.after})
+            }
+        } catch { /* 앞부분만 보여 줌 */ }
+        return out
+    }
+
+    // 누를 수 있는 수순: [▶] Nf3 Nc6 …
+    function lineView(title, fen, sans) {
+        const line = {title, steps: stepsOf(fen, sans), index: -1, buttons: []}
+        const box = el("span", {className: "line-moves san-line"})
+        line.steps.forEach((s, i) => {
+            const b = el("button", {type: "button", className: "line-move", textContent: s.san, title: "이 수까지 판에서 보기"})
+            b.addEventListener("click", () => {
+                stopPlaying()
+                showStep(line, i)
+            })
+            line.buttons.push(b)
+            box.append(b, " ")
+        })
+        if (line.steps.length > 1) {
+            const play = el("button", {type: "button", className: "line-play", textContent: "재생", title: `${title}을 판에서 차례로 보기`})
+            play.addEventListener("click", () => playLine(line))
+            box.append(play)
+        }
+        return box
+    }
+
+    async function showStep(line, index) {
+        if (!view) return
+        const mine = ++moveSeq
+        if (view.line && view.line !== line) markStep(view.line, -1)
+        view.line = line
+        line.index = index
+        const s = line.steps[index]
+        markStep(line, index)
+        els.lineText.textContent = `${line.title} ${index + 1}/${line.steps.length} — ${s.san}`
+        els.lineBar.hidden = false
+        els.legend.hidden = true
+        els.first.disabled = els.prev.disabled = false
+        els.last.disabled = els.next.disabled = index === line.steps.length - 1
+        board.removeMarkers()
+        board.removeArrows()
+        await board.setPosition(s.fen, true)
+        if (!view || mine !== moveSeq) return
+        board.addArrow(ARROW_LINE, s.from, s.to)
+    }
+
+    const markStep = (line, index) => line.buttons.forEach((b, i) => b.setAttribute("aria-current", String(i === index)))
+
+    let playing = null
+    function stopPlaying() {
+        clearTimeout(playing)
+        playing = null
+    }
+    function playLine(line) {
+        stopPlaying()
+        const next = (i) => {
+            showStep(line, i)
+            if (i + 1 < line.steps.length) playing = setTimeout(() => next(i + 1), LINE_STEP_MS)
+        }
+        next(0)
+    }
+
+    function leaveLine() {
+        stopPlaying()
+        if (view?.line) markStep(view.line, -1)
+        if (view) view.line = null
+        els.lineBar.hidden = true
+    }
+    els.lineBack.addEventListener("click", () => view && goto(view.ply))
+
+    // ◀ ▶(←/→): 수순을 보는 중이면 그 안에서, 처음보다 앞이면 대국으로 돌아옴
+    function stepBy(d) {
+        const line = view?.line
+        if (!line) return goto(view.ply + d)
+        stopPlaying()
+        const i = line.index + d
+        if (i < 0) return goto(view.ply)
+        if (i < line.steps.length) return showStep(line, i)
+    }
+
+    // 충고 목록: 앞의 것(많이 나온 유형)만 보이고 나머지는 눌러서 편다
+    function fillAdvice(list, items) {
+        const rest = items.slice(ADVICE_SHOWN)
+        if (rest.length < 2) return list.replaceChildren(...items)      // 하나를 접느니 그대로 보여 줌
+        rest.forEach(li => li.hidden = true)
+        const more = el("button", {type: "button", className: "link", textContent: `나머지 ${rest.length}개 더 보기`})
+        const row = el("li", {className: "more"}, more)
+        more.addEventListener("click", () => {
+            rest.forEach(li => li.hidden = false)
+            row.remove()
+        })
+        list.replaceChildren(...items, row)
     }
 
     // 수순 목록 안에서만 스크롤한다. scrollIntoView는 페이지 전체도 함께 움직여, 수를 넘길 때마다 화면이 아래로 밀렸음
@@ -591,17 +712,24 @@ export function initReview(ctx) {
         els.moveTitle.replaceChildren(`${moveLabel(m)}${markOf(m)} `)
         if (m.judgment) els.moveTitle.append(el("span", {className: "badge " + m.judgment.toLowerCase(), textContent: JUDGMENT_TEXT[m.judgment]}))
         else if (m.praise) els.moveTitle.append(el("span", {className: "badge good", textContent: "좋은 수"}))
-        els.reasons.replaceChildren(...(m.praise ? [el("li", {textContent: m.praise.text})] : m.reasons.map(r => el("li", {textContent: r.text}))))
+        els.reasons.replaceChildren(...(m.praise ? [el("li", {textContent: m.praise.text})] : m.reasons.map(reasonItem)))
         const rows = [["둔 뒤 평가", `${m.eval} (백 기준) · 백 승률 ${Math.round(m.winWhite)}%`]]
         if (m.judgment) {
             rows.push(["잃은 승률", `${m.loss}%p (${who} 기준, 최선수로 두면 ${m.bestEval})`])
-            if (m.bestLine.length) rows.push(["추천 수순", m.bestLine.join(" ")])
-            if (m.refutation.length) rows.push(["상대의 응수", m.refutation.join(" ")])
+            if (m.bestLine.length) rows.push(["추천 수순", lineView("추천 수순", view.fens[m.ply - 1], m.bestLine)])
+            if (m.refutation.length) rows.push(["상대의 응수", lineView("상대의 응수", view.fens[m.ply], m.refutation)])
         }
-        els.lines.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {className: k.endsWith("수순") || k.endsWith("응수") ? "san-line" : "", textContent: v})]))
+        els.lines.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {className: typeof v === "string" ? "" : "san-line"}, v)]))
         ctx.setStatus(m.judgment ? `${who}의 ${JUDGMENT_TEXT[m.judgment]}: ${moveLabel(m)}${MARK[m.judgment]}`
                 : m.praise ? `${who}의 좋은 수: ${moveLabel(m)}${praiseMark(m)}` : `${who}: ${moveLabel(m)}`,
             m.judgment === "BLUNDER" ? "wrong" : m.judgment ? "accepted" : m.praise ? "correct" : "")
+    }
+
+    // 이유 한 줄. 엔진이 확인한 위협 수순(demo)이 있으면 판에서 볼 수 있게 붙인다
+    function reasonItem(r) {
+        const li = el("li", {textContent: r.text})
+        if (r.demo?.line.length) li.append(el("span", {className: "reason-demo"}, el("span", {className: "demo-label", textContent: "위협 수순"}), lineView("위협 수순", r.demo.fen, r.demo.line)))
+        return li
     }
 
     // 그 수를 둔 쪽 기준 기대 승률: 둔 뒤 / 두기 전(최선수 기준 = 둔 뒤 + 잃은 만큼)
@@ -712,8 +840,8 @@ export function initReview(ctx) {
     }
 
     els.first.addEventListener("click", () => goto(0))
-    els.prev.addEventListener("click", () => goto(view.ply - 1))
-    els.next.addEventListener("click", () => goto(view.ply + 1))
+    els.prev.addEventListener("click", () => stepBy(-1))
+    els.next.addEventListener("click", () => stepBy(1))
     els.last.addEventListener("click", () => goto(view.result.moves.length))
     els.nextError.addEventListener("click", () => {
         const p = nextErrorPly()
@@ -722,7 +850,13 @@ export function initReview(ctx) {
     document.addEventListener("keydown", (e) => {
         if (!view || e.altKey || e.ctrlKey || e.metaKey) return
         if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return
-        const to = {ArrowLeft: view.ply - 1, ArrowRight: view.ply + 1, Home: 0, End: view.result.moves.length}[e.key]
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight" || (e.key === "Escape" && view.line)) {
+            e.preventDefault()
+            if (e.key === "Escape") goto(view.ply)
+            else stepBy(e.key === "ArrowLeft" ? -1 : 1)
+            return
+        }
+        const to = {Home: 0, End: view.result.moves.length}[e.key]
         if (to === undefined) return
         e.preventDefault()
         goto(to)
@@ -731,6 +865,9 @@ export function initReview(ctx) {
     return {
         // app.js가 분석 모드를 떠날 때 부름 (연습 시작·분석 끝내기): 결과 화면을 접고 입력 폼으로
         left() {
+            leaveLine()
+            board.removeArrows()
+            moveSeq++
             view = null
             els.result.hidden = true
             els.detail.hidden = true

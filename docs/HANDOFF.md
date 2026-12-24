@@ -1,4 +1,4 @@
-# HANDOFF — 마지막 갱신: 2026-12-20 (대국 분석 전술 이름 점검)
+# HANDOFF — 마지막 갱신: 2026-12-24 (왜 나쁜 수인지)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty`·`claude/sweet-darwin-mj413h` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
@@ -9,7 +9,7 @@
 - Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **214개**(건너뜀 0), recognizer 88, e2e **35/35**. Stockfish 19. 채점 시간 상한 **2초**·노드 50만
+- backend **235개**(건너뜀 0), recognizer 88, e2e **35/35**. Stockfish 19. 채점 시간 상한 **2초**·노드 50만
 - **먼저 맞혀 보기 + 상대의 위협 찾기**(대국 분석의 켜기 버튼, 오늘 10분의 실수 포지션): ① 내 수 맞혀 보기 → ② 내 수 뒤 상대 최선 응수 찾기 — main 병합 완료(PR olaseo/chess-puzzle#22)
 - **서버 응수 결정성 조사**(PR olaseo/chess-puzzle#13, 다른 세션 2026-12-10): 원인 1초 시간 상한, 채점 분석이 시간 상한에 먼저 닿으면 WARN 로그(engine/Analysis `stoppedByTime`). main 병합 완료(PR olaseo/chess-puzzle#23). **채점 시간 상한은 2026-12-15 2초로 바꿈**(사용자 결정 A, main 병합 완료 PR olaseo/chess-puzzle#24, main CI 초록)
 - **대시보드 "내 기록"**(화면 위 탭): 점수(100 − 평균 손실 × 10)·원인별 감점·전략 커리큘럼 7단계·이것부터 3가지·오늘 10분(카드·내 실수 포지션·연습)·주 4일 목표·대국 표.
@@ -18,7 +18,13 @@
 - 대국 분석 속도(전용 엔진 풀·ReviewCache·빠른 분석: 20판 약 102초, 다시 볼 때 5초, 최대 50판)·총평(`overview`)·좋은 수(`praise`)·여러 대국 요약·실수 포지션 다시 풀기 — main 병합 완료(PR olaseo/chess-puzzle#19)
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
-## 이번 세션 (2026-12-20, 사용자: "이게 왜 핀이야?" → "전체 다 검증해봐" → "대국 분석만 수정") — 브랜치 claude/determined-bardeen-nm0qny
+## 이번 세션 (2026-12-24, 사용자: "지금 가장 중요하게 크게 고쳐야하는 부분", "체스닷컴 olaseo로도 해 봐") — 브랜치 claude/friendly-edison-j1s95d
+- 대국 분석의 형세 실수에 "왜": 엔진이 확인한 위협(한 수 쉬어 보기)·폰·구조 이유 11개 — review/PositionExplainer, ReasonCode, ReviewAdvisor
+- 버그 수정: 교환 도중에 잘린 기물 손해("8점 손해" 같은 거짓) → review/MaterialLine. 채점 쪽 `GradingService.materialGain`은 같은 방식 그대로(안 고침, 후보)
+- 화면: 수순을 눌러 판에서 보기·재생, 화살표, 위협 수순 — frontend/review.js, vendor/cm-chessboard arrows 확장
+- olaseo 20판에서 막연한 이유 67 → 16. 수치 VERIFICATION, 근거 DECISIONS, 형식 API.md (모두 2026-12-24). PR 안 만듦
+
+## 앞 세션 (2026-12-20, 사용자: "이게 왜 핀이야?" → "전체 다 검증해봐" → "대국 분석만 수정") — 브랜치 claude/determined-bardeen-nm0qny
 - 대국 분석 전술 이름: 의미 없는 폰 핀 제외(TacticDetector `createsMeaningfulPin`, 채점은 안 씀) + 내 수의 이름 순서 공짜 기물 먼저(ReviewJudge `MISSED_TACTICS`)
 - 90판 276건 점검: 핀 37/98 → 26/35. 도구 experiments/tactic_label_audit, 수치 VERIFICATION·근거 DECISIONS(2026-12-20)
 - 아직 PR 안 만듦. 채점의 PIN은 폰 핀을 계속 인정(불일치, 사용자 결정으로 둠)
@@ -83,8 +89,9 @@
 0. 대시보드 뒤처리: 사용자 PC(Docker)에서 "내 기록"이 껐다 켜도 남는지 확인, 3·4단계용 구조 감지(고립·이중 폰, 열린 줄 — 지금은 지표 없음), 목표 수치를 더 많은 표본으로 조정
 1. 사용자가 정한 순서(2026-12-12 브레인스토밍, "효과 큰 것부터"): ① 이기는 형세 코치·마무리 연습(완료) → ② 먼저 맞혀 보기 + 상대의 위협 찾기(완료) → ③ **시간 사용 분석**(PGN %clk) → ④ 내 실수 복습장(대시보드의 "오늘 10분"이 일부 대신함)
    - ②의 뒤처리 후보: 맞힌 비율을 profile에 기록해 커리큘럼 1단계 지표로
-   - 형세 세분화 뒤처리 후보(2026-12-19): 남은 일반 POSITION 더 쪼개기(표본을 늘려 폰 구조·개발 규칙 재검토), POSITION_CHECK를 "상대의 위협 찾기" 대상에 넣을지, 채점·테마 연습 PIN에서도 의미 없는 폰 핀 빼기(pin.json 재생성 필요, 2026-12-20 점검), 세부 이유 44개의 정밀도 손 판정(안 함), 기존 WINNING_ENDGAME 문장("킹 전진·앞으로 내고")도 최선이 킹 후퇴일 때 틀릴 수 있음
-2. **분석 전용 화면**(시안: https://claude.ai/artifact/YVo9M7z4TTJA2PGP4f8Wse — 요약 성적표·핵심 장면·수순 탭, 화살표·평가 막대). 사용자 "좋다", 구현은 아직. "왜 나쁜가"(공격·수비 수 세기) 문장은 새 규칙 필요
+   - 왜 나쁜 수인지 뒤처리 후보(2026-12-24): 새 이유의 정밀도 손 판정, 채점의 기물 득실도 교환이 끝난 지점까지 세기(퍼즐 리소스 재생성·검증 필요), "먼저 맞혀 보기"의 위협 단계에 `POSITION_THREAT_ALLOWED` 넣기
+   - 형세 세분화 뒤처리 후보(2026-12-19): POSITION_CHECK를 "상대의 위협 찾기" 대상에 넣을지, 채점·테마 연습 PIN에서도 의미 없는 폰 핀 빼기(pin.json 재생성 필요, 2026-12-20 점검), 세부 이유 44개의 정밀도 손 판정(안 함), 기존 WINNING_ENDGAME 문장("킹 전진·앞으로 내고")도 최선이 킹 후퇴일 때 틀릴 수 있음
+2. **분석 전용 화면**(시안: https://claude.ai/artifact/YVo9M7z4TTJA2PGP4f8Wse — 요약 성적표·핵심 장면·수순 탭, 평가 막대 — 화살표는 2026-12-24에 넣음). 사용자 "좋다", 화면 구성은 아직
 3. 대국 분석의 등급 경계(5·10·15%p)·승률 곡선 상수를 Lichess 원문과 대조(기억 근거 — DECISIONS). CONVERT도 같은 값을 씀
 4. 서버 응수 흔들림: 시간 상한 2초로 해결(2026-12-15). 사용자 PC(Docker)에서 `node_limit_check.sh 500000 2000`이 8/8인지는 확인 안 함
 

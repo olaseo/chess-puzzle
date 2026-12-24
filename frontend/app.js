@@ -7,6 +7,7 @@
 //  - 대국 분석 모드("review"): review.js가 판을 보기 전용으로 쓴다 (수 입력·편집 없음). 들어가고 나갈 때만 여기 setMode를 거친다
 import {Chessboard, COLOR, INPUT_EVENT_TYPE, POINTER_EVENTS} from "./vendor/cm-chessboard/src/Chessboard.js"
 import {Markers, MARKER_TYPE} from "./vendor/cm-chessboard/src/extensions/markers/Markers.js"
+import {Arrows} from "./vendor/cm-chessboard/src/extensions/arrows/Arrows.js"
 import {PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE} from "./vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js"
 import {Chess} from "./vendor/chess.js/chess.js"
 import {initReview} from "./review.js"
@@ -48,7 +49,8 @@ const els = {
 const board = new Chessboard($("board"), {
     assetsUrl: "vendor/cm-chessboard/assets/",
     style: {cssClass: "ink", pieces: {file: "pieces/standard.svg"}, animationDuration: 200},
-    extensions: [{class: Markers, props: {autoMarkers: MARKER_TYPE.square}}, {class: PromotionDialog}],
+    extensions: [{class: Markers, props: {autoMarkers: MARKER_TYPE.square}}, {class: PromotionDialog},
+        {class: Arrows, props: {offsetFrom: 0.3, headSize: 5}}],
 })
 
 // 판 돌리기는 한 번에 하나씩. cm-chessboard는 도는 중에 온 다음 요청을 경고만 남기고 버려서,

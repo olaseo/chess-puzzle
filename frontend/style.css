@@ -332,6 +332,29 @@ button.link:hover:not(:disabled) { background: none; color: #213c7c; }
 .cm-chessboard .markers .marker.marker-review-bad { fill: #c0392b; opacity: .5; }
 .cm-chessboard .markers .marker.marker-review-best { fill: #1f9a62; opacity: .55; }
 
+/* 화살표 (vendor arrows.svg의 촉 + 여기 색) */
+.cm-chessboard .arrow-line { stroke-linecap: butt; }
+.cm-chessboard .arrow-review-best .arrow-head { fill: #1f9a62; }
+.cm-chessboard .arrow-review-best .arrow-line { stroke: #1f9a62; }
+.cm-chessboard .arrow-review-reply .arrow-head { fill: #d97706; }
+.cm-chessboard .arrow-review-reply .arrow-line { stroke: #d97706; }
+.cm-chessboard .arrow-review-line .arrow-head { fill: var(--accent); }
+.cm-chessboard .arrow-review-line .arrow-line { stroke: var(--accent); }
+.cm-chessboard .arrow { opacity: .75; pointer-events: none; }
+
+/* 엔진 수순을 판에서 보기 */
+.line-moves button { font: inherit; padding: 1px 5px; border: 1px solid transparent; background: none; color: inherit; border-radius: var(--radius); }
+.line-moves .line-move:hover { border-color: var(--line); background: var(--accent-wash); }
+.line-moves .line-move[aria-current=true] { background: var(--accent); color: #fff; }
+.line-moves .line-play { border-color: var(--line); color: var(--accent); font-size: .82em; margin-left: 4px; }
+.line-moves .line-play:hover:not(:disabled) { background: var(--accent-wash); border-color: var(--accent); }
+.reason-demo { display: block; margin-top: 4px; }
+.reason-demo .demo-label { margin-right: 6px; font-size: .85em; opacity: .75; }
+.review-advice .more { list-style: none; }
+.line-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 6px 10px; background: var(--accent-wash); border-radius: var(--radius); font-size: .92rem; }
+.line-bar[hidden] { display: none; }
+.line-bar button { padding: 3px 10px; font-size: .85rem; }
+
 /* 대국 분석: 실수 포지션 풀기 (review-solve) — 편집 폼·테마 연습은 숨기고 채점 결과만 */
 body.review-solve #setup, body.review-solve #practice { display: none; }
 .review-solve p { margin: 0; }
