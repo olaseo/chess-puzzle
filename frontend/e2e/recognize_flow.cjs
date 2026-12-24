@@ -1007,6 +1007,7 @@ async function step(name, fn) {
 
     // ---------- 대시보드 "내 기록" + 전략 커리큘럼 ----------
     const profileDoc = () => page.evaluate(async () => (await fetch("api/profile")).json())
+    const BOOK_KEY = "https://www.chess.com/game/live/1#6"
     await step("내 기록: 아이디로 갱신 → 점수·감점 내역(합계 일치)·커리큘럼 7단계·오늘 10분·대국 표, 새로 열어도 남음", async () => {
         await page.evaluate(() => fetch("api/profile", {method: "PUT", headers: {"Content-Type": "application/json"}, body: "{}"}))   // 앞선 실행의 기록 지우기
         await page.reload()
@@ -1119,6 +1120,10 @@ async function step(name, fn) {
         assert.match(positionsTask, new RegExp(`내 실수 포지션 ${need}개 다시 풀기.*1/${need}`), "한 개 푼 것이 반영 (오늘 몫의 개수는 그대로)")
         assert.doesNotMatch(positionsTask, /3… Nf6/, "푼 포지션은 남은 목록에서 빠짐")
         const doc = await profileDoc()
+        // 틀린 실수는 복습장에 들어가 내일 다시 (오늘 할 일에는 아직 안 나옴)
+        assert.match(await page.textContent("#dashBookCount"), /오늘 0 · 예정 1 · 익힘 0/)
+        assert.equal(await page.locator("#dashTasks .dash-task[data-task=book]").count(), 0)
+        assert.equal(doc.book.cards[BOOK_KEY].step, 0)
         assert.equal(Object.values(doc.log)[0].positions, 1)
         assert.deepEqual(doc.solved, ["https://www.chess.com/game/live/1#6"])
         // 판 화면으로 돌아가면 편집하던 상태 그대로
@@ -1139,6 +1144,110 @@ async function step(name, fn) {
         await page.click("#reviewExit")
         await page.waitForFunction(() => !document.body.classList.contains("reviewing"))
         await page.unroute("**/api/games?*")
+    })
+
+    await step("복습장 일정: 틀림 → 내일, 맞힘 → 3·7·21일, 미리 맞힘은 그대로, 마지막까지 맞히면 익힘", async () => {
+        const out = await page.evaluate(async () => {
+            const b = await import("/book.js")
+            const book = b.emptyBook()
+            const item = {key: "g#6", game: "g", ply: 6, label: "3… Nf6", meta: {pgn: "x"}}
+            const log = []
+            const go = (passed, today) => {
+                const r = b.record(book, item, passed, today)
+                log.push([r.kind, book.cards["g#6"]?.due ?? null])
+            }
+            go(false, "2026-12-31")
+            go(true, "2026-12-31")     // 예정일 전
+            go(true, "2027-01-01")
+            go(true, "2027-01-04")
+            go(false, "2027-01-11")    // 도중에 틀리면 처음부터
+            go(true, "2027-01-12")
+            go(true, "2027-01-15")
+            go(true, "2027-01-22")
+            go(true, "2027-02-12")
+            const mastered = [...book.mastered], games = Object.keys(book.games).length
+            go(true, "2027-03-01")
+            go(false, "2027-03-01")
+            return {log, mastered, games, after: book.mastered.length}
+        })
+        assert.deepEqual(out.log, [["again", "2027-01-01"], ["early", "2027-01-01"], ["later", "2027-01-04"], ["later", "2027-01-11"], ["again", "2027-01-12"],
+            ["later", "2027-01-15"], ["later", "2027-01-22"], ["later", "2027-02-12"], ["mastered", null], ["mastered", null], ["again", "2027-03-02"]])
+        assert.deepEqual([out.mastered, out.games, out.after], [["g#6"], 0, 0], "익힌 카드의 대국은 지움, 다시 틀리면 익힘에서 빠짐")
+    })
+
+    // 날짜가 된 것처럼 카드의 예정일을 과거로 바꾸고 새로 연다
+    const openBookDue = async () => {
+        const doc = await profileDoc()
+        doc.book.cards[BOOK_KEY].due = "2020-01-01"
+        await page.evaluate(d => fetch("api/profile", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(d)}), doc)
+        await page.reload()
+        await page.waitForSelector("#board rect[data-square=e4]")
+        await page.click("#navDash")
+        await page.waitForSelector("#dashBody:not([hidden])")
+    }
+    const startBook = async () => {
+        await page.click("#dashTasks .dash-task[data-task=book]")
+        await page.waitForFunction(() => /흑 차례입니다/.test(document.querySelector("#status").textContent), null, {timeout: 60000})
+    }
+    const finishThreat = async () => {
+        await page.click("#reviewSolveNext")
+        await page.waitForFunction(() => /백\(상대\) 차례/.test(document.querySelector("#status").textContent))
+        for (const sq of ["h5", "f7"]) await clickSquare(sq)
+        await page.waitForFunction(() => /맞힘|틀림/.test(document.querySelector("#taskText").textContent), null, {timeout: 30000})
+        return page.textContent("#taskText")
+    }
+
+    await step("복습장: 최근 대국이 바뀌어도 날짜가 된 실수가 오늘 할 일에 나오고, 맞히면 3일 뒤", async () => {
+        await page.route("**/api/games?*", route => route.fulfill({json: {platform: "CHESSCOM", username: "Tester", games: [
+            {id: "3", url: "https://www.chess.com/game/live/3", white: "Tester", black: "Newer", whiteRating: 1492, blackRating: 1510,
+                result: "0-1", speed: "rapid", playedAt: "2026-12-20T03:18:25Z", userColor: "white", pgn: "1. f3 e5 2. g4 Qh4# 0-1"}]}}))
+        await page.click("#navDash")
+        await page.click("#dashRefresh")
+        await page.waitForFunction(() => /최근 1판/.test(document.querySelector("#dashSub").textContent), null, {timeout: 60000})
+        await page.unroute("**/api/games?*")
+        await openBookDue()
+        assert.match(await page.textContent("#dashTasks .dash-task[data-task=book]"), /복습 1개.*3… Nf6/)
+        assert.match(await page.textContent("#dashBookCount"), /오늘 1 · 예정 0/)
+        await page.click(".dash-book summary")
+        assert.match(await page.textContent("#dashBook tbody tr"), /오늘3… Nf6Rival1\/40\/1/)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "dash-4-book.png"), fullPage: true})
+        await startBook()
+        for (const sq of ["g7", "g6"]) await clickSquare(sq)
+        await page.waitForSelector("#reviewSolveNext:not([hidden])", {timeout: 30000})
+        assert.match(await finishThreat(), /맞힘: 3일 뒤 다시/)
+        if (SHOTS) await page.screenshot({path: path.join(SHOTS, "dash-5-book-task.png"), fullPage: true})
+        await page.click("#taskBack")
+        await page.waitForSelector("#dash:not([hidden])")
+        assert.match(await page.textContent("#dashTasks .dash-task[data-task=book]"), /복습 1개.*완료/)
+        assert.match(await page.textContent("#dashBookCount"), /오늘 0 · 예정 1/)
+        assert.equal((await profileDoc()).book.cards[BOOK_KEY].step, 1)
+    })
+
+    await step("복습장: 틀린 뒤 '다시 풀기'로 맞혀도 내일 다시, 풀지 않고 답을 봐도 틀림, 빼기", async () => {
+        await openBookDue()
+        await startBook()
+        for (const sq of ["g8", "f6"]) await clickSquare(sq)   // 대국에서 둔 수 그대로
+        await page.waitForSelector("#reviewSolveNext:not([hidden])", {timeout: 30000})
+        await page.click("#reviewSolveRetry")
+        await page.waitForFunction(() => /흑 차례입니다/.test(document.querySelector("#status").textContent))
+        for (const sq of ["g7", "g6"]) await clickSquare(sq)
+        await page.waitForSelector("#reviewSolveNext:not([hidden])", {timeout: 30000})
+        assert.match(await finishThreat(), /틀림: 내일/)
+        await page.click("#taskBack")
+        await page.waitForSelector("#dash:not([hidden])")
+        assert.equal((await profileDoc()).book.cards[BOOK_KEY].step, 0)
+        await openBookDue()
+        await startBook()
+        await page.click("#reviewSolveBack")   // 답 보기
+        await page.waitForFunction(() => /틀림: 내일/.test(document.querySelector("#taskText").textContent))
+        await page.waitForSelector("#reviewResult:not([hidden])")
+        await page.click("#taskBack")
+        await page.waitForSelector("#dash:not([hidden])")
+        await page.click(".dash-book summary")
+        await page.click("#dashBook tbody button")
+        await page.waitForFunction(() => /아직 비어/.test(document.querySelector("#dashBookCount").textContent))
+        const doc = await profileDoc()
+        assert.deepEqual([doc.book.cards, doc.book.games], [{}, {}])
     })
 
     await step("콘솔 오류·경고 0건", async () => {

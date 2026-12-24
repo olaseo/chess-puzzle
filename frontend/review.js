@@ -782,7 +782,7 @@ export function initReview(ctx) {
         const m = view?.ply > 0 ? view.result.moves[view.ply - 1] : null
         if (!m?.judgment) return false
         paused = view
-        drill = {m, fens: view.fens, stages: threatOf(m) ? ["guess", "threat"] : ["guess"], index: 0, results: [], counted: false}
+        drill = {m, fens: view.fens, stages: threatOf(m) ? ["guess", "threat"] : ["guess"], index: 0, results: [], passed: null, counted: false}
         return runStage()
     }
 
@@ -820,11 +820,11 @@ export function initReview(ctx) {
         ctx.retrySolve()
     })
 
-    // 한 단계라도 끝낸 훈련은 한 개 한 것으로 셈 (대시보드 "오늘 10분") — 끝까지 했거나, 중간에 "답 보기"를 눌렀을 때 한 번
+    // 끝난 훈련을 한 번 알림 (대시보드 "오늘 10분"·복습장) — 끝까지 했거나 "답 보기"를 눌렀을 때. 아무것도 안 풀고 답을 봤으면 passed는 null
     function countDrill() {
-        if (!drill || drill.counted || drill.results.length === 0) return
+        if (!drill || drill.counted) return
         drill.counted = true
-        ctx.drillFinished()
+        ctx.drillFinished(drill.passed)
     }
 
     async function resume() {
@@ -927,10 +927,10 @@ export function initReview(ctx) {
             await show(data, ply)
             return true
         },
-        // 그 대국의 ply번째 수를 바로 훈련으로 연다: 맞혀 보기(+ 상대의 위협 찾기), convert면 마무리 연습. 그 수가 실수가 아니면 false
+        // 그 대국의 ply번째 수를 바로 훈련으로 연다: 맞혀 보기(+ 상대의 위협 찾기), convert면 마무리 연습. 대국을 열지 못하면 false, 그 수가 (이제) 실수로 판정되지 않으면 null
         async startSolve(pgn, meta, ply, convert = false) {
             if (!await this.openPgn(pgn, meta, ply, true)) return false
-            return convert ? beginConvert() : beginDrill()   // 오늘 10분의 실수 포지션은 맞혀 보기 훈련으로
+            return (convert ? beginConvert() : beginDrill()) || null   // 오늘 10분의 실수 포지션은 맞혀 보기 훈련으로
         },
         // app.js: 대국 분석에서 연 풀이 하나가 끝남. 맞혀 보기 훈련 중이면 {more, text}(more: 다음 단계가 있음), 아니면 null
         stageFinished(verdict, uci) {
@@ -939,6 +939,8 @@ export function initReview(ctx) {
             drill.results[index] = verdict
             let text
             if (stages[index] === "guess") {
+                // 첫 시도만 본다("다시 풀기"는 추천 수를 본 뒤). 대국의 실수를 그대로 두면 채점이 인정해도 맞힌 것이 아님
+                drill.passed ??= verdict !== "WRONG" && uci !== m.uci
                 text = uci === m.uci ? `대국에서 둔 ${m.san}와 같은 수입니다.`
                     : `대국에서는 ${m.san}${MARK[m.judgment]}를 뒀습니다${m.bestSan ? ` (엔진 추천 ${m.bestSan})` : ""}.`
             } else {

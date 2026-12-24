@@ -1116,8 +1116,8 @@ const review = initReview({
     retrySolve() {
         if (puzzle?.fromReview) return startPuzzle()
     },
-    // 맞혀 보기 훈련 하나가 끝남 (대시보드 "오늘 10분"에서 한 개로 셈)
-    drillFinished: () => dashboard.puzzleFinished(),
+    // 맞혀 보기 훈련 하나가 끝남 (대시보드 "오늘 10분"에서 한 개로 셈). passed: 내 수를 맞혔는지, null = 풀지 않고 답을 봄
+    drillFinished: (passed) => dashboard.puzzleFinished(passed),
     // 충고의 "연습하기": 테마 연습으로 넘어감
     practice(kind) {
         els.practiceTheme.value = kind

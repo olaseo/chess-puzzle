@@ -1,14 +1,17 @@
 // 대시보드 "내 기록": 최근 대국 여러 판의 점수·감점 내역·마무리, 전략 커리큘럼, "오늘 10분".
 // 숫자는 서버(POST /api/review/summary의 dashboard)가 계산하고, 여기서는 그리기 + 오늘 할 일 진행 + 기록 저장(GET/PUT /api/profile)을 한다.
-// 기록 문서: {v, platform, username, max, snapshot: {at, summary, games}, lessons: {단계: [읽은 카드 id]}, log: {날짜: {lesson, positions, drill}}, solved: [푼 포지션]}
+// 기록 문서: {v, platform, username, max, snapshot: {at, summary, games}, lessons: {단계: [읽은 카드 id]}, log: {날짜: {lesson, positions, drill, book}}, solved: [푼 포지션], book: 복습장(book.js)}
 import {STEPS, LESSONS_PER_STEP, stepOf} from "./curriculum.js"
+import {INTERVALS, addDays, dueKeys, emptyBook, record, remove} from "./book.js"
 
 const PROFILE_URL = "api/profile"
 const BOARD_SETTLE_MS = 80             // 판 화면이 다시 보인 뒤 체스판이 크기를 재고 그릴 때까지
 const WEEK_GOAL = 4                    // 주 4일이 목표 (매일 연속 기록은 끊기면 의욕이 꺾임 — docs/DECISIONS.md)
 const POSITIONS_PER_DAY = 3            // 오늘 다시 풀 내 실수 포지션
+const POSITIONS_WITH_BOOK = 1          // 복습할 것이 있는 날의 새 실수 포지션 ("오늘 10분"이 길어지지 않게)
+const BOOK_PER_DAY = 5                 // 오늘 할 일에 넣는 복습 수 (밀린 나머지는 복습장 카드에서)
 const PUZZLES_PER_DAY = 5              // 오늘 풀 테마 퍼즐
-const MINUTES = {lesson: 2, positions: 4, drill: 4}
+const MINUTES = {lesson: 2, book: 4, positions: 4, drill: 4}
 const OUTCOME_TEXT = {W: "승", D: "무", L: "패"}
 const FLOW_TEXT = {FLOW_THROWN: "이기던 판을 놓침", FLOW_COMEBACK: "불리한 판을 뒤집음", FLOW_DOMINATED: "줄곧 주도",
     FLOW_OUTPLAYED: "줄곧 밀린 판", FLOW_SWINGS: "주도권이 여러 번 넘어감", FLOW_EVEN: "팽팽한 판"}
@@ -51,7 +54,7 @@ export function initDashboard(ctx) {
         lesson: $("lessonDialog"), lessonStep: $("lessonStep"), lessonTitle: $("lessonTitle"), lessonBody: $("lessonBody"),
         lessonAsk: $("lessonAsk"), lessonDone: $("lessonDone"), lessonClose: $("lessonClose"),
     }
-    let profile = {v: 1, lessons: {}, log: {}, solved: []}
+    let profile = {v: 1, lessons: {}, log: {}, solved: [], book: emptyBook()}
     let active = null      // 진행 중인 오늘 할 일: {id, kind: "solve"|"convert"|"practice", refs, index, need, got, practice, title, waiting}
     let busy = false
     let running = Promise.resolve()   // 진행 중인 포지션 열기 (runItem)
@@ -61,9 +64,21 @@ export function initDashboard(ctx) {
         try {
             const res = await fetch(PROFILE_URL)
             const doc = res.ok ? await res.json() : {}
-            profile = {v: 1, lessons: {}, log: {}, solved: [], ...doc}
+            profile = {v: 1, lessons: {}, log: {}, solved: [], ...doc, book: {...emptyBook(), ...doc.book}}
+            if (!doc.book) seedBook()
         } catch {
             // 서버에 닿지 않으면 빈 기록으로 (화면은 그대로 쓸 수 있음)
+        }
+    }
+
+    // 복습장이 생기기 전에 푼 실수: 맞혔는지 기록이 없으므로 오늘 복습할 것으로 넣는다 (최근 대국에 남아 있는 것만)
+    function seedBook() {
+        const snap = profile.snapshot
+        if (!snap) return
+        for (const r of Object.values(snap.summary.dashboard.positions).flat()) {
+            if (!profile.solved.includes(refKey(r)) || profile.book.cards[refKey(r)]) continue
+            record(profile.book, bookItem(r), false, dateKey())
+            Object.assign(profile.book.cards[refKey(r)], {due: dateKey(), seen: 0})   // 결과를 모르므로 횟수는 0부터
         }
     }
 
@@ -154,6 +169,7 @@ export function initDashboard(ctx) {
             el("div", {className: "dash-row"}, scoreCard(s, d), deductionCard(s, d)),
             curriculumCard(d),
             el("div", {className: "dash-row"}, fixCards(d), todayCard(s, d)),
+            bookCard(),
             el("div", {className: "dash-row"}, phaseCard(d), conversionCard(d), averageCard(s)),
             gamesCard(snap, d),
             el("p", {className: "hint", textContent: `점수 = 100 − (수마다 잃은 기대 승률 평균 × 10). 감점은 수마다 원인 하나로만 세어 합계가 점수와 맞습니다. 여러 판은 빠른 분석이라 한 판을 따로 볼 때와 판정이 조금 다를 수 있습니다.`}),
@@ -253,11 +269,14 @@ export function initDashboard(ctx) {
         const lessonStepNo = unread ? study : weak
         const domain = stepOf(weak).domain
         const unsolved = (refs) => refs.filter(r => !profile.solved.includes(refKey(r)))
-        // 오늘 풀 포지션 수는 하루 동안 고정: 이미 푼 수 + 아직 안 푼 실수 (최대 POSITIONS_PER_DAY). 푼 포지션은 목록에서 빠진다
+        const due = dueRefs(), gotBook = today.book || 0
+        const needBook = Math.max(gotBook, Math.min(BOOK_PER_DAY, gotBook + due.length))
+        const limit = needBook ? POSITIONS_WITH_BOOK : POSITIONS_PER_DAY
+        // 오늘 풀 포지션 수는 하루 동안 고정: 이미 푼 수 + 아직 안 푼 실수 (최대 limit). 푼 포지션은 목록에서 빠진다
         const gotPositions = today.positions || 0
         let refs = unsolved(d.positions[domain] || [])
-        if (refs.length < POSITIONS_PER_DAY) refs = [...refs, ...unsolved(d.positions.ANY || []).filter(r => !refs.some(x => refKey(x) === refKey(r)))]
-        const needPositions = Math.min(POSITIONS_PER_DAY, gotPositions + refs.length)
+        if (refs.length < limit) refs = [...refs, ...unsolved(d.positions.ANY || []).filter(r => !refs.some(x => refKey(x) === refKey(r)))]
+        const needPositions = Math.max(gotPositions, Math.min(limit, gotPositions + refs.length))
         refs = refs.slice(0, Math.max(0, needPositions - gotPositions))
         const slips = unsolved(d.conversion.slips || [])
         const gotDrill = today.drill || 0
@@ -270,7 +289,11 @@ export function initDashboard(ctx) {
                 ? {id: "lesson", title: "개념 카드 읽음", sub: `다음 카드: ${lessonCard.title} (더 읽으려면 누르세요)`, need: 1, got: 1, run: () => openLesson(lessonStepNo, lessonCard.id)}
                 : {id: "lesson", title: `개념 카드: ${lessonCard.title}`, sub: `${lessonStepNo}단계 ${stepOf(lessonStepNo).title.split(" — ")[0]}${unread ? "" : " · 다시 읽기"}`,
                     need: 1, got: 0, run: () => openLesson(lessonStepNo, lessonCard.id)},
-            {id: "positions", title: `내 실수 포지션 ${needPositions || POSITIONS_PER_DAY}개 다시 풀기`,
+            ...(needBook ? [{id: "book", title: `복습 ${needBook}개`,
+                sub: gotBook >= needBook ? "오늘 몫을 다 했습니다" : `전에 푼 내 실수를 다시: ${due.slice(0, needBook - gotBook).map(r => r.label).join(" · ")}`,
+                need: needBook, got: gotBook,
+                run: () => startTask({id: "book", kind: "solve", refs: due.slice(0, needBook - gotBook), need: needBook, got: gotBook, title: "복습"})}] : []),
+            {id: "positions", title: `내 실수 포지션 ${needPositions || limit}개 다시 풀기`,
                 sub: refs.length ? refs.map(r => r.label).join(" · ") : needPositions ? "오늘 몫을 다 풀었습니다" : "아직 안 푼 실수 포지션이 없습니다",
                 need: needPositions, got: gotPositions,
                 run: () => startTask({id: "positions", kind: "solve", refs, need: needPositions, got: gotPositions, title: "내 실수 포지션"})},
@@ -282,7 +305,66 @@ export function initDashboard(ctx) {
         ]
     }
 
-    const refKey = (r) => `${(profile.snapshot.games[r.game] || {}).url || r.game}#${r.ply}`
+    // ref: 최근 대국의 수 {game: 대국 번호, ply, label} 또는 복습장 카드 {key, meta, ply, label}
+    const refKey = (r) => r.key || `${(profile.snapshot.games[r.game] || {}).url || r.game}#${r.ply}`
+    const refMeta = (r) => r.meta || (profile.snapshot.games[r.game] && metaOf(profile.snapshot.games[r.game]))
+
+    // ---------- 내 실수 복습장 (일정 계산은 book.js) ----------
+    function bookItem(r) {
+        const key = refKey(r), meta = refMeta(r)
+        // 시계 등 PGN 주석은 다시 풀 때 필요 없으므로 빼고 저장 (Chess.com PGN은 대부분이 시계 주석)
+        return {key, game: key.slice(0, key.lastIndexOf("#")), ply: r.ply, label: r.label, meta: {...meta, pgn: meta.pgn.replace(/\{[^}]*\}/g, "")}}
+    }
+
+    const cardRef = (key) => {
+        const c = profile.book.cards[key]
+        return {key, ply: c.ply, label: c.label, meta: profile.book.games[c.game]}
+    }
+    const dueRefs = () => dueKeys(profile.book, dateKey()).map(cardRef)
+
+    function dueText(due) {
+        const today = dateKey()
+        return due <= today ? "오늘" : due === addDays(today, 1) ? "내일" : `${Number(due.slice(5, 7))}월 ${Number(due.slice(8))}일`
+    }
+
+    const RESULT_TEXT = {
+        again: () => "틀림: 내일 다시 나옵니다", later: (days) => `맞힘: ${days}일 뒤 다시 나옵니다`,
+        early: () => "맞힘: 복습 날짜는 그대로입니다", mastered: () => "맞힘: 익힌 실수입니다",
+    }
+
+    function bookCard() {
+        const {cards, mastered} = profile.book
+        const keys = Object.keys(cards).sort((a, b) => cards[a].due < cards[b].due ? -1 : cards[a].due > cards[b].due ? 1 : 0)
+        const due = dueRefs()
+        const head = h("내 실수 복습장", `맞히면 ${INTERVALS.slice(1).map(d => d + "일").join(" → ")} 뒤로 미루고, 틀리면 다음 날 다시`)
+        if (!keys.length && !mastered.length) {
+            return card("dash-book", head, el("p", {className: "hint", id: "dashBookCount", textContent: "아직 비어 있습니다. 위의 \"내 실수 포지션\"을 풀면 여기에 쌓이고, 날짜가 되면 오늘 할 일에 나옵니다."}))
+        }
+        const start = el("button", {type: "button", id: "dashBookStart", textContent: `지금 복습하기 (${due.length})`, hidden: !due.length})
+        start.addEventListener("click", () => startTask({id: "book", kind: "solve", refs: due, need: due.length, got: 0, title: "복습"}))
+        const rows = keys.map(key => {
+            const c = cards[key], g = profile.book.games[c.game]
+            const drop = el("button", {type: "button", className: "link", textContent: "빼기", title: "복습장에서 뺍니다. 새 실수로 다시 나오지 않습니다"})
+            drop.addEventListener("click", async () => {
+                remove(profile.book, key)
+                await saveProfile()
+                render()
+            })
+            return el("tr", {},
+                el("td", {className: c.due <= dateKey() ? "strong" : "", textContent: dueText(c.due)}),
+                el("td", {textContent: c.label}),
+                el("td", {textContent: g.userColor === "black" ? g.white : g.black}),
+                el("td", {className: "num", textContent: `${c.step + 1}/${INTERVALS.length}`}),
+                el("td", {className: "num", textContent: `${c.passed}/${c.seen}`}),
+                el("td", {className: "num"}, drop))
+        })
+        const columns = el("tr", {}, ...["다음 복습", "수", "상대", "단계", "맞힘", ""].map((t, i) => el("th", {className: i === 3 || i === 4 ? "num" : "", textContent: t})))
+        return card("dash-book", head,
+            el("div", {className: "dash-book-head"},
+                el("p", {id: "dashBookCount", textContent: `오늘 ${due.length} · 예정 ${keys.length - due.length} · 익힘 ${mastered.length}`}), start),
+            keys.length ? el("details", {}, el("summary", {textContent: `복습할 실수 ${keys.length}개 보기`}),
+                el("div", {className: "dash-scroll"}, el("table", {className: "review-table", id: "dashBook"}, el("thead", {}, columns), el("tbody", {}, ...rows)))) : null)
+    }
 
     function todayCard(s, d) {
         const tasks = todayTasks(s, d)
@@ -417,7 +499,7 @@ export function initDashboard(ctx) {
     // task.got: 오늘 이미 한 수 (이어서 셈). refs: 이번에 열 포지션들 (practice는 없음)
     async function startTask(task) {
         if (!task.need || (task.kind !== "practice" && !task.refs.length)) return
-        active = {...task, index: 0, got: task.got || 0, waiting: true}
+        active = {...task, index: 0, got: task.got || 0, waiting: true, note: ""}
         await showView(false)
         els.taskBar.hidden = false
         await (running = runItem())
@@ -425,17 +507,22 @@ export function initDashboard(ctx) {
 
     async function runItem() {
         active.waiting = true
+        active.note = ""
         updateBar()
         if (active.kind === "practice") {
             await ctx.practice(active.practice)
             return
         }
         const ref = active.refs[active.index]
-        const meta = profile.snapshot.games[ref.game]
-        const ok = meta && await review.startSolve(meta.pgn, metaOf(meta), ref.ply, active.kind === "convert")
+        const meta = refMeta(ref)
+        const ok = meta && await review.startSolve(meta.pgn, meta, ref.ply, active.kind === "convert")
         if (!active) return
         if (!ok) {   // 그 수를 풀이로 열 수 없음 (분석 실패 등): 건너뜀
             active.waiting = false
+            if (ok === null && profile.book.cards[refKey(ref)]) {   // 판정이 바뀌어 이제 실수가 아님: 날마다 다시 나오지 않게 뺀다
+                remove(profile.book, refKey(ref))
+                await saveProfile()
+            }
             els.taskText.textContent = `${active.title}: ${ref.label}을(를) 열지 못했습니다. 다음으로 넘어가세요.`
             els.taskNext.hidden = active.index + 1 >= active.refs.length
         }
@@ -446,6 +533,7 @@ export function initDashboard(ctx) {
         const finished = a.got >= a.need
         els.taskText.textContent = finished ? `${a.title} ${a.got}/${a.need} — 끝났습니다.`
             : `오늘 10분 · ${a.title} ${Math.min(a.got + 1, a.need)}/${a.need}${a.waiting ? "" : " — 다음으로 넘어가세요."}`
+        if (a.note) els.taskText.textContent += ` (${a.note})`
         els.taskNext.hidden = finished || a.waiting
         els.taskBack.textContent = finished ? "내 기록으로" : "그만하고 내 기록으로"
     }
@@ -470,15 +558,21 @@ export function initDashboard(ctx) {
     const ready = loadProfile()   // 저장된 기록 읽기 (끝나기 전에 "내 기록"을 열어도 openDash가 기다림)
 
     return {
-        // app.js가 퍼즐 하나(풀이·연습·마무리 연습)가 끝날 때 부름
-        async puzzleFinished() {
+        // app.js가 퍼즐 하나(풀이·연습·마무리 연습)가 끝날 때 부름.
+        // passed: 맞혀 보기에서 내 수를 맞혔는지 (null = 풀지 않고 답을 봄, undefined = 맞혀 보기가 아님)
+        async puzzleFinished(passed) {
             if (!active || !active.waiting) return
+            if (passed === null && active.id !== "book") return   // 복습에서는 답을 바로 본 것도 틀린 것으로 한 번
             active.waiting = false
             active.got++
             bump(active.id, 1)   // "extra"(이것부터·놓친 판 다시 두기)도 오늘 한 것으로 센다
             if (active.kind !== "practice") {
-                const key = refKey(active.refs[active.index])
+                const ref = active.refs[active.index], key = refKey(ref)
                 if (!profile.solved.includes(key)) profile.solved.push(key)
+                if (active.kind === "solve") {
+                    const next = record(profile.book, bookItem(ref), !!passed, dateKey())
+                    active.note = RESULT_TEXT[next.kind](next.days)
+                }
             }
             updateBar()
             await saveProfile()
