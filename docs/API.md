@@ -189,8 +189,9 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
   `loss`(이 수로 잃은 기대 승률 %p, 둔 쪽 기준), `judgment`(`INACCURACY`·`MISTAKE`·`BLUNDER`·null), `phase`(`OPENING`·`MIDDLEGAME`·`ENDGAME`),
   `bestUci`, `bestEval`(최선수 평가, 백 기준). `judgment`가 있을 때만: `bestSan`, `bestLine`(추천 수순 SAN, 최대 6반수), `refutation`(둔 뒤 상대 최선 수순), `reasons[]`
 - `praise` (수마다, 없으면 null — `judgment`와 함께 오지 않음): `{code, theme, text}` — `code`: `FOUND_MATE`(메이트 수순의 첫 수)·`SACRIFICE`·`FOUND_TACTIC`·`PUNISHED`(상대 실수 응징)
-- `reasons[]`: `{code, theme, text}` — `code`: `STALEMATE`·`ALLOWED_MATE`·`MISSED_MATE`·`MOVED_INTO_CAPTURE`·`LEFT_HANGING`·`ALLOWED_TACTIC`·`LOST_MATERIAL`·`MISSED_TACTIC`·`MISSED_MATERIAL`·`WINNING_AVOIDED_TRADE`·`WINNING_GREED`·`WINNING_CHECK`·`WINNING_COUNTERPLAY`·`WINNING_ENDGAME`·`WINNING_SLIP`·`POSITION`,
-  `theme`은 `ALLOWED_TACTIC`·`MISSED_TACTIC`일 때 관련 전술, `text`는 한국어 설명
+- `reasons[]`: `{code, theme, text, demo}` — `code`: `STALEMATE`·`ALLOWED_MATE`·`MISSED_MATE`·`MOVED_INTO_CAPTURE`·`LEFT_HANGING`·`ALLOWED_TACTIC`·`LOST_MATERIAL`·`MISSED_TACTIC`·`MISSED_MATERIAL`·`WINNING_AVOIDED_TRADE`·`WINNING_GREED`·`WINNING_CHECK`·`WINNING_COUNTERPLAY`·`WINNING_ENDGAME`·`WINNING_SLIP`·`POSITION`·`POSITION_*`(아래 표 "형세 실수 세분화"·"왜 나쁜 수인지"),
+  `theme`은 `ALLOWED_TACTIC`·`MISSED_TACTIC`일 때 관련 전술, `text`는 한국어 설명,
+  `demo`(없으면 null): `{fen, line}` — 이유를 판에서 보여 줄 위협 수순(SAN, 최대 6반수). `fen`은 한쪽이 한 수를 쉰 포지션 (`POSITION_THREAT_ALLOWED`·`POSITION_THREAT_MISSED`)
 - `result.white`·`result.black`의 `overview[]` (판 전체 총평): `{key, tone, text, examples}` — `tone`: `good`·`bad`·`info`,
   `key`: `FLOW_THROWN`·`FLOW_COMEBACK`·`FLOW_DOMINATED`·`FLOW_OUTPLAYED`·`FLOW_SWINGS`·`FLOW_EVEN`(하나만) → `GOOD_MOVES` → `BEST_RATE` → `PHASES` → `CONVERSION` → `OPENING_CASTLE`·`OPENING_DEVELOPMENT`·`OPENING_QUEEN`(표준 시작 포지션·내 수 10개 이상일 때)
 - `result.white`·`result.black`: `{moves, inaccuracies, mistakes, blunders, avgLoss, advice[], overview[]}` — `advice[]`: `{key, count, text, examples, practice}`.
@@ -240,12 +241,14 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 |---|---|
 | 기대 승률 | `50 + 50 × (2 / (1 + e^(−0.00368208 × cp)) − 1)` %, 메이트는 100 / 0 |
 | 등급 | 손실(최선수 승률 − 둔 수 승률) ≥ 5%p 부정확, ≥ 10%p 실수, ≥ 15%p 블런더. 둔 수가 엔진 최선수면 손실 0 |
-| 기물 득실 | 엔진 수순 12반수(채점과 같음), 거기서 안 보이면 6반수. 차이 2점 이상일 때만 "기물을 잃음/얻을 수 있었음" |
+| 기물 득실 | 엔진 수순 12반수(채점과 같음), 거기서 안 보이면 6반수. 구간 끝이 주고받는 도중(다음 수가 잡기·승격·체크)이면 그 앞에서 교환이 끝난 마지막 지점까지만 셈(`MaterialLine`). 차이 2점 이상일 때만 "기물을 잃음/얻을 수 있었음" |
 | 단계 | 10수까지 오프닝, 양쪽 모두 폰·킹 뺀 기물 13점 이하면 엔드게임 |
 | 충고 | 실수·블런더의 이유만 유형별로 셈 (부정확한 수는 개수만) |
 | 전술 이름 | 채점과 같은 감지기(TacticDetector)에서 **의미 없는 폰 핀은 뺌**: 새 핀이 폰만 묶고, 그 폰이 방금 움직인 기물을 핀 줄 밖으로 잡을 수 있던 것도 아니면 PIN 아님(`createsMeaningfulPin`). 여럿이면 내 수(놓친 전술·좋은 수)는 공짜 기물 → 포크 → 핀 → 스큐어 → 디스커버드, 상대 응수(허용한 전술)는 포크 → 핀 → 스큐어 → 디스커버드. 이름이 없으면 기물 얻을 기회 놓침 / 그 밖의 기물 손해 / (좋은 수 없음). 채점·테마 연습의 PIN 판정은 그대로 |
 | 이기는 형세의 원칙 | 최선수 기대 승률 ≥ 80%이고 기물·메이트 이유가 없는 실수에 하나: 교환 회피(기물 2점 이상 앞서는데 최선이 같은 값 마이너 이상 교환) → 욕심(최선은 안 잡는 수인데 잡음) → 필요 없는 체크(체크했지만 최선은 체크 아님) → 반격 허용(상대 최선 응수가 체크) → 엔드게임 기본(양쪽 기물 13점 이하, 최선이 킹 전진·통과한 폰 전진) → 일반 |
 | 형세 실수 세분화 | 기물·메이트 이유도 이기는 형세의 원칙도 없는 실수에 하나: 엔드게임(위 "단계"와 같은 기준)에서 최선이 킹 한 칸 이동(잡기·캐슬링 제외) → 둔 수도 킹이면 킹 칸 선택(`POSITION_KING_SQUARE`), 아니면 킹 활용(`POSITION_KING_ACTIVITY`) → 최선이 내 통과한 폰 전진(`POSITION_PASSER_PUSH`) → 상대 최선 응수가 상대 통과한 폰 전진(`POSITION_PASSER_STOP`) → 상대 최선 응수가 체크(`POSITION_CHECK`) → 둔 수와 최선이 같은 칸을 다른 기물로 잡는 수(`POSITION_RECAPTURE`) → 일반(`POSITION`, 상대 최선 응수를 함께 말함). 대시보드에서는 모두 "형세 판단" |
+| 왜 나쁜 수인지 | 첫 이유가 `POSITION*`·`WINNING_*`인 실수에 최대 3개까지. ① 위협 허용(`POSITION_THREAT_ALLOWED`): 상대의 최선 응수가 잡기·승격·체크가 아닐 때, 그 뒤 내가 한 수 쉰 포지션을 10만 노드로 분석해 메이트(3수보다 멀면 기물 이득을 먼저 말함)이거나 6·12반수 모두 기물 +2 이상이고 그 위협이 응수로 생긴 것일 때 → ② 폰 손해(`_PAWN_LOST`)·폰 기회(`_PAWN_MISSED`): 2점이 안 되는 기물 차이 → ③ 위협 놓침(`_THREAT_MISSED`): 추천 수에 ①과 같은 확인. 일반 `POSITION`은 ①~③이 있으면 대체됨(다른 이유 뒤에는 덧붙음) |
+| 구조 이유 | 일반 `POSITION`에 ①~③이 없을 때 하나: 캐슬링 못 함(`_CASTLING_LOST`)·상대 캐슬링 못 막음(`_CASTLING_DENIED`, 수순 4반수 안의 킹 이동) → 같은 값 맞바꿈(`_TRADE`) → 중앙 폰 전진(`_CENTER_PUSH`)·허용(`_CENTER_ALLOWED`, 엔드게임 제외) → 전개·캐슬링(`_DEVELOPMENT`, 10수까지) → 룩을 내 폰이 없는 줄로(`_ROOK_FILE`). 대시보드에서는 모두 "형세 판단" |
 | 좋은 수 | 판정 없음 + 손실 ≤ 2%p 인 수 중: 메이트 수순 진입(첫 수만) / 희생(내준 기물 3점 이상을 상대가 그 칸에서 잡고, 4·6반수 뒤 기물 −2 이하인데 기대 승률 ≥ 50%) / 전술로 기물 +2 이상(되잡기·프로모션 제외) / 바로 앞 상대 수가 기물·메이트를 내준 실수·블런더 |
 | 총평: 흐름 | 놓침: 최고 ≥ 80% 뒤 마지막 ≤ 40% · 뒤집음: 최저 ≤ 20% 뒤 마지막 ≥ 60% · 주도: 마지막 ≥ 70%이고 최저 ≥ 35% · 밀림: 마지막 ≤ 30%이고 최고 ≤ 65% · 그 밖: 60%↔40%를 오간 횟수 |
 | 총평: 그 밖 | 단계별 평균 손실(단계에 내 수 3개 이상, 차이 2%p 이상이면 약한 단계) · 마무리(내 수 뒤 85% 이상이 된 때부터, 마지막도 85% 이상) · 오프닝(캐슬링 10수 이내/15수 넘게 안 함, 10수까지 제자리 나이트·비숍 0개/2개 이상, 8수 안에 퀸 3번 이상) |

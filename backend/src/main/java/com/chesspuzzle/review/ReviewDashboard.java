@@ -79,9 +79,7 @@ public final class ReviewDashboard {
                 case LOST_MATERIAL -> "EXCHANGE";
                 case WINNING_AVOIDED_TRADE, WINNING_GREED, WINNING_CHECK, WINNING_COUNTERPLAY, WINNING_ENDGAME, WINNING_SLIP -> "WINNING";
                 // 형세 실수의 세부 이유는 대시보드에서 모두 "형세 판단" (커리큘럼 5단계 지표의 뜻을 바꾸지 않는다)
-                case POSITION_KING_ACTIVITY, POSITION_KING_SQUARE, POSITION_PASSER_PUSH, POSITION_PASSER_STOP, POSITION_CHECK,
-                        POSITION_RECAPTURE -> "POSITION";
-                default -> c.name();
+                default -> c.name().startsWith("POSITION") ? "POSITION" : c.name();
             });
         }
     }

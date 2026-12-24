@@ -44,6 +44,28 @@ public enum ReasonCode {
     POSITION_CHECK,
     /** 형세 실수: 같은 칸을 다른 기물로 잡는 것이 최선 */
     POSITION_RECAPTURE,
+    /** 형세 실수: 조용한 상대 최선 응수가 기물·메이트를 위협 (한 수 쉰 포지션을 엔진으로 확인) */
+    POSITION_THREAT_ALLOWED,
+    /** 형세 실수: 조용한 최선수가 기물·메이트를 위협하는 수였음 (같은 방법) */
+    POSITION_THREAT_MISSED,
+    /** 형세 실수: 엔진 수순에서 1점(대개 폰 하나) 손해 */
+    POSITION_PAWN_LOST,
+    /** 형세 실수: 최선 수순에서 1점(대개 폰 하나)을 더 얻을 수 있었음 */
+    POSITION_PAWN_MISSED,
+    /** 형세 실수: 둔 뒤 수순에서만 내 킹이 캐슬링 전에 움직임 */
+    POSITION_CASTLING_LOST,
+    /** 형세 실수: 최선 수순에서만 상대 킹이 캐슬링 전에 움직임 */
+    POSITION_CASTLING_DENIED,
+    /** 형세 실수: 둔 수가 같은 값의 기물을 맞바꾸게 함 */
+    POSITION_TRADE,
+    /** 형세 실수: 최선이 d·e 폰을 중앙으로 미는 수 */
+    POSITION_CENTER_PUSH,
+    /** 형세 실수: 상대 최선 응수가 d·e 폰을 중앙으로 미는 수 */
+    POSITION_CENTER_ALLOWED,
+    /** 형세 실수(오프닝): 최선이 기물 전개·캐슬링이었는데 다른 수를 둠 */
+    POSITION_DEVELOPMENT,
+    /** 형세 실수: 최선이 룩을 내 폰이 없는 줄로 옮기는 수 */
+    POSITION_ROOK_FILE,
     /** 기물 득실 없이 평가만 떨어짐 (위 세부 이유에 해당 없음) */
     POSITION
 }

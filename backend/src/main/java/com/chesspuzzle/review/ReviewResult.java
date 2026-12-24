@@ -43,8 +43,18 @@ public record ReviewResult(List<MoveReview> moves, SideSummary white, SideSummar
     public record Feedback(String key, String tone, String text, List<String> examples) {
     }
 
-    /** 실수 이유 하나. theme: 관련 전술 (ALLOWED_TACTIC·MISSED_TACTIC일 때). */
-    public record Reason(ReasonCode code, Theme theme, String text) {
+    /**
+     * 실수 이유 하나. theme: 관련 전술 (ALLOWED_TACTIC·MISSED_TACTIC일 때).
+     * demo: 이유를 판에서 보여 줄 위협 수순 (POSITION_THREAT_*일 때, 아니면 null).
+     */
+    public record Reason(ReasonCode code, Theme theme, String text, Demo demo) {
+        public Reason(ReasonCode code, Theme theme, String text) {
+            this(code, theme, text, null);
+        }
+    }
+
+    /** 위협 수순. fen: 한 수 쉰 포지션 (실제 대국에는 없는 차례), line: 거기서 이어지는 수 (SAN). */
+    public record Demo(String fen, List<String> line) {
     }
 
     /** 한쪽의 요약. avgLoss: 수마다 잃은 기대 승률 평균(%p). advice: 많이 나온 실수 유형 순. overview: 판 전체 총평. */

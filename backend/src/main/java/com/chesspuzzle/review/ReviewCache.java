@@ -17,7 +17,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
@@ -39,7 +42,12 @@ public class ReviewCache {
     }
 
     /** 파일 내용. analyses[i]: i번째 수를 두기 전 포지션 (둘 수가 없는 포지션은 null). */
-    public record Stored(int version, String fen, List<String> moves, long nodes, int hashMb, List<Entry> analyses) {
+    public record Stored(int version, String fen, List<String> moves, long nodes, int hashMb, List<Entry> analyses,
+                         Map<String, Entry> probes) {
+    }
+
+    /** 읽은 분석. probes: 위협 확인용 분석 (키는 ReviewService가 정함 — 예전 저장분에는 없어 비어 있을 수 있음). */
+    public record Saved(Analysis[] analyses, Map<String, Analysis> probes) {
     }
 
     private final Path dir;
@@ -67,8 +75,8 @@ public class ReviewCache {
         }
     }
 
-    /** 저장된 분석 (없거나 내용이 맞지 않으면 null). 길이는 moves.size() + 1. */
-    public Analysis[] load(String fen, List<String> moves, long nodes, int hashMb) {
+    /** 저장된 분석 (없거나 내용이 맞지 않으면 null). analyses 길이는 moves.size() + 1. */
+    public Saved load(String fen, List<String> moves, long nodes, int hashMb) {
         if (dir == null) return null;
         Path f = file(fen, moves, nodes, hashMb);
         if (!Files.isRegularFile(f)) return null;
@@ -80,30 +88,41 @@ public class ReviewCache {
             }
             Analysis[] out = new Analysis[moves.size() + 1];
             for (int i = 0; i < out.length; i++) {
-                Entry e = s.analyses().get(i);
-                if (e == null) continue;
-                Score score = e.mate() != null ? Score.mateIn(e.mate()) : Score.centipawns(e.cp());
-                out[i] = new Analysis(List.of(new PvLine(1, score, List.copyOf(e.pv()))), e.best());
+                out[i] = analysis(s.analyses().get(i));
             }
-            return out;
+            Map<String, Analysis> probes = new HashMap<>();
+            if (s.probes() != null) s.probes().forEach((k, e) -> probes.put(k, analysis(e)));
+            return new Saved(out, probes);
         } catch (IOException | RuntimeException e) {
             log.warn("저장된 대국 분석을 읽지 못해 다시 분석합니다: {} ({})", f.getFileName(), e.toString());
             return null;
         }
     }
 
-    public void save(String fen, List<String> moves, long nodes, int hashMb, Analysis[] analyses) {
+    private static Analysis analysis(Entry e) {
+        if (e == null) return null;
+        Score score = e.mate() != null ? Score.mateIn(e.mate()) : Score.centipawns(e.cp());
+        return new Analysis(List.of(new PvLine(1, score, List.copyOf(e.pv()))), e.best());
+    }
+
+    private static Entry entry(Analysis a) {
+        return a == null || a.best() == null ? null
+                : new Entry(a.best().score().cp(), a.best().score().mate(), a.best().moves(), a.bestMove());
+    }
+
+    public void save(String fen, List<String> moves, long nodes, int hashMb, Analysis[] analyses, Map<String, Analysis> probes) {
         if (dir == null) return;
         try {
             Files.createDirectories(dir);
             List<Entry> entries = new ArrayList<>();
             for (Analysis a : analyses) {
-                entries.add(a == null ? null : new Entry(a.best().score().cp(), a.best().score().mate(),
-                        a.best().moves(), a.bestMove()));
+                entries.add(entry(a));
             }
+            Map<String, Entry> stored = new TreeMap<>();
+            probes.forEach((k, a) -> stored.put(k, entry(a)));
             Path f = file(fen, moves, nodes, hashMb);
             Path tmp = Files.createTempFile(dir, "saving", ".tmp");
-            json.writeValue(tmp.toFile(), new Stored(VERSION, fen, moves, nodes, hashMb, entries));
+            json.writeValue(tmp.toFile(), new Stored(VERSION, fen, moves, nodes, hashMb, entries, stored));
             Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);   // 쓰다 만 파일이 남지 않게
             prune();
         } catch (IOException | RuntimeException e) {

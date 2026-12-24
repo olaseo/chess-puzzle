@@ -31,6 +31,7 @@ public final class ReviewJudge {
     static final int MIN_CAPTURED_VALUE = 3;
     /**
      * 기물 득실을 세는 두 구간 (반수): 긴 구간은 채점과 같은 12반수, 짧은 구간은 바로 이어지는 교환만.
+     * 구간 끝이 맞바꾸는 도중이면 그 앞의 교환이 끝난 지점까지만 센다 (MaterialLine).
      * 긴 구간만 보면 최선 수순 뒤쪽의 다른 교환이 섞여 "지금 잃은 기물"이 가려진다 (docs/DECISIONS.md "대국 분석").
      */
     static final int SHORT_PLIES = 6;
@@ -65,8 +66,20 @@ public final class ReviewJudge {
         this.tactics = tactics;
     }
 
-    /** 이유 하나 (문장 만들기 전). mateIn·square·piece·amount는 코드에 따라 쓰인다. */
-    public record Finding(ReasonCode code, Theme theme, Integer mateIn, String square, PieceType piece, Integer amount) {
+    /** 이유 하나 (문장 만들기 전). mateIn·square·piece·amount는 코드에 따라 쓰인다. evidence: 위협 수순·주고받은 기물 (PositionExplainer가 붙임). */
+    public record Finding(ReasonCode code, Theme theme, Integer mateIn, String square, PieceType piece, Integer amount,
+                          PositionExplainer.Evidence evidence) {
+        public Finding(ReasonCode code, Theme theme, Integer mateIn, String square, PieceType piece, Integer amount) {
+            this(code, theme, mateIn, square, piece, amount, null);
+        }
+
+        static Finding of(ReasonCode code, PositionExplainer.Evidence evidence) {
+            return new Finding(code, null, null, null, null, null, evidence);
+        }
+
+        Finding withEvidence(PositionExplainer.Evidence e) {
+            return new Finding(code, theme, mateIn, square, piece, amount, e);
+        }
     }
 
     /** 좋은 수 종류. */
@@ -93,6 +106,10 @@ public final class ReviewJudge {
     public record Assessment(Color mover, Score best, Score played, double loss, Judgment judgment, boolean playedIsBest,
                              String bestMove, String reply, int bestGain, int playedGain, List<Finding> findings,
                              Praise praise, int captured) {
+        Assessment withFindings(List<Finding> f) {
+            return new Assessment(mover, best, played, loss, judgment, playedIsBest, bestMove, reply, bestGain, playedGain,
+                    f, praise, captured);
+        }
     }
 
     /** 둔 쪽 기준 평가 → 기대 승률(%). 메이트는 100 / 0. */
@@ -148,10 +165,10 @@ public final class ReviewJudge {
         List<String> playedLine = new ArrayList<>();
         playedLine.add(move);
         if (after != null) playedLine.addAll(after.best().moves());
-        int bestGain = GradingService.materialGain(before, root.best().moves());
-        int playedGain = GradingService.materialGain(before, playedLine);
-        int bestShort = GradingService.materialGain(before, head(root.best().moves()));
-        int playedShort = GradingService.materialGain(before, head(playedLine));
+        int bestGain = MaterialLine.far(before, root.best().moves()).gain();
+        int playedGain = MaterialLine.far(before, playedLine).gain();
+        int bestShort = MaterialLine.near(before, root.best().moves()).gain();
+        int playedShort = MaterialLine.near(before, playedLine).gain();
         String reply = after == null ? null : after.best().firstMove();
 
         List<Finding> findings = new ArrayList<>();
@@ -382,10 +399,6 @@ public final class ReviewJudge {
         return true;
     }
 
-    private static List<String> head(List<String> line) {
-        return line.subList(0, Math.min(line.size(), SHORT_PLIES));
-    }
-
     /** 형세 표현이 바뀌었으면 " (유리한 형세 → 비슷한 형세)", 같으면 빈 문자열. */
     private static String change(Assessment a) {
         String from = band(a.best()), to = band(a.played());
@@ -459,6 +472,14 @@ public final class ReviewJudge {
 
     /** 이유 문장. best·reply: 최선수·상대 최선 응수 표기 (SAN, 없으면 UCI). */
     public static String describe(Finding f, Assessment a, String best, String reply) {
+        return describe(f, a, best, reply, null);
+    }
+
+    /** threat: 위협 수순의 첫 수 표기 (POSITION_THREAT_*에서만 씀). */
+    static String describe(Finding f, Assessment a, String best, String reply, String threat) {
+        // 형세 변화·더 나은 수는 첫 이유에서만 말한다 (이유가 여럿일 때 되풀이하지 않게)
+        boolean main = a.findings().isEmpty() || a.findings().get(0).equals(f);
+        String better = main ? " 더 나은 수: " + best + "." : "";
         return switch (f.code()) {
             case STALEMATE -> "이 수로 스테일메이트(무승부)가 됩니다. 상대 킹이 갈 칸이나 상대가 둘 다른 수를 남겨야 합니다.";
             case ALLOWED_MATE -> "이 수 뒤에 상대가 " + reply + "부터 " + f.mateIn() + "수 안에 메이트시킬 수 있습니다.";
@@ -469,11 +490,33 @@ public final class ReviewJudge {
                     + "로 공짜로 잡습니다 (기물 " + f.amount() + "점 손해).";
             case ALLOWED_TACTIC -> "상대에게 " + themeObject(f.theme()) + " 허용했습니다 (" + reply + "). 수순 끝에 기물 "
                     + f.amount() + "점 손해입니다.";
-            case LOST_MATERIAL -> "상대의 " + reply + " 뒤 수순에서 기물 " + f.amount() + "점을 잃습니다. 잡고 잡히는 순서를 끝까지 세어 보세요.";
+            case LOST_MATERIAL -> "상대의 " + reply + " 뒤 수순에서 " + (f.evidence() == null ? "기물 " + f.amount() + "점을 잃습니다"
+                    : PositionExplainer.losing(f.evidence()) + " (기물 " + f.amount() + "점 손해)") + ". 잡고 잡히는 순서를 끝까지 세어 보세요.";
             case MISSED_TACTIC -> f.theme() == Theme.HANGING_PIECE
                     ? best + "로 보호 없는 기물을 공짜로 잡을 수 있었습니다 (기물 +" + f.amount() + ")."
                     : best + "로 " + themeObject(f.theme()) + " 걸어 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
-            case MISSED_MATERIAL -> best + "부터 시작하는 수순으로 기물 " + f.amount() + "점을 얻을 수 있었습니다.";
+            case MISSED_MATERIAL -> best + "부터 시작하는 수순으로 " + (f.evidence() == null ? "기물 " + f.amount() + "점을 얻을 수 있었습니다."
+                    : PositionExplainer.winning(f.evidence()) + " 있었습니다 (기물 +" + f.amount() + ").");
+            case POSITION_THREAT_ALLOWED -> "상대의 최선 응수 " + reply + "에는 위협이 있습니다" + (main ? change(a) : "") + ": 그냥 두면 다음에 " + threat
+                    + "부터 " + PositionExplainer.goal(f.evidence()) + "입니다." + better;
+            case POSITION_THREAT_MISSED -> "더 나은 수 " + best + "에는 위협이 있습니다" + (main ? change(a) : "") + ": 상대가 그냥 두면 다음에 " + threat
+                    + "부터 " + PositionExplainer.goal(f.evidence()) + "입니다.";
+            case POSITION_PAWN_LOST -> "상대의 최선 응수 " + reply + " 뒤 수순에서 " + PositionExplainer.losing(f.evidence())
+                    + (main ? change(a) : "") + "." + better;
+            case POSITION_PAWN_MISSED -> best + "부터 시작하는 수순으로 " + PositionExplainer.winning(f.evidence()) + " 있었습니다"
+                    + (main ? change(a) : "") + ".";
+            case POSITION_CASTLING_LOST -> "이 수 뒤 수순에서 내 킹이 캐슬링하지 못하고 움직입니다" + change(a) + ". 킹을 먼저 안전하게 하는 수를 찾아보세요. 더 나은 수: " + best + ".";
+            case POSITION_CASTLING_DENIED -> "상대 킹을 캐슬링 전에 움직이게 할 기회를 놓쳤습니다" + change(a) + ". 더 나은 수: " + best + ".";
+            case POSITION_TRADE -> {
+                PieceType theirs = f.evidence().gained().keySet().iterator().next();
+                yield f.square() + "에서 내 " + pieceName(f.piece()) + (f.piece() == PieceType.KNIGHT ? "와" : "과") + " 상대 " + pieceObject(theirs)
+                        + " 맞바꾸게 됩니다" + change(a) + ". 값이 같아도 교환 뒤 형세가 나빠질 수 있습니다. 더 나은 수: " + best + ".";
+            }
+            case POSITION_CENTER_PUSH -> "중앙 폰을 " + f.square() + "로 밀 때를 놓쳤습니다" + change(a) + ". 더 나은 수: " + best + ".";
+            case POSITION_CENTER_ALLOWED -> "상대가 중앙 폰을 " + f.square() + "로 밀게 해 줬습니다" + change(a) + ". 상대의 최선 응수가 " + reply + "입니다. 더 나은 수: " + best + ".";
+            case POSITION_DEVELOPMENT -> (f.piece() == PieceType.KING ? "캐슬링할" : "아직 제자리에 있는 " + pieceObject(f.piece()) + " 낼")
+                    + " 때였습니다" + change(a) + ". 더 나은 수: " + best + ".";
+            case POSITION_ROOK_FILE -> "룩을 내 폰이 없는 줄로 옮길 때를 놓쳤습니다" + change(a) + ". 더 나은 수: 룩을 " + f.square() + "로 옮기는 " + best + ".";
             case WINNING_AVOIDED_TRADE -> "기물이 앞서는데 " + pieceName(f.piece()) + " 교환(" + best + ")을 피했습니다. "
                     + "앞설 때는 기물을 바꿀수록 상대의 반격 수단이 줄어듭니다.";
             case WINNING_GREED -> pieceObject(f.piece()) + " 더 잡으러 가다 우세를 줄였습니다. 이미 이기고 있으면 더 얻는 것보다 "
@@ -505,7 +548,7 @@ public final class ReviewJudge {
                 String from = band(a.best()), to = band(a.played());
                 String change = from.equals(to) ? from + " 안에서 평가가 더 떨어집니다."
                         : from + "에서 " + to + "로 바뀝니다.";
-                yield change + " 기물을 바로 잃는 수는 아닙니다. " + (f.piece() == null ? "더 나은 수: " + best + "."
+                yield change + (a.playedGain() >= 0 ? " 기물을 바로 잃는 수는 아닙니다. " : " ") + (f.piece() == null ? "더 나은 수: " + best + "."
                         : f.amount() != null ? "더 나은 수: " + best + " (" + pieceName(f.piece()) + " 교환)."
                         : "더 나은 수: " + pieceObject(f.piece()) + " 잡는 " + best + ".")
                         + (reply == null ? "" : " 둔 뒤 상대의 최선 응수는 " + reply + "입니다 — 그 수가 무엇을 노리는지 보세요.");

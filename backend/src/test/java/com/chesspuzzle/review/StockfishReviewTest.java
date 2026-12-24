@@ -30,11 +30,15 @@ class StockfishReviewTest {
     }
 
     private static ReviewStatus run(int engines, String cacheDir, boolean quick) throws InterruptedException {
+        return run(engines, cacheDir, quick, BLACKBURNE_SHILLING);
+    }
+
+    private static ReviewStatus run(int engines, String cacheDir, boolean quick, List<String> moves) throws InterruptedException {
         EngineProperties engine = new EngineProperties(PATH, 1, 5000, 1000, 5, 16, 500_000);
         ReviewService service = new ReviewService(engine, new ReviewProperties(engines, 4, 30, 5000, 100_000, cacheDir, 100),
                 new TacticDetector(), new ObjectMapper());
         try {
-            ReviewStatus st = service.start(new ReviewRequest(null, BLACKBURNE_SHILLING, quick));
+            ReviewStatus st = service.start(new ReviewRequest(null, moves, quick));
             for (int i = 0; i < 600 && !st.status().equals("DONE") && !st.status().equals("FAILED"); i++) {
                 Thread.sleep(100);
                 st = service.status(st.id());
@@ -48,6 +52,24 @@ class StockfishReviewTest {
 
     private static ReviewResult review(int engines) throws InterruptedException {
         return run(engines, null, false).result();
+    }
+
+    /** 1.e4 c5 2.c3 Nc6 3.d4 cxd4 4.cxd4 d6?! 5.d5 — 폰이 나이트를 위협한다. 위협은 엔진이 확인하고 판에서 볼 수순으로 준다. */
+    @Test
+    void quietThreatIsExplainedWithALineToPlay(@TempDir Path dir) throws Exception {
+        List<String> moves = List.of("e2e4", "c7c5", "c2c3", "b8c6", "d2d4", "c5d4", "c3d4", "d7d6", "d4d5");
+        ReviewStatus first = run(2, dir.toString(), false, moves);
+        ReviewResult.MoveReview d6 = first.result().moves().get(7);
+        assertThat(d6.judgment()).isNotNull();
+        ReviewResult.Reason threat = d6.reasons().get(0);
+        assertThat(threat.code()).isEqualTo(ReasonCode.POSITION_THREAT_ALLOWED);
+        assertThat(threat.demo().fen()).startsWith("r1bqkbnr/pp2pppp/2np4/3P4/4P3/8/PP3PPP/RNBQKBNR w");
+        assertThat(threat.demo().line().get(0)).isEqualTo("dxc6");
+        assertThat(threat.text()).contains("d5").contains("dxc6").contains("나이트");
+        // 위협 확인 분석도 저장되어, 다시 볼 때 같은 이유
+        ReviewStatus again = run(2, dir.toString(), false, moves);
+        assertThat(again.cached()).isTrue();
+        assertThat(again.result()).isEqualTo(first.result());
     }
 
     @Test

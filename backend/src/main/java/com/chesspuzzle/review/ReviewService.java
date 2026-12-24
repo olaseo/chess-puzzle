@@ -21,8 +21,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -47,6 +50,8 @@ public class ReviewService {
     static final int ENGINE_RETRIES = 5;
     /** 실수 설명에 보여 주는 수순 길이 (반수). */
     static final int LINE_PLIES = 6;
+    /** 위협 확인(한 수 쉰 포지션) 분석의 노드 한도. 한두 수 안의 위협만 보면 되므로 작게 (docs/DECISIONS.md "왜 나쁜 수인지"). */
+    static final long THREAT_NODES = 100_000;
 
     private final EnginePool pool;
     private final ReviewProperties props;
@@ -203,8 +208,13 @@ public class ReviewService {
             }
             job.status = "RUNNING";
             // 저장해 둔 엔진 분석이 있으면 그대로 쓴다 (판정·충고는 지금 규칙으로 다시 만든다)
-            Analysis[] analyses = cache.load(job.fen, job.moves, job.nodes, hashMb);
-            if (analyses != null) {
+            ReviewCache.Saved saved = cache.load(job.fen, job.moves, job.nodes, hashMb);
+            Analysis[] analyses = saved == null ? null : saved.analyses();
+            Map<String, Analysis> probes = new ConcurrentHashMap<>();
+            if (saved != null) {
+                saved.probes().forEach((k, a) -> {
+                    if (a != null) probes.put(k, a);
+                });
                 job.cached = true;
                 job.done.set(job.total);
             } else {
@@ -213,9 +223,17 @@ public class ReviewService {
                     finish(job, "CANCELLED");
                     return;
                 }
-                cache.save(job.fen, job.moves, job.nodes, hashMb, analyses);
+                cache.save(job.fen, job.moves, job.nodes, hashMb, analyses, probes);   // 여기서 멈춰도 긴 분석은 남게
             }
-            job.result = assemble(job, analyses);
+            List<Assessment> assessments = assess(job, analyses);
+            if (probeThreats(job, assessments, probes)) {
+                if (job.cancelled) {
+                    finish(job, "CANCELLED");
+                    return;
+                }
+                cache.save(job.fen, job.moves, job.nodes, hashMb, analyses, probes);
+            }
+            job.result = assemble(job, analyses, assessments, probes);
             finish(job, "DONE");
         } catch (EngineUnavailableException e) {
             job.error = "ENGINE_UNAVAILABLE";
@@ -251,6 +269,45 @@ public class ReviewService {
                 job.done.incrementAndGet();
             }));
         }
+        waitAll(job, futures);
+        return out;
+    }
+
+    private List<Assessment> assess(Job job, Analysis[] analyses) {
+        List<Assessment> out = new ArrayList<>();
+        for (int i = 0; i < job.moves.size(); i++) {
+            out.add(judge.assess(job.boards.get(i), job.moves.get(i), analyses[i], analyses[i + 1]));
+        }
+        return out;
+    }
+
+    /** 위협 확인 분석의 저장 키: 노드 한도가 바뀌면 다시 분석하게 함께 넣는다. */
+    private static String probeKey(String fen) {
+        return THREAT_NODES + " " + fen;
+    }
+
+    /** 형세 실수마다 "한 수 쉰" 포지션을 분석해 probes에 넣는다 (이미 있는 것은 건너뜀). 새로 분석한 것이 있으면 true. */
+    private boolean probeThreats(Job job, List<Assessment> assessments, Map<String, Analysis> probes) {
+        Set<String> fens = new LinkedHashSet<>();
+        for (int i = 0; i < assessments.size(); i++) {
+            PositionExplainer.Probes p = PositionExplainer.probes(job.boards.get(i), Move.fromUci(job.moves.get(i)), assessments.get(i));
+            if (p.allowed() != null) fens.add(p.allowed());
+            if (p.missed() != null) fens.add(p.missed());
+        }
+        fens.removeIf(f -> probes.containsKey(probeKey(f)));
+        List<Future<?>> futures = new ArrayList<>();
+        for (String fen : fens) {
+            futures.add(workers.submit(() -> {
+                if (job.cancelled) return;
+                Analysis a = withEngineRetry(e -> e.analyse(fen, List.of(), 1, pool.properties().analysisTimeMs(), THREAT_NODES));
+                if (a.best() != null) probes.put(probeKey(fen), a);
+            }));
+        }
+        waitAll(job, futures);
+        return !fens.isEmpty();
+    }
+
+    private static void waitAll(Job job, List<Future<?>> futures) {
         RuntimeException failure = null;
         for (Future<?> f : futures) {
             try {
@@ -270,7 +327,6 @@ public class ReviewService {
             job.cancelled = false;
             throw failure;
         }
-        return out;
     }
 
     private <T> T withEngineRetry(Function<UciEngine, T> work) {
@@ -285,7 +341,7 @@ public class ReviewService {
         throw last;
     }
 
-    private ReviewResult assemble(Job job, Analysis[] analyses) {
+    private ReviewResult assemble(Job job, Analysis[] analyses, List<Assessment> plain, Map<String, Analysis> probes) {
         int n = job.moves.size();
         String[] fenParts = job.fen.split(" ");
         int startMove = Integer.parseInt(fenParts[5]);
@@ -293,7 +349,13 @@ public class ReviewService {
 
         List<Assessment> assessments = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            assessments.add(judge.assess(job.boards.get(i), job.moves.get(i), analyses[i], analyses[i + 1]));
+            Board before = job.boards.get(i);
+            Move played = Move.fromUci(job.moves.get(i));
+            PositionExplainer.Probes p = PositionExplainer.probes(before, played, plain.get(i));
+            assessments.add(PositionExplainer.explain(before, played, plain.get(i), analyses[i].best().moves(),
+                    analyses[i + 1] == null ? List.of() : analyses[i + 1].best().moves(),
+                    p.allowed() == null ? null : probes.get(probeKey(p.allowed())),
+                    p.missed() == null ? null : probes.get(probeKey(p.missed()))));
         }
         List<ReviewJudge.Praise> praises = ReviewJudge.praises(assessments);
         String[] sans = new String[n];
@@ -302,12 +364,18 @@ public class ReviewService {
         }
         // 실수로 판정된 수만 최선 수순·반박 수순을 SAN으로 바꾼다 (합법수 조회가 필요해 엔진을 한 번 빌림)
         List<List<String>> bestLines = new ArrayList<>(), refutations = new ArrayList<>();
+        Map<String, List<String>> threats = new HashMap<>();   // 위협 수순 (한 수 쉰 FEN → SAN)
         withEngineRetry(engine -> {
             for (int i = 0; i < n; i++) {
                 boolean judged = assessments.get(i).judgment() != null;
                 bestLines.add(judged ? sanLine(engine, job, i, analyses[i].best().moves()) : List.of());
                 refutations.add(judged && analyses[i + 1] != null
                         ? sanLine(engine, job, i + 1, analyses[i + 1].best().moves()) : List.of());
+                for (ReviewJudge.Finding f : assessments.get(i).findings()) {
+                    if (f.evidence() == null || f.evidence().fen() == null) continue;
+                    String fen = f.evidence().fen();
+                    threats.put(fen, sanLine(engine, fen, List.of(), Board.fromFen(fen), engine.legalMoves(fen, List.of()), f.evidence().line()));
+                }
             }
             return null;
         });
@@ -329,8 +397,12 @@ public class ReviewService {
             String bestSan = bestLine.isEmpty() ? null : bestLine.get(0);
             String replySan = refutation.isEmpty() ? a.reply() : refutation.get(0);
             List<Reason> reasons = a.findings().stream()
-                    .map(f -> new Reason(f.code(), f.theme(),
-                            ReviewJudge.describe(f, a, bestSan != null ? bestSan : a.bestMove(), replySan)))
+                    .map(f -> {
+                        String fen = f.evidence() == null ? null : f.evidence().fen();
+                        List<String> threat = fen == null ? List.of() : threats.get(fen);
+                        return new Reason(f.code(), f.theme(), ReviewJudge.describe(f, a, bestSan != null ? bestSan : a.bestMove(), replySan,
+                                threat.isEmpty() ? null : threat.get(0)), fen == null ? null : new ReviewResult.Demo(fen, threat));
+                    })
                     .toList();
             moves.add(new MoveReview(i + 1, moveNumber, mover == Color.WHITE ? "w" : "b", job.moves.get(i), san,
                     a.played().format(mover), ReviewAdvisor.round1(winWhite), ReviewAdvisor.round1(a.loss()),
@@ -344,15 +416,18 @@ public class ReviewService {
 
     /** from번째 포지션에서 시작하는 엔진 수순(UCI)을 SAN으로 (최대 LINE_PLIES 반수, 합법수가 아니면 거기서 끊음). */
     private List<String> sanLine(UciEngine engine, Job job, int from, List<String> pv) {
-        List<String> prefix = new ArrayList<>(job.moves.subList(0, from));
-        Board b = job.boards.get(from);
-        List<String> legal = job.legal.get(from);
+        return sanLine(engine, job.fen, job.moves.subList(0, from), job.boards.get(from), job.legal.get(from), pv);
+    }
+
+    /** fen에서 before를 둔 포지션(보드 b, 합법수 legal)에서 이어지는 수순. */
+    private static List<String> sanLine(UciEngine engine, String fen, List<String> before, Board b, List<String> legal, List<String> pv) {
+        List<String> prefix = new ArrayList<>(before);
         List<String> out = new ArrayList<>();
         for (int k = 0; k < pv.size() && k < LINE_PLIES; k++) {
             String m = pv.get(k);
             if (!legal.contains(m)) break;
             prefix.add(m);
-            List<String> next = engine.legalMoves(job.fen, prefix);
+            List<String> next = engine.legalMoves(fen, prefix);
             out.add(San.of(b, m, legal, !next.isEmpty()));
             b = b.apply(Move.fromUci(m));
             legal = next;

@@ -682,6 +682,32 @@ async function step(name, fn) {
         assert.equal((await marked("marker-review-best")).length, 2)
         assert.equal(await page.isVisible("#reviewLegend"), true)
         if (SHOTS) await page.screenshot({path: path.join(SHOTS, "review-2-blunder.png"), fullPage: true})
+        // 화살표: 추천 수(초록)·상대의 최선 응수(주황)
+        const arrows = (cls) => page.locator(`#board .arrow.arrow-review-${cls}`).count()
+        assert.deepEqual([await arrows("best"), await arrows("reply"), await arrows("line")], [1, 1, 0])
+
+        // 수순을 누르면 그 포지션이 판에 놓이고, Esc·"대국으로 돌아가기"로 돌아온다 (대국에서의 위치는 그대로)
+        const reviewed = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR"
+        await page.click("#reviewLines dd:last-child .line-move")
+        await waitPlacement("r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR", "상대의 응수 Qxf7#")
+        assert.match(await page.textContent("#reviewLineText"), /상대의 응수 1\/1 — Qxf7#/)
+        assert.match(await page.textContent("#reviewMoveTitle"), /3… Nf6/)
+        await page.waitForFunction(() => document.querySelectorAll("#board .arrow.arrow-review-line").length === 1)
+        await page.keyboard.press("Escape")
+        await waitPlacement(reviewed, "Esc로 대국 포지션")
+        assert.equal(await page.isVisible("#reviewLineBar"), false)
+        const best = page.locator("#reviewLines dd").nth(2)
+        const count = await best.locator(".line-move").count()
+        assert.ok(count >= 3, "추천 수순 길이")
+        await best.locator(".line-play").click()          // 재생: 1수 → 2수 …
+        await page.waitForFunction(() => /추천 수순 2\//.test(document.querySelector("#reviewLineText").textContent))
+        await page.keyboard.press("ArrowLeft")            // 재생을 멈추고 수순 안에서 앞으로
+        assert.match(await page.textContent("#reviewLineText"), /추천 수순 1\//)
+        await page.waitForTimeout(1300)
+        assert.match(await page.textContent("#reviewLineText"), /추천 수순 1\//, "재생이 멈춤")
+        await page.click("#reviewLineBack")
+        await waitPlacement(reviewed, "대국으로 돌아가기")
+        await page.waitForFunction(() => document.querySelectorAll("#board .arrow.arrow-review-best").length === 1)
 
         await page.keyboard.press("ArrowRight")
         await page.waitForFunction(() => /Qxf7#/.test(document.querySelector("#reviewMoveTitle").textContent))

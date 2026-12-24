@@ -12,6 +12,7 @@
   - games/   : 아이디로 최근 대국 불러오기(Lichess·Chess.com 공개 API, 키 없음), `GET /api/games`
   - review/  : 대국 분석 — 수마다 기대 승률 손실로 부정확·실수·블런더, 규칙 기반 이유·좋은 수(ReviewJudge)·충고(ReviewAdvisor)·판 전체 총평(ReviewOverview), 작업+진행률(`POST/GET /api/review`), 여러 대국 묶기(`POST /api/review/summary`).
     분석 전용 엔진 풀(코어 수), 엔진 분석 파일 저장(ReviewCache, `review.cache-dir`), 빠른 분석(`quick`, 여러 판 요약 기본)
+    "왜 나쁜 수인지"(PositionExplainer): 한 수 쉰 포지션을 엔진으로 확인한 위협 → 폰 → 구조. 기물 득실은 교환이 끝난 지점까지만(MaterialLine)
     대시보드 숫자(ReviewDashboard: 점수 = 100 − 평균 손실 × 10, 원인별 감점)·전략 커리큘럼 7단계(Curriculum)는 요약 응답의 `dashboard`
   - profile/ : "내 기록" 저장 — JSON 파일 하나(`profile.dir`), `GET/PUT /api/profile` (사용자 구분 없음)
   - web/     : 컨트롤러, 에러 응답
