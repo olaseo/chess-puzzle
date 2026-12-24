@@ -1,4 +1,4 @@
-# HANDOFF — 마지막 갱신: 2026-12-24 (왜 나쁜 수인지)
+# HANDOFF — 마지막 갱신: 2026-12-24 (Lichess 기능 비교)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty`·`claude/sweet-darwin-mj413h` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
@@ -18,7 +18,13 @@
 - 대국 분석 속도(전용 엔진 풀·ReviewCache·빠른 분석: 20판 약 102초, 다시 볼 때 5초, 최대 50판)·총평(`overview`)·좋은 수(`praise`)·여러 대국 요약·실수 포지션 다시 풀기 — main 병합 완료(PR olaseo/chess-puzzle#19)
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
-## 이번 세션 (2026-12-24, 사용자: "지금 가장 중요하게 크게 고쳐야하는 부분", "체스닷컴 olaseo로도 해 봐") — 브랜치 claude/friendly-edison-j1s95d
+## 이번 세션 (2026-12-24, 사용자: "리체스 기능 싹 훑어보고 차별점·넣을 기능 생각해봐") — 코드 변경 없음
+- Lichess에 이미 있는 것: 테마 퍼즐(650만, 테마 60+)·퍼즐 대시보드·서버 분석(부정확·실수·블런더)·실수에서 배우기("더 좋은 수 찾기")·인사이트(시간·국면·기물별 통계)·오프닝 탐색기·테이블베이스
+- Lichess에 없는 것(우리 차별점): 캡쳐·책 판 인식, 실수의 "왜"와 충고(Lichess 주석은 "Mistake. X was best."뿐 — lila modules/tree Advice.scala), Chess.com 대국까지 묶은 요약·점수·커리큘럼·오늘 10분, 상대의 위협 찾기
+- 제안한 방향(사용자 결정 전): ① 내 실수 복습장(간격 반복) ② 시간 사용 분석은 통계가 아니라 "실수와 묶은 충고"로 ③ 책 다이어그램 여러 장 → 내 문제집 ④ 테마 퍼즐은 늘리지 말고 Lichess 테마 연습으로 링크
+- 확인: Lichess 등급 경계는 승률(−1~1) 차 0.1·0.2·0.3 = 5·10·15%p — 우리 값과 같음(2026-12-24 master). 승률 곡선 상수는 아직 대조 안 함(scalachess 쪽)
+
+## 앞 세션 (2026-12-24, 사용자: "지금 가장 중요하게 크게 고쳐야하는 부분", "체스닷컴 olaseo로도 해 봐") — 브랜치 claude/friendly-edison-j1s95d
 - 대국 분석의 형세 실수에 "왜": 엔진이 확인한 위협(한 수 쉬어 보기)·폰·구조 이유 11개 — review/PositionExplainer, ReasonCode, ReviewAdvisor
 - 버그 수정: 교환 도중에 잘린 기물 손해("8점 손해" 같은 거짓) → review/MaterialLine. 채점 쪽 `GradingService.materialGain`은 같은 방식 그대로(안 고침, 후보)
 - 화면: 수순을 눌러 판에서 보기·재생, 화살표, 위협 수순 — frontend/review.js, vendor/cm-chessboard arrows 확장
