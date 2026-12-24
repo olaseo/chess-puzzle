@@ -952,6 +952,10 @@ export function initReview(ctx) {
             else countDrill()
             return {more, text: text + (more ? ` "다음: 상대의 위협 찾기"로 이어 가세요.` : ` "답 보기"로 돌아가면 이유와 추천 수가 보입니다.`)}
         },
+        // 훈련 도중에 나갈 때: 내 수를 이미 뒀으면(추천 수를 봤으므로) 그 결과로 끝난 것으로 침. 손대지 않았으면 그대로
+        settleDrill() {
+            if (drill && drill.passed !== null) countDrill()
+        },
         // 풀이·분석 화면을 정리하고 편집 상태로 (대시보드로 돌아갈 때)
         async abandon() {
             paused = null

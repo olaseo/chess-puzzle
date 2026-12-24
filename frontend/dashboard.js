@@ -519,11 +519,13 @@ export function initDashboard(ctx) {
         if (!active) return
         if (!ok) {   // 그 수를 풀이로 열 수 없음 (분석 실패 등): 건너뜀
             active.waiting = false
-            if (ok === null && profile.book.cards[refKey(ref)]) {   // 판정이 바뀌어 이제 실수가 아님: 날마다 다시 나오지 않게 뺀다
+            const dropped = ok === null && !!profile.book.cards[refKey(ref)]
+            els.taskText.textContent = `${active.title}: ${ref.label}` + (dropped ? " — 이제 실수로 판정되지 않아 복습장에서 뺐습니다." : "을(를) 열지 못했습니다.")
+                + (active.index + 1 < active.refs.length ? " 다음으로 넘어가세요." : "")
+            if (dropped) {   // 날마다 다시 나오지 않게
                 remove(profile.book, refKey(ref))
                 await saveProfile()
             }
-            els.taskText.textContent = `${active.title}: ${ref.label}을(를) 열지 못했습니다. 다음으로 넘어가세요.`
             els.taskNext.hidden = active.index + 1 >= active.refs.length
         }
     }
@@ -549,6 +551,7 @@ export function initDashboard(ctx) {
     els.taskBack.addEventListener("click", () => openDash())
 
     async function endTask() {
+        review.settleDrill()   // active를 비우기 전에 (puzzleFinished가 기록)
         active = null
         els.taskBar.hidden = true
         await running.catch(() => {})   // 판을 놓는 중이면 끝난 뒤 정리 (겹치면 판 그림이 꼬임)
