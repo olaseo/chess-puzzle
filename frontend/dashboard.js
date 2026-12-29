@@ -1,8 +1,10 @@
 // 대시보드 "내 기록": 최근 대국 여러 판의 점수·감점 내역·마무리, 전략 커리큘럼, "오늘 10분".
 // 숫자는 서버(POST /api/review/summary의 dashboard)가 계산하고, 여기서는 그리기 + 오늘 할 일 진행 + 기록 저장(GET/PUT /api/profile)을 한다.
-// 기록 문서: {v, platform, username, max, snapshot: {at, summary, games}, lessons: {단계: [읽은 카드 id]}, log: {날짜: {lesson, positions, drill, book}}, solved: [푼 포지션], book: 복습장(book.js)}
+// 기록 문서: {v, platform, username, max, snapshot: {at, summary, games}, lessons: {단계: [읽은 카드 id]}, log: {날짜: {lesson, positions, drill, book}}, solved: [푼 포지션], book: 복습장(book.js),
+//   recaps: {대국: 복기 기록(recap.js)}, focus: 지금 고칠 것 하나 {text, cause, label, game, at}}
 import {STEPS, LESSONS_PER_STEP, stepOf} from "./curriculum.js"
 import {INTERVALS, addDays, dueKeys, emptyBook, record, remove} from "./book.js"
+import {CAUSES} from "./recap.js"
 
 const PROFILE_URL = "api/profile"
 const BOARD_SETTLE_MS = 80             // 판 화면이 다시 보인 뒤 체스판이 크기를 재고 그릴 때까지
@@ -49,12 +51,14 @@ export function initDashboard(ctx) {
     const els = {
         navMain: $("navMain"), navDash: $("navDash"), dash: $("dash"), body: $("dashBody"), empty: $("dashEmpty"),
         form: $("dashForm"), platform: $("dashPlatform"), user: $("dashUser"), max: $("dashMax"), refresh: $("dashRefresh"),
-        status: $("dashStatus"), sub: $("dashSub"),
+        status: $("dashStatus"), sub: $("dashSub"), recap: $("dashRecap"),
         taskBar: $("taskBar"), taskText: $("taskText"), taskNext: $("taskNext"), taskBack: $("taskBack"),
         lesson: $("lessonDialog"), lessonStep: $("lessonStep"), lessonTitle: $("lessonTitle"), lessonBody: $("lessonBody"),
         lessonAsk: $("lessonAsk"), lessonDone: $("lessonDone"), lessonClose: $("lessonClose"),
     }
-    let profile = {v: 1, lessons: {}, log: {}, solved: [], book: emptyBook()}
+    let profile = {v: 1, lessons: {}, log: {}, solved: [], recaps: {}, book: emptyBook()}
+    let loaded = false     // 저장된 기록을 읽었는가 — 못 읽었으면 저장하지 않는다 (빈 기록으로 덮어쓰지 않게)
+    let saving = Promise.resolve()
     let active = null      // 진행 중인 오늘 할 일: {id, kind: "solve"|"convert"|"practice", refs, index, need, got, practice, title, waiting}
     let busy = false
     let running = Promise.resolve()   // 진행 중인 포지션 열기 (runItem)
@@ -63,8 +67,10 @@ export function initDashboard(ctx) {
     async function loadProfile() {
         try {
             const res = await fetch(PROFILE_URL)
-            const doc = res.ok ? await res.json() : {}
-            profile = {v: 1, lessons: {}, log: {}, solved: [], ...doc, book: {...emptyBook(), ...doc.book}}
+            if (!res.ok) return
+            const doc = await res.json()
+            loaded = true
+            profile = {v: 1, lessons: {}, log: {}, solved: [], recaps: {}, ...doc, book: {...emptyBook(), ...doc.book}}
             if (!doc.book) seedBook()
         } catch {
             // 서버에 닿지 않으면 빈 기록으로 (화면은 그대로 쓸 수 있음)
@@ -82,12 +88,23 @@ export function initDashboard(ctx) {
         }
     }
 
-    async function saveProfile() {
+    // 성공하면 true. 저장이 겹치면 차례로 보낸다 (늦게 도착한 옛 기록이 새 기록을 덮지 않게)
+    function saveProfile() {
+        return saving = saving.then(putProfile)
+    }
+
+    async function putProfile() {
+        if (!loaded) {
+            setStatus("저장된 기록을 읽지 못해 저장하지 않았습니다. 서버를 확인하고 페이지를 새로 여세요.", "error")
+            return false
+        }
         try {
             const res = await fetch(PROFILE_URL, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(profile)})
             if (!res.ok) setStatus("기록을 저장하지 못했습니다 (서버 응답 " + res.status + ").", "error")
+            return res.ok
         } catch {
             setStatus("기록을 저장하지 못했습니다 (서버에 연결할 수 없음).", "error")
+            return false
         }
     }
 
@@ -157,6 +174,7 @@ export function initDashboard(ctx) {
         if (profile.username && !els.user.value) els.user.value = profile.username
         if (profile.platform) els.platform.value = profile.platform
         if (profile.max) els.max.value = String(profile.max)
+        renderRecap()
         els.empty.hidden = !!snap
         els.body.hidden = !snap
         if (!snap) {
@@ -309,16 +327,50 @@ export function initDashboard(ctx) {
     const refKey = (r) => r.key || `${(profile.snapshot.games[r.game] || {}).url || r.game}#${r.ply}`
     const refMeta = (r) => r.meta || (profile.snapshot.games[r.game] && metaOf(profile.snapshot.games[r.game]))
 
+    // ---------- 복기에서 온 것: 지금 고칠 것 하나 · 원인별 횟수 · 궁금한 수 (복기 화면은 recap.js) ----------
+    function renderRecap() {
+        const recaps = Object.entries(profile.recaps)
+        const scenes = recaps.flatMap(([key, r]) => (r.scenes || []).filter(s => s.done).map(s => ({...s, game: key, rec: r})))
+        const done = recaps.filter(([, r]) => r.done).length
+        els.recap.hidden = !scenes.length && !done
+        if (els.recap.hidden) return
+        const counts = CAUSES.map(c => ({...c, n: scenes.filter(s => s.cause === c.code).length})).filter(c => c.n).sort((a, b) => b.n - a.n)
+        const max = counts[0]?.n || 1
+        const f = profile.focus
+        const curious = scenes.filter(s => s.understood === false && !s.solved)
+        els.recap.replaceChildren(card("dash-focus", h("지금 고칠 것 하나", `복기 ${done}판에서`),
+            el("p", {className: "dash-focus-text", id: "dashFocus", textContent: f ? f.text : "아직 고르지 않았습니다. 대국을 복기하면 마지막에 하나를 고릅니다."}),
+            counts.length ? el("div", {id: "dashCauses"}, ...counts.map(c => el("div", {className: "dash-bar cause"}, el("span", {textContent: c.text}),
+                el("span", {className: "bar"}, el("i", {style: `width: ${(100 * c.n / max).toFixed(0)}%`})), el("b", {textContent: `${c.n}번`})))) : null,
+            curious.length ? el("details", {id: "dashCurious"}, el("summary", {textContent: `궁금한 수 ${curious.length}개`}), el("ul", {}, ...curious.map(curiousItem))) : null))
+    }
+
+    function curiousItem(s) {
+        const meta = profile.book.games[s.game] || (profile.snapshot?.games.filter(g => g.url === s.game).map(metaOf)[0])
+        const open = el("button", {type: "button", className: "link", textContent: s.label, disabled: !meta})
+        open.addEventListener("click", async () => {
+            await showView(false)
+            await review.openPgn(meta.pgn, meta, s.ply, false)
+        })
+        const solved = el("button", {type: "button", className: "link", textContent: "이제 이해함"})
+        solved.addEventListener("click", async () => {
+            s.rec.scenes.find(x => x.ply === s.ply).solved = true
+            await saveProfile()
+            render()
+        })
+        return el("li", {}, open, meta ? ` (${meta.userColor === "black" ? meta.white : meta.black} 상대) ` : " ", solved)
+    }
+
     // ---------- 내 실수 복습장 (일정 계산은 book.js) ----------
     function bookItem(r) {
         const key = refKey(r), meta = refMeta(r)
         // 시계 등 PGN 주석은 다시 풀 때 필요 없으므로 빼고 저장 (Chess.com PGN은 대부분이 시계 주석)
-        return {key, game: key.slice(0, key.lastIndexOf("#")), ply: r.ply, label: r.label, meta: {...meta, pgn: meta.pgn.replace(/\{[^}]*\}/g, "")}}
+        return {key, game: key.slice(0, key.lastIndexOf("#")), ply: r.ply, label: r.label, full: r.full, meta: {...meta, pgn: meta.pgn.replace(/\{[^}]*\}/g, "")}}
     }
 
     const cardRef = (key) => {
         const c = profile.book.cards[key]
-        return {key, ply: c.ply, label: c.label, meta: profile.book.games[c.game]}
+        return {key, ply: c.ply, label: c.label, full: c.full, meta: profile.book.games[c.game]}
     }
     const dueRefs = () => dueKeys(profile.book, dateKey()).map(cardRef)
 
@@ -515,7 +567,7 @@ export function initDashboard(ctx) {
         }
         const ref = active.refs[active.index]
         const meta = refMeta(ref)
-        const ok = meta && await review.startSolve(meta.pgn, meta, ref.ply, active.kind === "convert")
+        const ok = meta && await review.startSolve(meta.pgn, meta, ref.ply, active.kind === "convert", !ref.full)
         if (!active) return
         if (!ok) {   // 그 수를 풀이로 열 수 없음 (분석 실패 등): 건너뜀
             active.waiting = false
@@ -561,6 +613,24 @@ export function initDashboard(ctx) {
     const ready = loadProfile()   // 저장된 기록 읽기 (끝나기 전에 "내 기록"을 열어도 openDash가 기다림)
 
     return {
+        ready,
+        // 복기 화면(recap.js)이 쓰는 저장소
+        recaps: {
+            get: (key) => profile.recaps[key] || null,
+            put(key, rec) {
+                if (rec.picks.length || rec.scenes) profile.recaps[key] = rec
+                else delete profile.recaps[key]      // 아무것도 안 찍은 복기는 남기지 않음
+                return saveProfile()
+            },
+            // 복기한 장면을 복습장에 (저장은 이어지는 put에서). 맞히면 3일 뒤, 틀리면 다음 날
+            card(ref, passed) {
+                record(profile.book, bookItem(ref), passed, dateKey())
+                if (!profile.solved.includes(ref.key)) profile.solved.push(ref.key)
+            },
+            focus: () => profile.focus || null,
+            setFocus(f) { profile.focus = {...f, at: dateKey()} },
+            finished: () => bump("recap", 1),
+        },
         // app.js가 퍼즐 하나(풀이·연습·마무리 연습)가 끝날 때 부름.
         // passed: 맞혀 보기에서 내 수를 맞혔는지 (null = 풀지 않고 답을 봄, undefined = 맞혀 보기가 아님)
         async puzzleFinished(passed) {

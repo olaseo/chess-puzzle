@@ -1,4 +1,4 @@
-# HANDOFF — 마지막 갱신: 2026-12-24 (내 실수 복습장)
+# HANDOFF — 마지막 갱신: 2026-12-29 (복기 화면)
 
 ## 사용자 판단 필요
 - (사용자가 직접) 병합된 원격 브랜치 `claude/great-lovelace-orkkty`·`claude/sweet-darwin-mj413h` 지우기 — 클라우드 세션은 브랜치 삭제가 막힘(API 403·push --delete 끊김). PR 페이지의 Delete branch
@@ -9,7 +9,7 @@
 - Windows: 저장소 루트 `chess-puzzle-update.exe`(업데이트)·`chess-puzzle-start.exe`(실행) — 사용자 PC에서 둘 다 동작 확인(2026-12-11)
 - 메인 흐름(캡쳐 → 인식 → 확인 → 풀이) + 테마 연습(전술 5개 + 메이트 1~4수) + **대국 분석**(Lichess·Chess.com 아이디 → 실수·이유·충고, 2026-12-11)
 - CI: .github/workflows/ci.yml — backend·recognizer·e2e(직접)·docker(compose e2e). 건너뜀 있으면 실패
-- backend **235개**(건너뜀 0), recognizer 88, e2e **38/38**. Stockfish 19. 채점 시간 상한 **2초**·노드 50만
+- backend **235개**(건너뜀 0), recognizer 88, e2e **41/41**. Stockfish 19. 채점 시간 상한 **2초**·노드 50만
 - **먼저 맞혀 보기 + 상대의 위협 찾기**(대국 분석의 켜기 버튼, 오늘 10분의 실수 포지션): ① 내 수 맞혀 보기 → ② 내 수 뒤 상대 최선 응수 찾기 — main 병합 완료(PR olaseo/chess-puzzle#22)
 - **서버 응수 결정성 조사**(PR olaseo/chess-puzzle#13, 다른 세션 2026-12-10): 원인 1초 시간 상한, 채점 분석이 시간 상한에 먼저 닿으면 WARN 로그(engine/Analysis `stoppedByTime`). main 병합 완료(PR olaseo/chess-puzzle#23). **채점 시간 상한은 2026-12-15 2초로 바꿈**(사용자 결정 A, main 병합 완료 PR olaseo/chess-puzzle#24, main CI 초록)
 - **대시보드 "내 기록"**(화면 위 탭): 점수(100 − 평균 손실 × 10)·원인별 감점·전략 커리큘럼 7단계·이것부터 3가지·오늘 10분(카드·내 실수 포지션·연습)·주 4일 목표·대국 표.
@@ -18,7 +18,12 @@
 - 대국 분석 속도(전용 엔진 풀·ReviewCache·빠른 분석: 20판 약 102초, 다시 볼 때 5초, 최대 50판)·총평(`overview`)·좋은 수(`praise`)·여러 대국 요약·실수 포지션 다시 풀기 — main 병합 완료(PR olaseo/chess-puzzle#19)
 - 대국 분석·Docker 포트 18080은 **main 병합 완료**(PR olaseo/chess-puzzle#14, 67655e8, main CI 초록). Windows 실행기도 main(PR olaseo/chess-puzzle#15), exe를 저장소 루트에 커밋(PR 다음 것)
 
-## 이번 세션 (2026-12-24, 사용자: "실수 복습장 만들기") — 브랜치 claude/zen-planck-t2jr6d, PR 안 만듦
+## 이번 세션 (2026-12-29, 사용자: "GM Noel Studer 영상에 맞게 복기 시스템" → "고친 설계로 만들기") — 브랜치 claude/peaceful-pascal-rxv4d7, PR 안 만듦
+- 복기 화면: frontend/recap.js(새 파일), review.js·dashboard.js·book.js·app.js 연결, 서버 변경 없음. 설계·근거 DECISIONS, 저장 형식 API.md, 검증 VERIFICATION (모두 2026-12-29)
+- 영상 내용은 못 봄(YouTube 봇 확인). 사용자가 자막을 붙여 주면 대조. 환경에 www.youtube.com·m.youtube.com·youtu.be·i.ytimg.com·nextlevelchess.com 허용됨(필요 없으면 빼도 됨)
+- 후보: 블리츠 6판 묶음 복기(큰 실수·유형만), 진 10판 진단(이해됨 비율로 지식/실행 구분), 시간 사용을 핵심 장면에 붙이기, 취소 직후 재분석(ReviewService가 취소 중 작업을 돌려줌)
+
+## 앞 세션 (2026-12-24, 사용자: "실수 복습장 만들기") — 브랜치 claude/zen-planck-t2jr6d, PR 안 만듦
 - "내 기록"에서 푼 실수가 복습장에 쌓이고 1·3·7·21일 간격으로 "오늘 10분"에 다시 나옴 — frontend/{book,dashboard,review,app}.js, 서버 변경 없음
 - 규칙·이유 DECISIONS "내 실수 복습장", 저장 형식 API.md `book`, 검증 VERIFICATION (모두 2026-12-24)
 - 후보: 분석 화면의 "복습장에 넣기" 버튼, 간격 숫자 조정(자체 설계), 복습 기록을 커리큘럼 지표로
