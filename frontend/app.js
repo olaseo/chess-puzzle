@@ -1093,6 +1093,16 @@ function revealSolution() {
 // ---------- 대국 분석 (review.js) ----------
 const review = initReview({
     board, Chess, COLOR, MARKER_TYPE, setStatus, turnBoard,
+    // 복기 기록의 저장 (대시보드가 "내 기록" 문서 하나를 관리)
+    recaps: {
+        get ready() { return dashboard.ready },
+        get: (key) => dashboard.recaps.get(key),
+        put: (key, rec) => dashboard.recaps.put(key, rec),
+        card: (item, passed) => dashboard.recaps.card(item, passed),
+        focus: () => dashboard.recaps.focus(),
+        setFocus: (f) => dashboard.recaps.setFocus(f),
+        finished: () => dashboard.recaps.finished(),
+    },
     // 분석 화면으로: 풀이·연습 중이었으면 먼저 정리(편집 상태로)한 뒤 판을 보기 전용으로 넘긴다
     async enter() {
         if (mode !== "review") {

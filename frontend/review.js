@@ -1,6 +1,9 @@
 // 대국 분석 화면: 아이디로 대국 불러오기(GET /api/games) 또는 PGN 붙여넣기 → 분석(POST /api/review, 진행률 조회)
 // → 수마다 판정(?!, ?, ??)과 이유, 한쪽의 "고쳐야 할 점" 충고. 판은 보기 전용 (app.js의 판을 빌려 씀).
+// 대국 하나를 고르면 먼저 복기(recap.js: 엔진을 가리고 시작)가 열리고, "전체 분석"이 이 파일의 결과 화면이다.
 // PGN → 수(UCI)·포지션은 chess.js가 한다. 서버는 수 목록만 받는다 (docs/API.md "POST /api/review").
+
+import {initRecap, causeText} from "./recap.js"
 
 const GAMES_URL = "api/games"
 const REVIEW_URL = "api/review"
@@ -41,6 +44,12 @@ const el = (tag, props = {}, ...children) => {
     e.append(...children)
     return e
 }
+// 짧은 지문 (FNV-1a 32비트 두 개): 주소 없는 대국을 구분하는 이름
+const hash = (text) => [0x811c9dc5, 0x01000193].map(seed => {
+    let h = seed
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0
+    return h.toString(16).padStart(8, "0")
+}).join("")
 const svg = (tag, attrs = {}) => {
     const e = document.createElementNS("http://www.w3.org/2000/svg", tag)
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v)
@@ -66,6 +75,7 @@ export function initReview(ctx) {
         statsGames: $("reviewStatsGames").tBodies[0], solve: $("reviewSolve"), convert: $("reviewConvert"), solveBox: $("reviewSolveBox"),
         solveText: $("reviewSolveText"), solveBack: $("reviewSolveBack"), solveRetry: $("reviewSolveRetry"),
         solveNext: $("reviewSolveNext"), guess: $("reviewGuess"), guessStart: $("reviewGuessStart"), reveal: $("reviewReveal"),
+        recap: $("reviewRecap"), note: $("reviewNote"),
     }
 
     let seq = 0            // 늦게 도착한 응답 무시용
@@ -148,19 +158,44 @@ export function initReview(ctx) {
     // ---------- 분석 ----------
     async function analyse(pgn, meta) {
         const mine = ++seq
+        recap.close()
         await cancelJob()
-        const data = await runReview(pgn, meta, mine, "", false)   // 한 판을 볼 때는 항상 보통 분석
-        if (!data || mine !== seq) return
+        const game = parseGame(pgn, meta, "")
+        if (!game || mine !== seq) return
         setStatus(null)
-        await show(data)
+        await recap.open(blindGame(game), null, sideOf(game.meta))   // 복기부터. 엔진 분석은 그동안 뒤에서
     }
 
-    // 대국 하나를 분석해 {meta, fens, result, id}를 돌려준다. 실패하면 상태 줄에 이유를 쓰고 null.
-    // mine: 시작할 때의 seq (그 사이 다른 일을 시작했으면 조용히 null). prefix: 진행 문구 앞에 붙일 말 ("3/10판 · ")
-    // quick: 빠른 분석 (여러 판 요약용 — 엔진이 보는 양을 줄임)
-    async function runReview(pgn, meta, mine, prefix, quick) {
-        const key = (quick ? "Q" : "F") + pgn
-        if (done.has(key)) return done.get(key)
+    const sideOf = (meta) => meta.userColor ? (meta.userColor === "black" ? "b" : "w") : null
+
+    // 엔진 없이 볼 수 있는 대국: 수마다 판정·평가가 없다
+    const blindGame = (g) => ({key: g.key, pgn: g.pgn, meta: g.meta, fens: g.fens, result: {moves: g.history.map((m, i) => ({
+        ply: i + 1, moveNumber: Number(m.before.split(" ")[5]), color: m.color, uci: m.lan, san: m.san, judgment: null, praise: null, reasons: [], refutation: []}))}})
+
+    const recap = initRecap({
+        show, goto: (ply) => goto(ply, false), setSide: (side) => setSide(side), drill: () => beginDrill(),
+        ply: () => view?.ply ?? 0,
+        move: () => view?.ply > 0 ? view.result.moves[view.ply - 1] : null,
+        label: (m) => moveLabel(m),
+        judgment: (m) => JUDGMENT_TEXT[m.judgment],
+        // 복기 중인 대국의 보통 분석 (실패·취소하면 null, 이유는 상태 줄에)
+        async run(game) {
+            const mine = ++seq
+            const data = await runReview(game.pgn, game.meta, mine, "", false)
+            if (data && mine === seq) setStatus(null)
+            return data
+        },
+    }, ctx.recaps)
+
+    els.recap.addEventListener("click", () => {
+        if (!view) return
+        const {pgn, meta, fens, result, id, quick, key, side} = view
+        recap.open({key, pgn, meta, fens, result: {moves: result.moves.map(m => ({...m, judgment: null, praise: null, reasons: [], refutation: []}))}},
+            {key, pgn, meta, fens, result, id, quick}, sideOf(meta) || side)
+    })
+
+    // PGN → {key, pgn, meta, fens, history}. 읽을 수 없으면 상태 줄에 이유를 쓰고 null
+    function parseGame(pgn, meta, prefix) {
         let game
         try {
             game = new Chess()
@@ -183,6 +218,20 @@ export function initReview(ctx) {
             userColor: meta.userColor || null,
         }
         const fens = [history[0].before, ...history.map(m => m.after)]
+        // 복기·복습장의 대국 이름: 주소, 주소가 없는 대국(PGN 붙여넣기)은 시작 포지션과 수순
+        const key = info.url || "pgn:" + hash(fens[0] + " " + history.map(m => m.lan).join(" "))
+        return {key, pgn, meta: info, fens, history}
+    }
+
+    // 대국 하나를 분석해 {meta, fens, result, id}를 돌려준다. 실패하면 상태 줄에 이유를 쓰고 null.
+    // mine: 시작할 때의 seq (그 사이 다른 일을 시작했으면 조용히 null). prefix: 진행 문구 앞에 붙일 말 ("3/10판 · ")
+    // quick: 빠른 분석 (여러 판 요약용 — 엔진이 보는 양을 줄임)
+    async function runReview(pgn, meta, mine, prefix, quick) {
+        const key = (quick ? "Q" : "F") + pgn
+        if (done.has(key)) return done.get(key)
+        const game = parseGame(pgn, meta, prefix)
+        if (!game) return null
+        const {fens, history} = game
         const body = {fen: fens[0], moves: history.map(m => m.lan), quick}
 
         setStatus(`${prefix}분석을 시작합니다…`, "busy")
@@ -231,7 +280,7 @@ export function initReview(ctx) {
                 : `${prefix}분석하지 못했습니다: ${st.message || ""} (${st.error || st.status})`, st.status === "CANCELLED" ? "" : "error")
             return null
         }
-        const data = {meta: info, fens, result: st.result, id, quick}
+        const data = {key: game.key, pgn, meta: game.meta, fens, result: st.result, id, quick}
         done.set(key, data)
         return data
     }
@@ -365,6 +414,7 @@ export function initReview(ctx) {
 
     els.cancel.addEventListener("click", async () => {
         seq++
+        recap.cancelled()
         await cancelJob()
         setStatus("분석을 취소했습니다.")
     })
@@ -391,8 +441,10 @@ export function initReview(ctx) {
             els.gameTitle.append(el("span", {className: "hint quick-note", textContent: " · 빠른 분석 결과 (대국 목록에서 이 판을 고르면 보통 분석)"}))
         }
         renderMoves()
-        renderGraph()
+        if (!view.blind) renderGraph()
+        els.recap.textContent = {none: "복기하기", partial: "이어서 복기하기", done: "내 복기 보기"}[recap.state(view.key)]
         await setSide(view.side)
+        recap.shown()
     }
 
     async function setSide(side) {
@@ -401,7 +453,7 @@ export function initReview(ctx) {
         els.sideBlack.setAttribute("aria-pressed", String(side === "b"))
         els.sideWhite.textContent = `백 ${view.meta.white}`
         els.sideBlack.textContent = `흑 ${view.meta.black}`
-        renderSummary()
+        if (!view.blind) renderSummary()
         els.moves.querySelectorAll("button").forEach(b => b.classList.toggle("other-side", b.dataset.color !== side))
         await ctx.turnBoard(side === "w" ? COLOR.white : COLOR.black)
         if (!view) return   // 판을 돌리는 사이 분석 화면을 떠남
@@ -553,9 +605,11 @@ export function initReview(ctx) {
             if (current) keepVisible(els.moves, b)
         })
         if (view.ply === 0) els.moves.scrollTop = 0
-        const gx = m ? view.graph.x(m.ply) : -10
-        view.graph.cursor.setAttribute("x1", gx)
-        view.graph.cursor.setAttribute("x2", gx)
+        if (view.graph) {
+            const gx = m ? view.graph.x(m.ply) : -10
+            view.graph.cursor.setAttribute("x1", gx)
+            view.graph.cursor.setAttribute("x2", gx)
+        }
         els.first.disabled = els.prev.disabled = view.ply === 0
         els.last.disabled = els.next.disabled = view.ply === n
         els.nextError.disabled = nextErrorPly() === null
@@ -683,14 +737,35 @@ export function initReview(ctx) {
 
     // "먼저 맞혀 보기"를 켜면 고른 쪽의 실수·블런더는 답(이유·추천 수)을 가린다 — 맞혀 보거나 "답 보기"를 누르면 보임
     const isMyError = (m) => !!m && m.color === view.side && (m.judgment === "MISTAKE" || m.judgment === "BLUNDER")
-    const hidden = (m) => els.guess.checked && isMyError(m) && !view.revealed.has(m.ply)
+    // 복기 중에는 아직 답을 보지 않은 핵심 장면을 가린다
+    const hidden = (m) => recap.active ? !!m && recap.hides(m.ply) : els.guess.checked && isMyError(m) && !view.revealed.has(m.ply)
 
     function renderDetail(m) {
+        const note = m && !recap.active ? recap.note(view.key, m.ply) : null
+        els.note.hidden = !note
+        els.note.textContent = note ? noteText(note) : ""
+        recap.onMove(m)
+        if (view.blind) {
+            for (const b of [els.legend, els.solve, els.convert, els.guessStart, els.reveal]) b.hidden = true
+            els.moveTitle.textContent = m ? moveLabel(m) : "시작 포지션"
+            els.reasons.replaceChildren()
+            els.lines.replaceChildren()
+            ctx.setStatus(m ? `${m.color === "w" ? "백" : "흑"}: ${moveLabel(m)}` : "복기: ▶ 또는 →로 수를 넘기며 중요했던 순간을 찾으세요.")
+            return
+        }
         const hide = hidden(m)
         els.legend.hidden = !m?.judgment || hide
         els.solve.hidden = !m?.judgment || hide
         els.convert.hidden = !(m?.judgment && winBefore(m) >= WINNING_PERCENT) || hide
         els.guessStart.hidden = els.reveal.hidden = !hide
+        if (hide && recap.active) {
+            els.moveTitle.replaceChildren(`${moveLabel(m)}${MARK[m.judgment]} `,
+                el("span", {className: "badge " + m.judgment.toLowerCase(), textContent: JUDGMENT_TEXT[m.judgment]}))
+            els.reasons.replaceChildren(el("li", {className: "guess-note", textContent: "답은 다시 둬 본 뒤에 보입니다."}))
+            els.lines.replaceChildren()
+            ctx.setStatus(`${moveLabel(m)}${MARK[m.judgment]}: 답을 가렸습니다.`, "accepted")
+            return
+        }
         if (hide) {
             const who = m.color === "w" ? "백" : "흑"
             els.moveTitle.replaceChildren(`${moveLabel(m)}${MARK[m.judgment]} `,
@@ -724,6 +799,10 @@ export function initReview(ctx) {
                 : m.praise ? `${who}의 좋은 수: ${moveLabel(m)}${praiseMark(m)}` : `${who}: ${moveLabel(m)}`,
             m.judgment === "BLUNDER" ? "wrong" : m.judgment ? "accepted" : m.praise ? "correct" : "")
     }
+
+    // 지난 복기에서 적은 것 한 줄
+    const noteText = (s) => ["내 복기", s.thought ? `그때 생각: ${s.thought}` : null, s.understood === false ? "이해하지 못한 수" : null,
+        s.cause ? `원인: ${causeText(s.cause)}` : null, s.how ? `다음엔: ${s.how}` : null].filter(Boolean).join(" · ")
 
     // 이유 한 줄. 엔진이 확인한 위협 수순(demo)이 있으면 판에서 볼 수 있게 붙인다
     function reasonItem(r) {
@@ -782,7 +861,7 @@ export function initReview(ctx) {
         const m = view?.ply > 0 ? view.result.moves[view.ply - 1] : null
         if (!m?.judgment) return false
         paused = view
-        drill = {m, fens: view.fens, stages: threatOf(m) ? ["guess", "threat"] : ["guess"], index: 0, results: [], passed: null, counted: false}
+        drill = {m, key: view.key, fens: view.fens, stages: threatOf(m) ? ["guess", "threat"] : ["guess"], index: 0, results: [], passed: null, counted: false}
         return runStage()
     }
 
@@ -824,7 +903,8 @@ export function initReview(ctx) {
     function countDrill() {
         if (!drill || drill.counted) return
         drill.counted = true
-        ctx.drillFinished(drill.passed)
+        if (recap.active) recap.drillDone(drill.m.ply, drill.passed)
+        else ctx.drillFinished(drill.passed)
     }
 
     async function resume() {
@@ -862,6 +942,14 @@ export function initReview(ctx) {
         goto(to)
     })
 
+    // 결과 화면을 떠난 뒤: 입력 폼과 불러온 목록·요약을 다시 보인다
+    function showSetup() {
+        els.setup.hidden = false
+        els.games.hidden = els.games.childElementCount === 0   // 불러온 목록은 남겨 둠 (다른 대국 고르기)
+        els.allBox.hidden = els.games.hidden || !loaded || loaded.games.filter(g => g.userColor).length < 2
+        els.stats.hidden = !stats
+    }
+
     return {
         // app.js가 분석 모드를 떠날 때 부름 (연습 시작·분석 끝내기): 결과 화면을 접고 입력 폼으로
         left() {
@@ -872,14 +960,17 @@ export function initReview(ctx) {
             els.result.hidden = true
             els.detail.hidden = true
             els.tip.hidden = true
+            if (!paused && recap.active) {   // 복기를 떠남: 뒤에서 돌던 분석도 멈춤
+                recap.close()
+                seq++
+                cancelJob()
+                setStatus(null)
+            }
             if (paused) {   // 실수 포지션을 푸는 중: 안내와 "분석으로 돌아가기"만 보임
                 els.solveBox.hidden = false
                 return
             }
-            els.setup.hidden = false
-            els.games.hidden = els.games.childElementCount === 0   // 불러온 목록은 남겨 둠 (다른 대국 고르기)
-            els.allBox.hidden = els.games.hidden || !loaded || loaded.games.filter(g => g.userColor).length < 2
-            els.stats.hidden = !stats
+            showSetup()
         },
 
         // ---------- 대시보드(dashboard.js)가 쓰는 것 ----------
@@ -920,6 +1011,7 @@ export function initReview(ctx) {
         // 저장해 둔 대국(PGN)을 분석 화면으로 연다 (엔진 분석은 서버에 저장돼 있어 금방 뜸). 성공하면 true
         async openPgn(pgn, meta, ply = 0, quick = true) {
             const mine = ++seq
+            recap.close()
             await cancelJob()
             const data = await runReview(pgn, meta, mine, "", quick)
             if (!data || mine !== seq) return false
@@ -928,8 +1020,8 @@ export function initReview(ctx) {
             return true
         },
         // 그 대국의 ply번째 수를 바로 훈련으로 연다: 맞혀 보기(+ 상대의 위협 찾기), convert면 마무리 연습. 대국을 열지 못하면 false, 그 수가 (이제) 실수로 판정되지 않으면 null
-        async startSolve(pgn, meta, ply, convert = false) {
-            if (!await this.openPgn(pgn, meta, ply, true)) return false
+        async startSolve(pgn, meta, ply, convert = false, quick = true) {
+            if (!await this.openPgn(pgn, meta, ply, quick)) return false
             return (convert ? beginConvert() : beginDrill()) || null   // 오늘 10분의 실수 포지션은 맞혀 보기 훈련으로
         },
         // app.js: 대국 분석에서 연 풀이 하나가 끝남. 맞혀 보기 훈련 중이면 {more, text}(more: 다음 단계가 있음), 아니면 null
@@ -950,6 +1042,8 @@ export function initReview(ctx) {
             els.solveNext.hidden = !more
             if (more) els.solveNext.textContent = "다음: 상대의 위협 찾기"
             else countDrill()
+            const how = !more && !recap.active ? recap.note(drill.key, m.ply)?.how : null
+            if (how) text += ` 지난 복기의 다짐: ${how}`
             return {more, text: text + (more ? ` "다음: 상대의 위협 찾기"로 이어 가세요.` : ` "답 보기"로 돌아가면 이유와 추천 수가 보입니다.`)}
         },
         // 훈련 도중에 나갈 때: 내 수를 이미 뒀으면(추천 수를 봤으므로) 그 결과로 끝난 것으로 침. 손대지 않았으면 그대로
@@ -960,7 +1054,9 @@ export function initReview(ctx) {
         async abandon() {
             paused = null
             drill = null
+            recap.close()
             els.solveBox.hidden = true
+            showSetup()     // 풀이 중에 나가면 left()가 접어 둔 채이므로 입력 폼을 되살린다
             await ctx.exit()
         },
         siteName: (platform) => PLATFORM_TEXT[platform],

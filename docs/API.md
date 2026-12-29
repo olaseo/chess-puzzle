@@ -226,6 +226,10 @@ Lichess 퍼즐 DB(CC0)에서 미리 골라 서버에 넣어 둔 퍼즐 중 하�
 
 - `book` (2026-12-24 추가, 복습장 — frontend/book.js): `{cards: {"<대국 주소>#<ply>": {game, ply, label, step, due, seen, passed}}, games: {"<대국 주소>": 대국 정보 + pgn(주석 뺌)}, mastered: ["<대국 주소>#<ply>"]}`.
   `step` 0~3 = 다음 복습까지 1·3·7·21일, `due` = "YYYY-MM-DD"(브라우저 날짜). `games`는 카드가 가리키는 대국만
+  카드의 `full: true`(선택) = 복기에서 넣은 카드, 다시 풀 때 보통 분석으로 엶
+- `recaps` (2026-12-29 추가, 복기 — frontend/recap.js): `{"<대국 주소 또는 pgn:지문>": {at, side: "w"|"b", picks: [{ply, label, thought}], scenes: null | [장면], done}}`.
+  장면 `{ply, label, picked, thought, answered, passed, understood: null|true|false, cause, how, done, solved?}`, `cause`: `MISSED_REPLY`·`MISCALCULATED`·`FIRST_MOVE`·`AMBITION`·`RELAXED`, `solved` = 궁금한 수를 이제 이해함
+- `focus`: 지금 고칠 것 하나 `{text, cause, label, game, at}`
 
 ### 대시보드 · 커리큘럼 기준값 (구현값 review/ReviewDashboard·Curriculum, 이유는 DECISIONS "대시보드 · 커리큘럼")
 | 항목 | 값 |

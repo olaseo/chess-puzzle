@@ -494,3 +494,42 @@ body.dash-view .task-bar { display: none; }
 .lesson-ask strong { display: block; font-size: .8rem; color: var(--muted); }
 .dash-fix .why { font-size: .88rem; }
 .dash-week-text strong, .dash-week-text small { display: block; white-space: nowrap; }
+
+/* ---------- 복기 (recap.js) ---------- */
+/* 복기 중에는 엔진 판정이 드러나는 것(그래프·총평·충고·다음 실수)과 다른 길로 가는 버튼을 숨긴다 */
+body.recapping #reviewGraphBox, body.recapping #reviewSummary, body.recapping #reviewOverview, body.recapping #reviewAdvice,
+body.recapping .full-only, body.recapping .seg, body.recapping #reviewNextError, body.recapping .guess-toggle,
+body.recapping #reviewSolve, body.recapping #reviewConvert, body.recapping #reviewRecap { display: none; }
+#recapPick[aria-pressed=true] { background: #fff; color: var(--accent); }
+.review-moves button.picked { border-color: var(--accent); }
+.review-moves button.picked .san::after { content: " •"; color: var(--accent); }
+.review-note { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--accent-wash); font-size: .92rem; }
+.recap { margin-top: 14px; }
+.recap h3 { margin: 14px 0 6px; font-size: 1.1rem; }
+.recap p { margin: 6px 0; }
+.recap-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0 0 8px; border-bottom: 1px solid var(--line); font-size: .85rem; color: var(--muted); }
+.recap-steps li[aria-current=step] { color: var(--accent); font-weight: 700; }
+.recap-steps li.past { color: var(--ink); }
+.recap-picks, .recap-compare { list-style: none; margin: 10px 0; padding: 0; }
+.recap-picks li { display: grid; grid-template-columns: minmax(5em, max-content) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.recap-compare li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line-soft); }
+.recap-picks button, .recap-compare button { min-width: 0; text-align: left; }
+.recap-compare button { min-width: 5em; }
+.recap-compare .tag { font-weight: 700; font-size: .88rem; }
+.recap-compare .found .tag { color: var(--correct); }
+.recap-compare .blind .tag { color: var(--wrong); }
+.recap-compare .note { color: var(--muted); font-size: .88rem; }
+.recap-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.recap-choices button { padding: 7px 12px; font-size: .92rem; }
+.recap-choices button[aria-pressed=true], .recap-choices button[aria-pressed=true]:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+.recap-thought { padding: 8px 12px; background: var(--bg); border-radius: var(--radius); }
+.recap-focus { padding: 10px 14px; background: var(--accent-wash); border-radius: var(--radius); font-weight: 600; }
+.recap-focus-list label { display: flex; gap: 8px; align-items: baseline; font-weight: 400; font-size: .95rem; margin: 8px 0; }
+#recapHow, #recapThought { font-family: inherit; font-size: 1rem; }
+.recap-foot { margin: 16px 0; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.recap-foot button { padding: 5px 10px; font-size: .88rem; }
+#dashRecap { margin-bottom: 16px; }
+.dash-focus-text { font-size: 1.25rem; font-weight: 700; margin: 6px 0 12px; }
+.dash-bar.cause { grid-template-columns: 150px minmax(0, 1fr) 48px; max-width: 560px; }
+#dashCurious { margin-top: 12px; }
+#dashCurious summary { cursor: pointer; }

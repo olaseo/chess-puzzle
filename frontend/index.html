@@ -47,6 +47,7 @@
         </form>
     </div>
     <p id="dashStatus" class="recog-status" role="status" hidden></p>
+    <div id="dashRecap" hidden></div>
     <p id="dashEmpty" class="panel">아직 기록이 없습니다. 위에 Lichess 또는 Chess.com 아이디를 넣고 "대국 불러와 갱신"을 누르면 최근 대국을 분석해 점수와 감점 내역, 오늘 할 일을 보여 줍니다. 20판에 1~2분 걸리고, 한 번 분석한 판은 다음부터 바로 나옵니다.</p>
     <div id="dashBody" hidden></div>
 </section>
@@ -85,7 +86,9 @@
             <ul id="reviewReasons" class="review-reasons"></ul>
             <dl id="reviewLines"></dl>
             <p id="reviewLegend" class="hint" hidden>판 표시 — 빨강: 둔 수 · 초록: 엔진이 추천한 수 · 주황 화살표: 상대의 최선 응수</p>
+            <p id="reviewNote" class="review-note" hidden></p>
             <div class="buttons tight">
+                <button type="button" id="recapPick" hidden>여기가 중요했다</button>
                 <button type="button" id="reviewGuessStart" hidden>맞혀 보기</button>
                 <button type="button" id="reviewReveal" class="secondary" hidden>답 보기</button>
                 <button type="button" id="reviewSolve" hidden title="이 수를 두기 전 포지션에서 더 나은 수를 직접 찾아봅니다 (채점)">이 포지션 다시 풀어 보기</button>
@@ -222,19 +225,21 @@
                         <button type="button" id="reviewSideWhite" class="secondary" aria-pressed="true">백</button>
                         <button type="button" id="reviewSideBlack" class="secondary" aria-pressed="false">흑</button>
                     </div>
+                    <button type="button" id="reviewRecap">복기하기</button>
                     <button type="button" id="reviewExit" class="secondary">분석 끝내기</button>
                 </div>
+                <section id="recap" class="recap" aria-label="복기" hidden></section>
                 <figure id="reviewGraphBox" class="review-graph">
                     <figcaption class="hint">백의 기대 승률 (위쪽이 백 우세) — ● 실수 ◆ 블런더 ▲ 좋은 수. 눌러서 그 수로 이동</figcaption>
                     <div id="reviewGraph"></div>
                     <div id="reviewTip" class="review-tip" hidden></div>
                 </figure>
                 <dl id="reviewSummary"></dl>
-                <h3>이 판 총평</h3>
+                <h3 class="full-only">이 판 총평</h3>
                 <ul id="reviewOverview" class="review-overview"></ul>
-                <h3>고쳐야 할 점</h3>
+                <h3 class="full-only">고쳐야 할 점</h3>
                 <ul id="reviewAdvice" class="review-advice"></ul>
-                <h3>수순 <span class="hint">?! 부정확 · ? 실수 · ?? 블런더 · ! 좋은 수</span></h3>
+                <h3>수순 <span class="hint full-only">?! 부정확 · ? 실수 · ?? 블런더 · ! 좋은 수</span></h3>
                 <ol id="reviewMoves" class="review-moves"></ol>
             </div>
         </section>

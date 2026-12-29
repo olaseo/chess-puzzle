@@ -1,5 +1,6 @@
 // 내 실수 복습장: 간격 반복 일정 계산과 카드 보관. 화면·저장은 dashboard.js가 한다 (여기는 DOM·시계를 쓰지 않음 — 오늘 날짜는 인자로 받음).
-// 형식: {cards: {"대국#ply": {game, ply, label, step, due, seen, passed}}, games: {대국: 메타 + pgn}, mastered: [익힌 카드 key]}
+// 형식: {cards: {"대국#ply": {game, ply, label, step, due, seen, passed, full?}}, games: {대국: 메타 + pgn}, mastered: [익힌 카드 key]}
+// full: 보통 분석에서 나온 실수(복기) — 다시 풀 때도 보통 분석으로 연다 (빠른 분석에서는 실수로 판정되지 않을 수 있음).
 // 카드는 대국을 직접 들고 있다 — "내 기록"을 갱신하면 최근 대국 목록(snapshot)이 통째로 바뀌기 때문.
 
 export const INTERVALS = [1, 3, 7, 21]   // 단계별 다음 복습까지 날 수. 마지막 간격 뒤에도 맞히면 익힌 것으로 (이유: docs/DECISIONS.md "내 실수 복습장")
@@ -19,7 +20,7 @@ export function dueKeys(book, today) {
 }
 
 /**
- * 한 번 푼 결과를 복습장에 적는다. item: {key, game, ply, label, meta(pgn 포함)}.
+ * 한 번 푼 결과를 복습장에 적는다. item: {key, game, ply, label, meta(pgn 포함), full}.
  * 틀림 → 처음 간격부터. 맞힘 → 다음 간격, 단 예정일 전에 미리 푼 것은 일정을 바꾸지 않는다.
  * → {kind: "again"|"later"|"early"|"mastered", days}
  */
@@ -38,7 +39,8 @@ export function record(book, item, passed, today) {
     }
     book.games[item.game] = old ? book.games[item.game] : item.meta
     book.cards[key] = {game: item.game, ply: item.ply, label: item.label, step, due: addDays(today, INTERVALS[step]),
-        seen: (old?.seen || 0) + 1, passed: (old?.passed || 0) + (passed ? 1 : 0)}
+        seen: (old?.seen || 0) + 1, passed: (old?.passed || 0) + (passed ? 1 : 0),
+        ...(old?.full || item.full ? {full: true} : {})}
     return {kind: passed ? "later" : "again", days: INTERVALS[step]}
 }
 
